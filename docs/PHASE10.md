@@ -72,7 +72,7 @@ python - <<'PY'
 from app.chess import Position
 from app.chess.search import choose_move, search_value
 p = Position.from_fen("1k6/5Q2/3K4/8/8/8/8/8 w - - 0 1")
-print(choose_move(p.fen(), 3))
+print(choose_move(p.fen(), 3))  # level 3 = Hard (5 plies, 1.5 s), not depth 3
 print(search_value(p, 3), search_value(p, 3, prune=False))
 PY
 ```
@@ -105,7 +105,7 @@ normal move path checks legality, records SAN and FEN and notifies listeners.
 ## Upgrade and verify
 
 Follow [the Mac guide](DOCKER_MAC.md). Keep the old environment and volume
-when upgrading. Alembic stays at 0005. Run the checks in AGENTS.md. With
+when upgrading. Alembic stays at 0005. Run the checks listed in the README. With
 the locked dependencies and a local development server, run these additional
 commands from the project root. They create disposable development games.
 

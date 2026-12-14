@@ -1,14 +1,15 @@
 # Chess Room
 
 [![CI](https://github.com/kplaza1009-create/chess-app/actions/workflows/ci.yml/badge.svg)](https://github.com/kplaza1009-create/chess-app/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 **A full-stack, real-time multiplayer chess application built with React, TypeScript, Python, FastAPI, and PostgreSQL.**
 
-Chess Room is an in-development web app for playing chess with other people. It includes a **custom chess engine written in Python (without `python-chess`)**, interactive boards, authenticated accounts, persistent online games, server-controlled clocks, and rating-based matchmaking.
+Chess Room is an in-development web app for playing chess with other people. It includes a **custom chess engine written in Python (without `python-chess`)**, interactive boards, authenticated accounts, persistent online games, server-controlled clocks, rating-based matchmaking, and a computer opponent built on its own minimax search.
 
 ![A rated 10+0 game in progress, with legal-move hints for the selected bishop, both players' clocks and ratings, and the move list](docs/images/game.png)
 
-> **Project status:** Active development — **Phase 9 completed**. The repository is a working development build, not yet a publicly deployed production service.
+> **Project status:** Active development — **Phase 10 completed**. The repository is a working development build, not yet a publicly deployed production service.
 
 ## Features
 
@@ -23,11 +24,11 @@ Chess Room is an in-development web app for playing chess with other people. It 
 - **Elo ratings:** Separate bullet, blitz, and rapid ratings with transactional updates after eligible rated games.
 - **Game history and replay:** Private game history, forward/back controls, direct move selection, and board flipping.
 - **PGN import/export:** Download completed games or import a validated main line into a separate personal, unrated archive.
+- **Computer opponent:** Minimax search with alpha-beta pruning and iterative deepening at three difficulty levels. Games are private, untimed and unrated, and the search runs in a separate worker process so it never blocks the server.
 - **Testing and validation:** Engine/perft tests, backend integration tests, frontend component tests, static checks, and network smoke-test scripts.
 
 ### Planned
 
-- Computer opponent using minimax and alpha-beta pruning
 - Spectator mode, chat, draw offers, resignation, and rematches
 - Leaderboards and expanded user profiles
 - Further security/performance work and public deployment
@@ -49,7 +50,7 @@ Planned features are **not** represented as completed functionality.
 ## How it works
 
 1. A player registers or signs in through the React frontend.
-2. The player can practice locally, create an unrated private game, or join the rated matchmaking queue.
+2. The player can practice locally, play the computer, create an unrated private game, or join the rated matchmaking queue.
 3. Matchmaking uses PostgreSQL transactions to pair eligible players. Each online match is represented by a persisted game record.
 4. The FastAPI server validates moves using the custom chess engine and synchronizes game state over authenticated WebSockets.
 5. For rated games, the backend settles results and Elo changes together in a database transaction, with separate rating pools for different speeds.
@@ -81,7 +82,7 @@ Open:
 - **Frontend:** http://localhost:5173
 - **Play / matchmaking:** http://localhost:5173/play
 - **Local practice:** http://localhost:5173/practice
-- **History and PGN:** http://localhost:5173/history
+- **History and PGN:** http://localhost:5173/history (try importing [`examples/fools-mate.pgn`](examples/fools-mate.pgn))
 - **API documentation (development only):** http://localhost:8000/docs
 
 To try multiplayer, open the site in **two separate browser profiles** and sign in with different accounts. Choose the same time control and select **Find opponent** on each account. Alternatively, create a private room and invite another registered user.
@@ -89,8 +90,10 @@ To try multiplayer, open the site in **two separate browser profiles** and sign 
 Stop the application with:
 
 ```bash
-docker compose down
+docker compose stop
 ```
+
+New to Docker on a Mac? [`docs/DOCKER_MAC.md`](docs/DOCKER_MAC.md) walks through every step.
 
 **Existing installations:** Preserve your original `.env` and PostgreSQL volume when updating. Do not run `docker compose down -v` unless you intentionally want to delete local database data. Never commit your actual `.env` file or production credentials.
 
@@ -109,14 +112,15 @@ docker compose --profile test run --build --rm frontend_test
 docker compose exec api alembic check
 ```
 
-**Phase 9 verification:**
+**Phase 10 verification:**
 
-- 521 backend tests passed; nine optional deep-perft cases skipped
-- 73 frontend tests passed
+- 587 backend tests passed; nine optional deep-perft cases skipped (run them with `--runslow`)
+- 80 frontend tests passed
 - Production frontend build, Ruff, mypy, and Alembic checks passed
-- Real-server tests covered matchmaking, rated play, PGN round trips, archive privacy, and move delivery
+- Real-server tests covered matchmaking, rated play, PGN round trips, archive privacy, move delivery, and computer replies
+- Board, game, history, computer, and contrast browser smoke tests pass in Chromium
 
-See [`docs/PHASE9.md`](docs/PHASE9.md) for exact commands, measurements and limitations. The board, game and history browser smoke tests pass in Chromium. Docker/Nginx runtime was not executed.
+See [`docs/PHASE10.md`](docs/PHASE10.md) for exact commands, measurements and limitations.
 
 ## Repository layout
 
@@ -125,9 +129,9 @@ chess-app/
 ├── backend/
 │   ├── app/
 │   │   ├── api/           # Authentication, boards, games, matchmaking
-│   │   ├── chess/         # Custom chess engine and notation
+│   │   ├── chess/         # Custom chess engine, notation, and minimax search
 │   │   ├── db/            # Models and database access
-│   │   └── services/      # Clocks, ratings, matchmaking, security
+│   │   └── services/      # Clocks, ratings, matchmaking, computer worker
 │   ├── alembic/           # Database schema migrations
 │   ├── engine_tests/      # Chess rules and perft tests
 │   └── tests/             # API and integration tests
@@ -144,7 +148,7 @@ chess-app/
 
 ## Current limitations
 
-This is a development-stage portfolio project. The computer opponent, spectator/chat features, full public deployment, and some production hardening are future work. PGN import saves one standard-chess main line at a time; comments and variations are discarded, and size/work limits apply. Matchmaking currently prioritizes correctness over high-throughput queue scaling. Read [`docs/PHASE9.md`](docs/PHASE9.md) and [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md) for the current boundaries.
+This is a development-stage portfolio project. Spectator/chat features, draw offers and resignation, full public deployment, and some production hardening are future work. PGN import saves one standard-chess main line at a time; comments and variations are discarded, and size/work limits apply. Matchmaking currently prioritizes correctness over high-throughput queue scaling. Read [`docs/PHASE10.md`](docs/PHASE10.md) and [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md) for the current boundaries.
 
 ## How it was built
 
@@ -153,10 +157,17 @@ Built with AI coding assistants. I designed the phase plan, set the requirements
 ## Project documentation
 
 - [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md) — goals, milestones, and remaining phases
-- [`docs/PHASE9.md`](docs/PHASE9.md) — game history, replay, PGN, and current verification
+- [`docs/PHASE10.md`](docs/PHASE10.md) — computer opponent, search design, and current verification
+- [`docs/PHASE9.md`](docs/PHASE9.md) — game history, replay, and PGN
 - [`docs/PHASE8.md`](docs/PHASE8.md) — current matchmaking/rating implementation and verification
 - [`docs/PHASE7.md`](docs/PHASE7.md) — persistent clocks and opening deadlines
+- [`docs/DOCKER_MAC.md`](docs/DOCKER_MAC.md) — step-by-step Docker setup on macOS
+- [`DESIGN.md`](DESIGN.md) — design system: Manrope, palette, and components
+
+**Engineering write-ups**
+
 - [`docs/AUTH_TIMEZONE_FIX.md`](docs/AUTH_TIMEZONE_FIX.md) — UTC refresh-cookie fix and regressions
+- [`docs/TEARDOWN_FIX.md`](docs/TEARDOWN_FIX.md) — shielding WebSocket teardown from cancellation
 
 ---
 
