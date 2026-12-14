@@ -17,3 +17,9 @@ coverage/
 .impeccable/review/
 .impeccable/mocks/
 .impeccable/build/
+
+# Local AI-assistant and design-tool working files (kept out of the public repo)
+AGENTS.md
+PRODUCT.md
+docs/CODEX_HANDOFF.md
+.impeccable/

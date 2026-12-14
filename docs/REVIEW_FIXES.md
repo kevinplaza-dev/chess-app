@@ -1,5 +1,7 @@
 # Phase 6–7 independent-review patch
 
+> Historical record of the Phase 6–7 review. Phases 8–10 have since been implemented; see PROJECT_PLAN.md for current status.
+
 The later TestClient teardown fix is documented in TEARDOWN_FIX.md. It corrects
 the cancellation race without relaxing assertions or changing dependency versions.
 Five consecutive full runs on PostgreSQL 16 / America/New_York each passed all

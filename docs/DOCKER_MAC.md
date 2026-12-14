@@ -3,8 +3,8 @@
 Docker Desktop runs a small Linux environment on your Mac. Compose reads
 `compose.yaml` and starts PostgreSQL, applies database migrations, starts
 the FastAPI server and serves the React site. You already have the Docker
-command installed if `docker --version` prints a number. The **server**
-has to be running too. That is the part your earlier error referred to.
+command installed if `docker --version` prints a number. Docker Desktop
+must also be running before any `docker compose` command works.
 
 ## 1. Start Docker Desktop
 
@@ -24,7 +24,7 @@ A version number means the engine answered. Continue to step 2.
 
 **If you see “Cannot connect to the Docker daemon”**
 
-1. Run `docker desktop status`. If stopped, run `docker desktop start`.
+1. Run `docker desktop status` (Docker Desktop 4.37 or later; otherwise use the app). If stopped, run `docker desktop start`.
    Wait until Docker Desktop reports that the engine is running.
 2. Run `docker context show`. For the local Docker Desktop setup on your Mac,
    expect `desktop-linux`. If it says something else, run `docker context ls`.
@@ -99,7 +99,6 @@ project name. Preserve the old credentials.
 
 ```bash
 docker compose --profile test config -q
-docker compose build
 docker compose up --build -d
 docker compose ps -a
 ```
@@ -135,7 +134,6 @@ with secrets removed.
 ```bash
 docker compose --profile test run --build --rm test
 docker compose --profile test run --build --rm frontend_test
-docker compose exec api ruff check --no-cache app alembic tests
 docker compose exec api ruff check --no-cache app alembic tests engine_tests scripts
 docker compose exec api mypy --cache-dir=/tmp/chess-mypy
 docker compose exec api alembic check

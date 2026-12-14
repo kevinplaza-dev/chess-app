@@ -158,9 +158,9 @@ components:
 
 **Creative North Star: "A focused chess club"**
 
-The focused chess club is the working implementation assumption behind the current account interface. It was stated after an optional preference question received no answer; it is not a user-selected identity or a saved personal Taste preference. This document records the code now present, rather than prescribing the appearance of unbuilt gameplay.
+The focused chess club is the working implementation assumption behind the current account interface. It was stated after an optional preference question received no answer; it is not a user-selected identity or a saved personal Taste preference. This document records the account interface; the board, game, history, and computer screens follow the same tokens and are styled in `frontend/src/board.css` and `frontend/src/history.css` (see docs/PHASE5.md, PHASE9.md, and PHASE10.md).
 
-Chess Room pairs a single green accent with green-tinted neutral surfaces, self-hosted Manrope, and a small set of flat controls. Spacing gives headings and forms room to breathe while rating rows remain compact. A generated knight photograph is decorative context; it does not imply that online play exists. No visual anti-reference was confirmed.
+Chess Room pairs a single green accent with green-tinted neutral surfaces, self-hosted Manrope, and a small set of flat controls. Spacing gives headings and forms room to breathe while rating rows remain compact. A generated knight photograph is decorative context. No visual anti-reference was confirmed.
 
 **Key Characteristics:**
 
@@ -305,4 +305,4 @@ Session restoration uses a short status message and three static skeleton bars; 
 - Don't replace text labels or feedback with color or icons alone.
 - Don't keep the desktop authentication photograph beside the form below the compact breakpoint.
 - Don't add looping, entrance, or parallax animation to the current feedback-only motion vocabulary.
-- Don't present this working direction as a learned personal preference or imply that gameplay is already available.
+- Don't present this working direction as a learned personal preference.

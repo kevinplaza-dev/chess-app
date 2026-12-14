@@ -98,11 +98,11 @@ the move again. Version numbers prevent an older snapshot from replacing newer
 state. PostgreSQL is the durable source; process memory is not game storage.
 Refresh/reconnect rebuilds the same board and SAN move list.
 
-Each connection checks the committed version every 500ms, then sends snapshots
-only when it changes. This supports separate workers without a broker, but adds
-up to roughly 500ms of delivery latency and two polling cycles per socket per
-second. Use LISTEN/NOTIFY or a broker when measured load justifies it. This is
-an intentional initial-scale tradeoff, not a claim of high-scale performance.
+Phase 6 first checked the committed version every 500ms. That was replaced in
+the Phase 6-7 review: delivery now uses in-process wakeups plus PostgreSQL
+LISTEN/NOTIFY across workers, and a five-second fallback poll covers missed
+notifications and session revocation (see REVIEW_FIXES.md). Snapshots are still
+sent only when the committed version changes.
 Row locks keep game and move rows consistent, and are released before socket IO.
 CPU rule evaluation runs in a worker thread. AI remains separate-process work
 for Phase 10; long-game replay is linear in move count and needs profiling.

@@ -2,7 +2,7 @@
 
 ## Baseline inspected
 
-The source is the delivered Phase 2 Codex handoff. The original files were
+The source is the delivered Phase 2 snapshot. The original files were
 extracted into a separate working copy before any changes. The prior snapshot
 remains available through its saved version history.
 

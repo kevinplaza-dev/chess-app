@@ -45,7 +45,7 @@ For an existing project, you can instead merge the new `backend/app/chess`,
 copy the updated project instructions. Preserve your `.venv`, `.env`, and database
 volume. Compare any edits you made locally before replacing a file.
 
-If you are using Claude Code, paste this after opening the new project folder.
+To verify, run these steps from the new project folder.
 
 ```text
 Read PHASE4.md. Use Python 3.12 in backend/.venv, install requirements-dev.lock
