@@ -7,9 +7,10 @@ type Props = {
   state: BoardState; flipped: boolean; busy: boolean; lastMove: string | null;
   onMove: (move: string) => void;
   readOnly?: boolean;
+  busyMessage?: string;
 };
 
-export function Chessboard({ state, flipped, busy, lastMove, onMove, readOnly = false }: Props) {
+export function Chessboard({ state, flipped, busy, lastMove, onMove, readOnly = false, busyMessage }: Props) {
   const [selected, setSelected] = useState<string | null>(null);
   const [promotion, setPromotion] = useState<string[]>([]);
   const [focus, setFocus] = useState("e2");
@@ -106,7 +107,9 @@ export function Chessboard({ state, flipped, busy, lastMove, onMove, readOnly = 
     </div>
     {drag && <span aria-hidden="true" className="drag-piece piece"
       style={{ left: drag.x, top: drag.y }}><Piece piece={drag.piece} /></span>}
-    {state.ending === null && <p className="board-selection" role="status">{selected ? `${selected} selected. ${new Set(legal.map(m => m.slice(2, 4))).size} legal destinations.` : "Select a piece to see its legal moves."}</p>}
+    {state.ending === null && <p className="board-selection" role="status">
+      {busy && busyMessage ? busyMessage : selected ? `${selected} selected. ${new Set(legal.map(m => m.slice(2, 4))).size} legal destinations.` : "Select a piece to see its legal moves."}
+    </p>}
     <dialog ref={dialog} className="promotion-dialog" aria-labelledby="promotion-title" onCancel={() => setPromotion([])}>
       <h2 id="promotion-title">Promote your pawn</h2>
       <p>Choose the piece to complete your move.</p>

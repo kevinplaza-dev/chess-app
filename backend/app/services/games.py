@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.chess import Game as EngineGame
 from app.chess import Position
 from app.chess.notation import san
-from app.db.models import Game, GameStatus, Move, RatingChange, User, UserRating
+from app.db.models import Game, GameKind, GameStatus, Move, RatingChange, User, UserRating
 from app.services.clocks import database_now, expire, remaining
 from app.services.engine_cache import EngineCache
 from app.services.notifications import notify_transaction
@@ -27,6 +27,11 @@ TERMINATIONS = {
     "fifty_moves": "fifty_move",
     "seventy_five_moves": "seventy_five_move",
 }
+
+
+def turn_user_id(game: Game) -> UUID | None:
+    """The vacant seat belongs to the computer."""
+    return game.white_user_id if game.current_fen.split()[1] == "w" else game.black_user_id
 
 
 async def locked_game(
@@ -62,17 +67,21 @@ async def snapshot(session: AsyncSession, game: Game, user_id: UUID) -> dict[str
     white, black = remaining(game, now)
     opponent_id = game.black_user_id if user_id == game.white_user_id else game.white_user_id
     player_ids = [player for player in (game.white_user_id, game.black_user_id) if player]
-    players = {
-        player_id: (username, rating)
-        for player_id, username, rating in await session.execute(
-            select(User.id, User.username, UserRating.rating)
-            .outerjoin(
-                UserRating,
-                and_(UserRating.user_id == User.id, UserRating.speed == game.speed),
+    players = (
+        {
+            player_id: (username, rating)
+            for player_id, username, rating in await session.execute(
+                select(User.id, User.username, UserRating.rating)
+                .outerjoin(
+                    UserRating,
+                    and_(UserRating.user_id == User.id, UserRating.speed == game.speed),
+                )
+                .where(User.id.in_(player_ids))
             )
-            .where(User.id.in_(player_ids))
-        )
-    }
+        }
+        if game.kind == GameKind.MULTIPLAYER
+        else {}
+    )
     rating_changes = (
         {
             change.user_id: change
@@ -101,7 +110,8 @@ async def snapshot(session: AsyncSession, game: Game, user_id: UUID) -> dict[str
         "color": "w" if user_id == game.white_user_id else "b",
         "result": game.result,
         "status": game.status.value,
-        "opponent": opponent[0] if opponent else None,
+        "ai_level": game.ai_level,
+        "opponent": opponent[0] if opponent else "Computer",
         "player_rating": rating_for(user_id),
         "opponent_rating": rating_for(opponent_id),
         "rated": game.rated,
@@ -133,7 +143,7 @@ async def snapshot(session: AsyncSession, game: Game, user_id: UUID) -> dict[str
 async def play(
     session: AsyncSession,
     game: Game,
-    user_id: UUID,
+    user_id: UUID | None,
     version: int,
     request_id: UUID,
     uci: str,
@@ -147,7 +157,8 @@ async def play(
     )
     for old in moves:
         if old.client_request_id == request_id:
-            owner = game.white_user_id if old.ply % 2 else game.black_user_id
+            # The mover is the opposite of the side to move after this ply.
+            owner = game.white_user_id if old.fen_after.split()[1] == "b" else game.black_user_id
             if owner != user_id or old.uci != uci:
                 raise HTTPException(409, "Request ID already used")
             return
@@ -155,8 +166,7 @@ async def play(
         raise HTTPException(409, "Game has ended")
     if version != game.version:
         raise HTTPException(409, "Position changed; synchronized current state")
-    owner = game.white_user_id if game.ply_count % 2 == 0 else game.black_user_id
-    if owner != user_id:
+    if turn_user_id(game) != user_id:
         raise HTTPException(403, "It is not your turn")
     if len(moves) >= 20000:
         raise HTTPException(409, "Game move limit reached")

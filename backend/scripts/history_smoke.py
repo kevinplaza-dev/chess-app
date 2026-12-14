@@ -13,7 +13,7 @@ from websockets.sync.client import connect
 from wire_smoke import BASE, ORIGIN, account
 
 
-def request(path: str, token: str, data: dict[str, str] | None = None) -> Any:
+def request(path: str, token: str, data: dict[str, Any] | None = None) -> Any:
     message = Request(
         BASE + "/api/v1" + path,
         data=json.dumps(data).encode() if data is not None else None,

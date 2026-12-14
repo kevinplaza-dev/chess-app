@@ -1,4 +1,4 @@
-"""Participant-only, unrated rooms with persistent clocks."""
+"""Room creation and participant-only WebSocket play."""
 
 import asyncio
 import json
@@ -15,9 +15,10 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.dependencies import SecurityDep, SessionDep, UserDep, session_user
 from app.chess import ChessError
-from app.db.models import TimeControl, User
+from app.db.models import Game, GameKind, TimeControl, User
 from app.db.session import Database
-from app.services.clocks import database_now, new_timed_game
+from app.services.clocks import PRESETS, database_now, new_timed_game
+from app.services.computer import ComputerPlayer, computer_turn
 from app.services.games import locked_game, play, snapshot
 from app.services.notifications import GameNotifications
 from app.services.rate_limit import enforce_rate_limit
@@ -44,6 +45,12 @@ class CreateGame(BaseModel):
     time_control: TimeControl = TimeControl.RAPID_10
 
 
+class CreateComputerGame(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    level: Annotated[int, Field(ge=1, le=3)]
+    color: Literal["w", "b"] = "w"
+
+
 class MoveMessage(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     type: Literal["move"]
@@ -65,6 +72,32 @@ async def create_game(
             raise HTTPException(422, "Choose another registered player")
         now = await database_now(session)
         game = new_timed_game(user.id, opponent.id, data.time_control, now, rated=False)
+        session.add(game)
+        await session.flush()
+        return {"id": str(game.id)}
+
+
+@router.post("/computer", status_code=201)
+async def create_computer_game(
+    data: CreateComputerGame, user: UserDep, session: SessionDep, security: SecurityDep
+) -> dict[str, str]:
+    await enforce_rate_limit(session, security.throttle_key("create-game", str(user.id)), 10, 3600)
+    # Untimed games still require valid balances and speed. Both timestamps
+    # stay null, so these balances never run and PGN exports no time control.
+    initial, increment, speed = PRESETS[TimeControl.RAPID_10]
+    async with session.begin():
+        game = Game(
+            kind=GameKind.COMPUTER,
+            white_user_id=user.id if data.color == "w" else None,
+            black_user_id=user.id if data.color == "b" else None,
+            ai_level=data.level,
+            rated=False,
+            speed=speed,
+            initial_time_ms=initial,
+            increment_ms=increment,
+            white_remaining_ms=initial,
+            black_remaining_ms=initial,
+        )
         session.add(game)
         await session.flush()
         return {"id": str(game.id)}
@@ -96,6 +129,7 @@ async def game_socket(ws: WebSocket, game_id: UUID) -> None:
     key: str | None = None
     accepted = False
     notifications: GameNotifications = ws.app.state.game_notifications
+    computer: ComputerPlayer = ws.app.state.computer_player
     changed: asyncio.Event | None = None
     receive_task: asyncio.Task[str] | None = None
     wake_task: asyncio.Task[bool] | None = None
@@ -162,6 +196,7 @@ async def game_socket(ws: WebSocket, game_id: UUID) -> None:
                 user = await session_user(session, claims)
                 async with session.begin():
                     game = await locked_game(session, game_id, user.id)
+                    turn = computer_turn(game)
                     state = (
                         await snapshot(session, game, user.id)
                         if game.version != sent_version or time.monotonic() - heartbeat >= 15
@@ -170,6 +205,10 @@ async def game_socket(ws: WebSocket, game_id: UUID) -> None:
             if state is not None:
                 await send(state)
                 sent_version = state["version"]
+            # The initial sync handles playing Black and reconnects. Retry
+            # on the regular poll even if saturation left the version unchanged.
+            if turn is not None:
+                computer.schedule(turn)
             if time.monotonic() - heartbeat >= 15:
                 await send({"type": "heartbeat"})
                 heartbeat = time.monotonic()

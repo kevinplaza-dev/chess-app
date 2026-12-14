@@ -1,0 +1,155 @@
+# Run Chess Room on your Mac
+
+Docker Desktop runs a small Linux environment on your Mac. Compose reads
+`compose.yaml` and starts PostgreSQL, applies database migrations, starts
+the FastAPI server and serves the React site. You already have the Docker
+command installed if `docker --version` prints a number. The **server**
+has to be running too. That is the part your earlier error referred to.
+
+## 1. Start Docker Desktop
+
+1. Press **Command + Space** to open Spotlight.
+2. Type **Docker** and open the Docker application. Give it a minute.
+   Keep it open. Wait for **Engine running** or the green running indicator.
+3. Press **Command + Space** again. Type **Terminal** and press Return.
+4. Copy one command at a time from this guide. Paste with **Command + V**
+   and press **Return**. Wait for the prompt ending in `%` or `$` before
+   entering another command, except where the guide asks for a new tab.
+
+```bash
+docker info --format '{{.ServerVersion}}'
+```
+
+A version number means the engine answered. Continue to step 2.
+
+**If you see “Cannot connect to the Docker daemon”**
+
+1. Run `docker desktop status`. If stopped, run `docker desktop start`.
+   Wait until Docker Desktop reports that the engine is running.
+2. Run `docker context show`. For the local Docker Desktop setup on your Mac,
+   expect `desktop-linux`. If it says something else, run `docker context ls`.
+   If `desktop-linux` is listed, select it with `docker context use desktop-linux`.
+3. Try the version check above again. If it still fails, save work in other
+   containers first. Restarting Docker interrupts them. Open Docker Desktop,
+   choose **Troubleshoot → Restart Docker Desktop**, wait for the engine,
+   and retry. The Terminal equivalent is `docker desktop restart`.
+4. If it still fails, open [Docker's troubleshooting guide](https://docs.docker.com/desktop/troubleshoot-and-support/troubleshoot/).
+   Save the exact error from the version check. Avoid **Clean / Purge data**,
+   **Reset to factory defaults**, and `docker compose down -v`. They can
+   remove local databases. Never paste passwords or your `.env` file in a chat.
+
+## 2. Open the right folder
+
+1. In Finder open **Downloads**. Double-click the latest phase ZIP once.
+   Look inside the extracted folder for **compose.yaml**, **backend**,
+   **frontend**, **docs** and **scripts** together. That is the project root.
+2. Keep the previous project folder intact. Open Terminal. Type `cd` then
+   **one space**. Drag the new project root folder from Finder into Terminal.
+   Press Return. Terminal now runs commands inside that folder.
+3. Check the folder and tools.
+
+```bash
+ls compose.yaml backend/Dockerfile frontend/Dockerfile
+docker compose version
+python3 --version
+```
+
+If the first command says **No such file or directory**, repeat the drag step
+with the folder containing `compose.yaml`. If Python is missing, install
+[Python 3.12 for macOS](https://www.python.org/downloads/macos/), reopen
+Terminal and repeat the drag step.
+
+## 3. Choose how to handle your database
+
+**First time, or a separate test copy** — run the next two commands in the
+new folder. The project name keeps test data separate from the original
+project. Use the same name whenever you reopen this test copy.
+
+```bash
+export COMPOSE_PROJECT_NAME=chess-preview
+python3 scripts/configure_env.py
+```
+
+Expect **Local configuration is ready: .env**. A fresh database starts
+empty. If an old copy is running, stop its services before step 4 to free
+the ports. Use Docker Desktop's **Containers** tab to stop just that project.
+
+**Upgrading an existing local database** — back up the existing database
+before upgrading. In a separate Terminal tab, use the drag step on the old
+folder and run `docker compose ls -a`. Note the old project name in the
+NAME column. If you used `-p`, use that original name. With the old database
+running, use the correct project name in place of `chess-app` below.
+
+```bash
+export COMPOSE_PROJECT_NAME=chess-app
+mkdir -p -m 700 "$HOME/ChessBackups"
+(umask 077 && docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > "$HOME/ChessBackups/chess-$(date +%Y%m%d-%H%M%S).dump")
+echo $?
+```
+
+A zero means the backup command succeeded. In Finder press **Command + Shift + G**,
+type `~/ChessBackups`, press Return and check the new file has a nonzero size. If the backup failed, resolve it before continuing.
+Stop the old project with `docker compose stop`. In Finder press
+**Command + Shift + .** to show hidden files. Copy the old `.env` to the
+new project root. Keep the original. In the **new folder's Terminal tab**
+run the same `export COMPOSE_PROJECT_NAME=chess-app` with your original
+project name. Preserve the old credentials.
+
+## 4. Build and start
+
+```bash
+docker compose --profile test config -q
+docker compose build
+docker compose up --build -d
+docker compose ps -a
+```
+
+The first command normally prints nothing. The first build can take several
+minutes. Download and build progress is normal. After startup, look for
+`db` and `api` running and healthy, `frontend` running, and `migrate` showing
+**Exited (0)**. It finishes after applying the schema. If health says
+**starting**, wait 30 seconds and repeat `docker compose ps -a`.
+
+```bash
+docker compose exec api alembic current
+curl -fsS http://localhost:8000/health/ready
+```
+
+Expect a migration marked **(head)** and a successful readiness response.
+Open [Chess Room](http://localhost:5173) in your browser. Register a test
+account for a new database, or sign in to the existing one.
+
+**If startup fails**, run `docker compose logs --tail=60 migrate api db frontend`.
+Check for an already occupied port (5432, 8000 or 5173) or a failed migration.
+Stop any other local copy using that port. If an existing account seems
+missing, verify the original project name and credentials before changing
+anything. Do not remove volumes.
+
+## 5. Verify the Docker build
+
+Run these in the same project tab to complete the deferred container checks.
+The test services use their own disposable database. Wait for each command
+to finish. If a command fails, save its name and the last few error lines,
+with secrets removed.
+
+```bash
+docker compose --profile test run --build --rm test
+docker compose --profile test run --build --rm frontend_test
+docker compose exec api ruff check --no-cache app alembic tests
+docker compose exec api ruff check --no-cache app alembic tests engine_tests scripts
+docker compose exec api mypy --cache-dir=/tmp/chess-mypy
+docker compose exec api alembic check
+python3 -m unittest discover -s scripts -p 'test_*.py' -v
+```
+
+Look for passed tests, a successful frontend build, clean Ruff and mypy
+reports, no new upgrade operations and the final helper result **OK**.
+The phase notes list additional browser checks. A working site alone
+does not verify these test containers.
+
+## 6. Finish for the day
+
+Run `docker compose stop` to stop Chess Room and keep the database.
+Next time open Docker Desktop, go back to the same project folder,
+repeat your `export COMPOSE_PROJECT_NAME=...` command in every new Terminal
+tab, and run `docker compose up -d`. Rebuild with `--build` after code changes.

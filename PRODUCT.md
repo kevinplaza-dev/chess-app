@@ -27,7 +27,7 @@ Participant-only timed multiplayer rooms at /games support WebSocket state
 sync, durable moves, and reconnect. The /play lobby pairs players for rated
 games and settles separate Elo ratings for bullet, blitz, and rapid.
 Personal history, read-only replay, and PGN import/export are implemented in
-Phase 9. Imports are private and unrated. AI, profiles, and deployment remain later work.
+Phase 9. Imports are private and unrated. Phase 10 adds an untimed, unrated computer opponent with three difficulty levels.
 The engine must be written in Python without python-chess.
 
 ## Operating Context

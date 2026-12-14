@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { replayPosition, resultLabel, type Replay } from "../api/history";
 import { Chessboard } from "./Chessboard";
 import "../board.css";
@@ -10,13 +10,27 @@ export function ReplayBoard({ game }: { game: Replay }) {
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const moveList = useRef<HTMLOListElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const controls = useRef<HTMLDivElement>(null);
+  const focusedControl = useRef<HTMLButtonElement>(null);
+  const back = useRef<HTMLButtonElement>(null);
+  const next = useRef<HTMLButtonElement>(null);
   useEffect(() => { heading.current?.focus(); }, []);
   const current = game.moves[ply - 1];
   const fen = current?.fen_after ?? game.initial_fen;
   const initial = game.initial_fen.split(" ");
   const blackFirst = initial[1] === "b";
   const startNumber = Number(initial[5]);
-  const select = (value: number) => setPly(Math.max(0, Math.min(game.moves.length, value)));
+  function select(value: number) {
+    // A disabled button can lose focus as soon as React updates the DOM.
+    focusedControl.current = controls.current?.querySelector<HTMLButtonElement>("button:focus") ?? null;
+    setPly(Math.max(0, Math.min(game.moves.length, value)));
+  }
+  useLayoutEffect(() => {
+    const previous = focusedControl.current;
+    if (previous?.disabled && (document.activeElement === previous || document.activeElement === document.body)) {
+      (ply === 0 ? next : back).current?.focus();
+    }
+  }, [ply]);
   useEffect(() => {
     const selected = moveList.current?.querySelector<HTMLElement>('[aria-current="step"]');
     if (selected && moveList.current) {
@@ -54,10 +68,10 @@ export function ReplayBoard({ game }: { game: Replay }) {
       <Chessboard state={replayPosition(fen)} flipped={flipped} busy={false} readOnly lastMove={current?.uci ?? null} onMove={() => {}} />
       <div className="player-strip"><span>{game.headers[flipped ? "Black" : "White"] ?? "?"}</span>
         <span>{game.headers[flipped ? "BlackElo" : "WhiteElo"] ?? ""}</span></div>
-      <div className="replay-controls" role="group" aria-label="Replay controls">
+      <div ref={controls} className="replay-controls" role="group" aria-label="Replay controls">
         <button className="button-quiet" disabled={ply === 0} onClick={() => select(0)} aria-label="First position">First</button>
-        <button className="button-quiet" disabled={ply === 0} onClick={() => select(ply - 1)} aria-label="Back one move">Back</button>
-        <button className="button-quiet" disabled={ply === game.moves.length} onClick={() => select(ply + 1)} aria-label="Next move">Next</button>
+        <button ref={back} className="button-quiet" disabled={ply === 0} onClick={() => select(ply - 1)} aria-label="Back one move">Back</button>
+        <button ref={next} className="button-quiet" disabled={ply === game.moves.length} onClick={() => select(ply + 1)} aria-label="Next move">Next</button>
         <button className="button-quiet" disabled={ply === game.moves.length} onClick={() => select(game.moves.length)} aria-label="Last position">Last</button>
       </div>
       <p className="replay-position" role="status">{ply === 0 ? "Starting position" : `Ply ${ply} of ${game.moves.length} · ${current?.san}`}</p>

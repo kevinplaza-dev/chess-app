@@ -41,7 +41,21 @@ try {
   await page.getByRole("button", { name: "Back one move", exact: true }).focus();
   await page.keyboard.press("Home");
   await page.getByRole("status").filter({ hasText: "Starting position" }).waitFor();
-  await page.keyboard.press("End");
+  // Keep using the keyboard when an endpoint disables the focused control.
+  for (const [key, square] of [
+    ["End", "h4, Black queen"],
+    ["ArrowLeft", "d8, Black queen"],
+    ["ArrowRight", "h4, Black queen"],
+    ["ArrowLeft", "d8, Black queen"],
+    ["ArrowLeft", "g2, White pawn"],
+    ["ArrowLeft", "e7, Black pawn"],
+    ["ArrowLeft", "f2, White pawn"],
+    ["ArrowRight", "f3, White pawn"],
+    ["End", "h4, Black queen"],
+  ]) {
+    await page.keyboard.press(key);
+    await page.getByRole("button", { name: square, exact: true }).waitFor({ timeout: 3000 });
+  }
   await page.getByRole("button", { name: "Flip board" }).click();
   assert.equal(await page.locator(".chessboard button").first().getAttribute("data-square"), "h1");
   const downloaded = page.waitForEvent("download");
@@ -73,6 +87,13 @@ try {
   await page.getByRole("link", { name: "Replay Ada versus Grace" }).waitFor();
   await page.reload();
   await page.getByRole("link", { name: "Replay Ada versus Grace" }).waitFor();
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.getByRole("link", { name: "Import PGN", exact: true }).click();
+  await page.getByLabel("Or paste PGN").fill(`[WhiteElo "${"9".repeat(256)}"]\n${pgn}`);
+  await page.getByRole("button", { name: "Import and replay" }).click();
+  await page.getByRole("heading", { name: "Ada vs Grace" }).waitFor();
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+    "256-character WhiteElo tag caused replay overflow at 320px");
   assert.deepEqual(errors, []);
   console.log("History browser checks passed: imports, errors, persistence, replay controls, keyboard, flip, PGN download, responsive widths and dark mode.");
 } finally {
