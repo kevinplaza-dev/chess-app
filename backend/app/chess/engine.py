@@ -309,10 +309,14 @@ class Position:
             if kind == "k":
                 yield from self._castles(source)
 
+    def _iter_legal_moves(self) -> Iterator[Move]:
+        # Search leaves only need to know whether at least one move exists.
+        for move in self._pseudo_legal_moves():
+            if not self._apply(move).is_check(self.turn):
+                yield move
+
     def legal_moves(self) -> tuple[Move, ...]:
-        return tuple(
-            move for move in self._pseudo_legal_moves() if not self._apply(move).is_check(self.turn)
-        )
+        return tuple(self._iter_legal_moves())
 
     def play(self, move: Move | str) -> Position:
         candidate = Move.from_uci(move) if isinstance(move, str) else move
@@ -345,14 +349,18 @@ class Position:
             if pawn and abs(move.target - move.source) == 16
             else None
         )
-        return Position(
-            tuple(board),
-            opposite(self.turn),
-            rights,
-            ep,
-            0 if pawn or victim != "." else self.halfmove_clock + 1,
-            self.fullmove_number + (self.turn == "b"),
-        )
+        # Generated moves preserve the board and counter invariants checked by
+        # __post_init__. Avoid rescanning 64 squares for every candidate. Keep
+        # this trusted construction local so public callers always validate.
+        child = object.__new__(Position)
+        object.__setattr__(child, "board", tuple(board))
+        object.__setattr__(child, "turn", opposite(self.turn))
+        object.__setattr__(child, "castling", rights)
+        object.__setattr__(child, "en_passant", ep)
+        halfmove = 0 if pawn or victim != "." else self.halfmove_clock + 1
+        object.__setattr__(child, "halfmove_clock", halfmove)
+        object.__setattr__(child, "fullmove_number", self.fullmove_number + (self.turn == "b"))
+        return child
 
     def repetition_key(self) -> tuple[tuple[str, ...], Color, str, int | None]:
         ep = None

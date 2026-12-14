@@ -198,6 +198,9 @@ export function MatchmakingPage() {
     <div className="practice-heading"><h1 tabIndex={-1}>Rated play</h1></div>
     <p className="matchmaking-intro">Choose a time control and we’ll pair you with a player near your rating.</p>
     {user ? <Lobby key={user.id} session={session} user={user} /> : <Link className="button-primary" to="/login">Sign in to play</Link>}
-    <p className="matchmaking-alternative"><Link className="text-link" to="/games">Create a private room</Link></p>
+    <p className="matchmaking-alternative">
+      <Link className="text-link" to="/games">Play computer</Link>
+      <Link className="text-link" to="/games">Create a private room</Link>
+    </p>
   </section>;
 }

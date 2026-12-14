@@ -7,18 +7,26 @@
 .practice-label { color: var(--muted); font-size: .8rem; white-space: nowrap; }
 /* Reserve room for navigation, toolbar, player strips, selection text and clocks. */
 .practice-layout { display: grid; grid-template-columns: minmax(0, min(640px, calc(100dvh - 340px))) minmax(240px, 1fr); gap: 40px; }
+.computer-game { grid-template-columns: minmax(0, clamp(240px, calc(100dvh - 340px), 640px)) minmax(240px, 1fr); }
+.computer-game .square.dark { color: #081008; }
+.computer-game .square.last:not(:focus-visible) { outline: 2px solid #183321; outline-offset: -2px; }
+.computer-game .board-sidebar h2 { margin-block: 16px 8px; }
 .board-column { min-width: 0; }
+.room-options { display: grid; grid-template-columns: repeat(2, minmax(0, 440px)); align-items: start; gap: 56px; margin-top: 24px; }
+.room-options .room-form { grid-template-columns: minmax(0, 1fr); border-top: 1px solid var(--line); padding-top: 24px; }
 .room-form { display: grid; gap: 16px; max-width: 440px; }
+.room-form .field-group { min-width: 0; }
+.room-form .field-group select { min-height: 50px; }
 .room-form select { width: 100%; min-height: 48px; padding: 12px; border: 1px solid var(--field-line); border-radius: 12px; background: var(--surface); color: var(--text); font: inherit; }
 .matchmaking-intro { max-width: 45ch; margin-bottom: 24px; color: var(--muted); }
 .matchmaking-panel { display: grid; justify-items: start; gap: 16px; max-width: 440px; }
 .matchmaking-panel .room-form { width: 100%; }
 .matchmaking-panel [role="status"] > p { margin-top: 8px; color: var(--muted); }
-.matchmaking-alternative { margin-top: 24px; font-size: .875rem; }
+.matchmaking-alternative { display: flex; flex-wrap: wrap; gap: 16px 24px; margin-top: 24px; font-size: .875rem; }
 .game-result-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 12px; }
 .rating-result { color: var(--accent); font-weight: 650; }
 .game-player { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; overflow-wrap: anywhere; }
-.player-rating { color: var(--muted); font-size: .8rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+.player-rating, .computer-level { color: var(--muted); font-size: .8rem; font-weight: 500; font-variant-numeric: tabular-nums; }
 .player-strip > .game-clock:last-child { font-size: 1.4rem; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; min-width: 100px; text-align: right; }
 .player-strip > .game-clock.running:last-child { color: var(--accent); }
 .clock-active { font-size: .75rem; }
@@ -55,6 +63,7 @@
 .promotion-dialog::backdrop { background: #102018aa; }.promotion-dialog p { margin-top: 12px; }.promotion-options { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 24px; }
 @media (max-width: 900px) { .practice-layout { gap: 24px; } }
 @media (max-width: 767px) {
+  .room-options { grid-template-columns: minmax(0, 440px); gap: 32px; }
   .practice-layout { display: block; }
   .board-column { max-width: 640px; margin-inline: auto; }
   .board-sidebar { padding-top: 24px; }

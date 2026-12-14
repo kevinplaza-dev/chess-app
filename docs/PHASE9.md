@@ -139,6 +139,7 @@ From `chess-app/frontend`:
 npm ci
 npx playwright install chromium
 node scripts/history-smoke.mjs
+node scripts/history-contrast.mjs
 ```
 
 This checks invalid input, file import, persistence, every replay control,
@@ -146,6 +147,11 @@ keyboard shortcuts, flipping, PGN download, widths from 320 to 1440 pixels,
 controls above the fold in windows at least 720px high, and dark mode. It also
 checks usable board/control dimensions in short portrait and landscape windows,
 where vertical scrolling is allowed. It creates a disposable local account.
+
+The contrast script creates a separate disposable account and one import on
+a loopback development server. Set `CHROMIUM_PATH` to a local browser executable
+when the Playwright download is unavailable. To save screenshots, point
+`HISTORY_SCREENSHOTS` at a directory outside the checkout.
 
 ## Checks actually executed
 
@@ -211,6 +217,72 @@ Run separately from the authoring checks, on PostgreSQL 16 with
   a 19.6 KiB login request is still rejected with `413`.
 
 Still not executed: Docker/Compose image builds and a visual contrast audit.
+
+### Phase 9 closeout (December 12, 2026)
+
+The following checks ran on the local processes using Python 3.12.16, the
+locked backend dependencies, Node 24, PostgreSQL 17.12 in `America/New_York`
+and Chromium 158. All databases used disposable data.
+
+- The environment helper ran and all four helper tests passed. Both documented
+  Ruff commands passed, as did strict mypy on 33 files.
+- The default backend run passed 521 tests. All nine opt-in cases passed
+  separately with `python -m pytest engine_tests/test_perft.py --runslow -m slow -q`.
+  The 56 focused notation and PGN tests also passed and are part of the 521.
+- Fresh Alembic upgrade, current and drift checks passed at 0005. A second
+  database went from 0004 to 0005, back to 0004 and up to 0005. All fields
+  of two accounts, six ratings, two games, four moves and two ledger rows
+  survived each step. No PGN imports were present on downgrade.
+- All 73 frontend tests, strict TypeScript and the Vite production build
+  passed. All three existing board, game and history smokes ran in Chromium.
+  The Playwright browser download failed, so the scripts used a local
+  Chromium executable via `CHROMIUM_PATH`.
+- All four HTTP and WebSocket scripts passed. Thirty moves between two
+  Uvicorn processes averaged 19.0 ms with a maximum of 21.1 ms. Both
+  sockets accepted move 31 after the access token expired.
+- Nginx 1.26.3 ran separately with the production build, a loopback
+  upstream and a local document root. Its configuration check and history
+  browser smoke passed. Imports of 20, 40 and 63 KiB returned 201.
+  An oversized login and an import exceeding 512 KiB returned 413.
+
+#### Visual contrast
+
+The browser audit covered history, replay and import in both themes.
+The script checks 13 states at 320 and 1440 pixels in both schemes, including
+loading, empty and populated history, invalid PGN, keyboard focus, hover,
+selected moves and both board orientations. It measures rendered backgrounds
+with the foreground text hidden to avoid sampling antialiased glyphs.
+The thresholds are 4.5 for ordinary text and 3 for large text and required
+visual indicators. Disabled controls and decorative separators are exempt.
+
+| Sample | Before | After |
+| --- | --- | --- |
+| Dark-square coordinates | 3.92 | 4.60 |
+| Dark-square coordinates under the last-move overlay | 2.83–2.86 | 6.30 or higher |
+| Enabled quiet button border against page, light / dark | 1.29 / 1.70 | 3.24 / 4.37 |
+| File selector border against fill, light / dark | below 3 | 5.36 / 6.78 |
+
+Across both schemes the minimum measured ratios were 3.65 for piece
+silhouettes, 3.26 for board focus and 4.47 for the new last-move outline
+against its square. The outline also clears 3.26 against adjacent regular
+squares. The browser check includes expanded details, an enabled Previous
+page button and keyboard focus on both Replay and the move list. Inset move focus and extra room beside Replay prevent focus
+clipping. The import form now fits a 320px screen instead of expanding to
+380px. Keyboard navigation keeps focus on an enabled button after reaching
+either end of a replay. Long PGN tags, Elo fields and validation messages
+stay within the mobile layout. Screenshot inspection and 32 separate axe color-contrast runs at
+320 and 1220 pixels found no remaining overflow or unresolved text pairs
+in the sampled views. This is a contrast audit, not full WCAG certification.
+
+#### Deferred container verification
+
+Docker 29.10.2 and Compose 5.8.1 validated all seven service definitions
+with `docker compose --profile test config -q`. The initial commands exited
+127 before installing the CLI. With the CLI installed, `docker compose build`,
+`docker compose up --build -d`, status, test and exec commands exited 1
+because the Docker Engine socket was unavailable. No image was built and
+no container started. Kevin explicitly deferred this check. Repeat the
+Compose commands in PHASE9_PLAN.md on a Docker host before deployment.
 
 ## Next phase and effort estimate
 

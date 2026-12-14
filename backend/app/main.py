@@ -24,6 +24,7 @@ from app.config import Settings, get_settings
 from app.db.session import Database, get_session
 from app.middleware import SecurityHeadersMiddleware
 from app.services.clocks import clock_worker
+from app.services.computer import ComputerPlayer
 from app.services.notifications import GameNotifications
 from app.services.security import AuthError, Security
 
@@ -47,6 +48,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         listener: asyncio.Task[None] | None = None
         notifications = GameNotifications()
         application.state.game_notifications = notifications
+        computer = ComputerPlayer(database, notifications)
+        application.state.computer_player = computer
         try:
             security = Security(settings)
             await security.initialize()
@@ -57,6 +60,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             clocks = asyncio.create_task(clock_worker(database, notifications))
             yield
         finally:
+            await computer.close()
             if listener is not None:
                 listener.cancel()
                 with suppress(asyncio.CancelledError):
