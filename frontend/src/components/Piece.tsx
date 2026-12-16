@@ -1,3 +1,6 @@
+import { useAppearance } from "../appearance/AppearanceProvider";
+import type { PieceSetId } from "../appearance/appearance";
+
 // Original vector artwork: same geometry on every browser, with no emoji fallback.
 export const piecePaths: Record<string, string> = {
   "p": "M18 17a6 6 0 1 0 12 0a6 6 0 1 0-12 0M20 23h8l3 12H17z",
@@ -8,11 +11,27 @@ export const piecePaths: Record<string, string> = {
   "k": "M24 5v10M20 9h8M24 17c-14-9-16 8-7 12l1 6h12l1-6c9-4 7-21-7-12z"
 };
 
-export function Piece({ piece }: { piece: string }) {
+// Third-party sets ship as static SVG files (see assets/pieces/*/ for licences).
+const artwork = import.meta.glob<string>("../assets/pieces/*/*.svg", { eager: true, query: "?url", import: "default" });
+
+export function pieceUrl(set: PieceSetId, piece: string): string | undefined {
   const white = piece === piece.toUpperCase();
+  return artwork[`../assets/pieces/${set}/${white ? "w" : "b"}${piece.toUpperCase()}.svg`];
+}
+
+export function Piece({ piece, set }: { piece: string; set?: PieceSetId }) {
+  const { appearance } = useAppearance();
+  const chosen = set ?? appearance.pieces;
+  const url = chosen === "classic" ? undefined : pieceUrl(chosen, piece);
+  if (url) return <img className="piece-art" src={url} alt="" draggable={false} decoding="async" />;
+  const white = piece === piece.toUpperCase();
+  // Colours come from the active theme's --piece-* tokens.
   return <svg viewBox="0 0 48 48" aria-hidden="true" focusable="false" width="100%" height="100%">
-    <g fill={white ? "#fffdf0" : "#17291e"} stroke={white ? "#17291e" : "#e6e9d6"}
-      strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round">
+    <g className={white ? "piece-white" : "piece-black"} strokeLinejoin="round" strokeLinecap="round" style={{
+        fill: white ? "var(--piece-white-fill)" : "var(--piece-black-fill)",
+        stroke: white ? "var(--piece-white-stroke)" : "var(--piece-black-stroke)",
+        strokeWidth: "var(--piece-stroke-width)",
+      }}>
       <path d={piecePaths[piece.toLowerCase()]} />
       <path d="M16 35h16l3 6H13z" />
     </g>

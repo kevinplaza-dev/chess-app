@@ -1,0 +1,173 @@
+/*
+ * Themes, piece art and animated effects.
+ *
+ * <html> carries three attributes, set by src/appearance/appearance.ts:
+ *   data-theme   classic | gilded | nitro
+ *   data-pieces  classic | staunton | outline | bold | warm
+ *   data-effects on | off
+ * Classic uses the :root tokens in styles.css unchanged. Every colour below is
+ * a token override, so components never need to know which theme is active.
+ * Motion only runs when data-effects="on" AND the device allows motion.
+ */
+
+@property --fx-angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+
+/* ---------- Gilded: warm ivory and polished gold ---------- */
+:root[data-theme="gilded"] {
+  color-scheme: light;
+  --page: #f8f4ea;
+  --surface: #fffdf7;
+  --subtle: #f0e8d6;
+  --text: #2a2112;
+  --muted: #6b5d43;
+  --line: #e2d6bb;
+  --field-line: #9a8a68;
+  --accent: #8a6512;
+  --accent-hover: #6f500c;
+  --on-accent: #fffaf0;
+  --focus: #8a6512;
+  --board-light: #f3e4bf;
+  --board-dark: #b8893c;
+  --board-frame: #8a6512;
+  --board-coord-light: #5a420c;
+  --board-coord-dark: #241a05;
+  --board-coord-strong: #241a05;
+  --board-last: #fff1b866;
+  --board-last-outline: #2b1f08;
+  --board-selected: #2b1f08;
+  --board-check: #b3261e;
+  --board-focus: #241a05;
+  --board-dot: #3a2a0880;
+  --board-ring: #3a2a0899;
+  --board-backdrop: #1d150699;
+  --piece-white-fill: #fffaf0;
+  --piece-white-stroke: #3a2a08;
+  --piece-black-fill: #2b1f08;
+  --piece-black-stroke: #f6e7c1;
+  --piece-stroke-width: 2.1;
+  --disc-line: #8a7a58;
+  --fx-gold: linear-gradient(135deg, #f6dc7a, #b8862b 38%, #fff1b8 52%, #9a6b1c 70%, #e9c46a);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="gilded"] {
+    color-scheme: dark;
+    --page: #15110a;
+    --surface: #1d1810;
+    --subtle: #2a2316;
+    --text: #f6efe0;
+    --muted: #c7b996;
+    --line: #3d3422;
+    --field-line: #8a7a58;
+    --accent: #e9c46a;
+    --accent-hover: #f3d78f;
+    --on-accent: #241a05;
+    --focus: #e9c46a;
+    --error: #ffb5b6;
+    --error-surface: #3d2426;
+    --error-line: #795057;
+  }
+}
+
+/* ---------- Nitro: neon violet, always dark ---------- */
+:root[data-theme="nitro"] {
+  color-scheme: dark;
+  --page: #0e0c1a;
+  --surface: #161329;
+  --subtle: #211c3b;
+  --text: #f1edff;
+  --muted: #b8b0dc;
+  --line: #2f2852;
+  --field-line: #7c72b0;
+  --accent: #a78bfa;
+  --accent-hover: #c4b5fd;
+  --on-accent: #150f2e;
+  --focus: #67e8f9;
+  --error: #ffb5c0;
+  --error-surface: #3a1a2a;
+  --error-line: #7a3b55;
+  --board-light: #b9b0ea;
+  --board-dark: #6e62b8;
+  --board-frame: #a78bfa;
+  --board-coord-light: #2a1a66;
+  --board-coord-dark: #ffffff;
+  --board-coord-strong: #ffffff;
+  --board-last: #f0abfc66;
+  --board-last-outline: #1e1147;
+  --board-selected: #67e8f9;
+  --board-check: #ff4d6d;
+  --board-focus: #0b0720;
+  --board-dot: #1e1147a0;
+  --board-ring: #1e1147b0;
+  --board-backdrop: #05030dcc;
+  --piece-white-fill: #faf8ff;
+  --piece-white-stroke: #1e1147;
+  --piece-black-fill: #120d26;
+  --piece-black-stroke: #f0abfc;
+  --piece-stroke-width: 2;
+  --disc-line: #7c72b0;
+  --fx-neon: conic-gradient(from var(--fx-angle), #ff4fd8, #7a5cff, #33d6ff, #ffd84a, #ff4fd8);
+}
+
+/* ---------- Third-party piece art ---------- */
+.piece-art { display: block; width: 100%; height: 100%; object-fit: contain; -webkit-user-drag: none; user-select: none; }
+
+/* ---------- Board frames (static, so they show with effects off too) ---------- */
+:root[data-theme="gilded"] .chessboard,
+:root[data-theme="nitro"] .chessboard { position: relative; overflow: hidden; border: 0; padding: 6px; border-radius: 14px; }
+:root[data-theme="gilded"] .chessboard { background: var(--fx-gold); box-shadow: 0 1px 0 #fff8 inset, 0 10px 30px -18px #6f500c; }
+:root[data-theme="nitro"] .chessboard { background: var(--fx-neon); box-shadow: 0 0 36px -10px #a78bfa; }
+:root[data-theme="gilded"] .chessboard > .square:nth-child(1),
+:root[data-theme="nitro"] .chessboard > .square:nth-child(1) { border-top-left-radius: 8px; }
+:root[data-theme="gilded"] .chessboard > .square:nth-child(8),
+:root[data-theme="nitro"] .chessboard > .square:nth-child(8) { border-top-right-radius: 8px; }
+:root[data-theme="gilded"] .chessboard > .square:nth-child(57),
+:root[data-theme="nitro"] .chessboard > .square:nth-child(57) { border-bottom-left-radius: 8px; }
+:root[data-theme="gilded"] .chessboard > .square:nth-child(64),
+:root[data-theme="nitro"] .chessboard > .square:nth-child(64) { border-bottom-right-radius: 8px; }
+:root[data-theme="gilded"] .brand-mark { background: var(--fx-gold); color: #2b1f08; }
+:root[data-theme="nitro"] .brand-mark { background: var(--fx-neon); color: #0e0c1a; }
+:root[data-theme="nitro"] .button-primary { background: linear-gradient(135deg, #a78bfa, #f0abfc); }
+:root[data-theme="nitro"] .button-primary:hover:not(:disabled) { background: linear-gradient(135deg, #c4b5fd, #f5c6fd); }
+
+/* ---------- Animated effects ---------- */
+@keyframes fx-spin { to { --fx-angle: 360deg; } }
+@keyframes fx-float { 50% { transform: translateY(-6%) scale(1.06); } }
+@keyframes fx-pulse { 50% { transform: scale(1.35); opacity: .75; } }
+@keyframes fx-sheen { 0%, 70% { transform: translateX(-120%) skewX(-18deg); } 100% { transform: translateX(220%) skewX(-18deg); } }
+@keyframes fx-name { to { background-position: 200% 50%; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Every theme: a piece lifts slightly under the pointer. */
+  :root[data-effects="on"] .chessboard:not([aria-busy="true"]) .square:hover .piece { transform: translateY(-3%); }
+  :root[data-effects="on"] .piece { transition: transform 140ms ease; }
+
+  /* Gilded: a slow sheen across the board and brand mark, a lifted gold selection. */
+  :root[data-effects="on"][data-theme="gilded"] .chessboard::after,
+  :root[data-effects="on"][data-theme="gilded"] .brand-mark::after {
+    content: ""; position: absolute; inset: 0; width: 40%; pointer-events: none; z-index: 3;
+    background: linear-gradient(90deg, transparent, #fff8e0aa, transparent); mix-blend-mode: soft-light;
+    animation: fx-sheen 7s ease-in-out infinite;
+  }
+  :root[data-effects="on"][data-theme="gilded"] .brand-mark { position: relative; overflow: hidden; }
+  :root[data-effects="on"][data-theme="gilded"] .square.selected .piece {
+    transform: translateY(-5%) scale(1.04); filter: drop-shadow(0 6px 5px #6f500c66);
+  }
+
+  /* Nitro: spinning neon frame, glowing floating selection, pulsing destinations. */
+  :root[data-effects="on"][data-theme="nitro"] .chessboard,
+  :root[data-effects="on"][data-theme="nitro"] .brand-mark { animation: fx-spin 6s linear infinite; }
+  :root[data-effects="on"][data-theme="nitro"] .square.selected .piece {
+    animation: fx-float 1.8s ease-in-out infinite;
+    filter: drop-shadow(0 0 4px #f0abfc) drop-shadow(0 0 10px #8b6dff);
+  }
+  :root[data-effects="on"][data-theme="nitro"] .move-dot { animation: fx-pulse 1.4s ease-in-out infinite; box-shadow: 0 0 10px #67e8f9; }
+  :root[data-effects="on"][data-theme="nitro"] .nav-username {
+    background: linear-gradient(90deg, #f0abfc, #a78bfa, #67e8f9, #f0abfc) 0 50% / 200% 100%;
+    -webkit-background-clip: text; background-clip: text; color: transparent; font-weight: 700;
+    animation: fx-name 4s linear infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; }
+}

@@ -36,8 +36,8 @@
 .replay .player-strip { padding-block: 8px; }
 .replay .player-strip > span:last-child { max-width: 42%; }
 .replay .player-strip > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.replay .square.dark { color: #081008; }
-.replay .square.last:not(:focus-visible) { outline: 2px solid #183321; outline-offset: -2px; }
+.replay .square.dark { color: var(--board-coord-strong); }
+.replay .square.last:not(:focus-visible) { outline: 2px solid var(--board-last-outline); outline-offset: -2px; }
 /* Short desktop windows can show the same 240px board as phones. */
 .replay .chessboard { container-type: inline-size; }
 @container (max-width: 360px) {

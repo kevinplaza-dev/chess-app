@@ -21,6 +21,27 @@
   --error-surface: #fff0ef;
   --error-line: #e7b9b7;
   --radius: 12px;
+  /* Board and piece tokens. Themes override these in themes.css. */
+  --board-light: #e6e9d6;
+  --board-dark: #64836c;
+  --board-frame: #304c3b;
+  --board-coord-light: #304c3b;
+  --board-coord-dark: #f7f8ed;
+  --board-coord-strong: #081008;
+  --board-last: #dfc64a55;
+  --board-last-outline: #183321;
+  --board-selected: #e1ad28;
+  --board-check: #b83239;
+  --board-focus: #142d54;
+  --board-dot: #18332188;
+  --board-ring: #18332199;
+  --board-backdrop: #102018aa;
+  --piece-white-fill: #fffdf0;
+  --piece-white-stroke: #17291e;
+  --piece-black-fill: #17291e;
+  --piece-black-stroke: #e6e9d6;
+  --piece-stroke-width: 1.7;
+  --disc-line: #526454;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -72,6 +93,9 @@
 .brand-period { color: var(--accent); }
 .main-nav { display: flex; align-items: center; gap: 28px; font-size: .85rem; }
 .nav-link { padding: 12px 0; font-weight: 600; }
+.nav-appearance { display: inline-flex; align-items: center; gap: 6px; }
+.nav-appearance svg { display: none; }
+.nav-link[aria-current="page"] { color: var(--accent); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 7px; }
 .nav-username { max-width: 240px; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
 .nav-link:hover, .text-link:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 5px; }
 main { flex: 1; }
@@ -192,6 +216,8 @@ main { flex: 1; }
 
 @media (max-width: 479px) {
   .nav-register, .nav-username { display: none; }
+  .nav-appearance svg { display: block; }
+  .nav-appearance-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .brand { font-size: 1rem; }
   .home-intro h1 { font-size: 2.55rem; }
   .hero-actions { gap: 20px; }
