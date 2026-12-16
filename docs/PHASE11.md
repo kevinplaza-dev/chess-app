@@ -164,18 +164,19 @@ Linux container, Dec 16 2026.
 
 ### RUN
 
-- Backend Docker gate (`--runslow` for perft): 651 passed, 9 skipped.
+- Backend Docker gate: 673 passed, 9 skipped (deep perft needs `--runslow`).
 - `alembic check`: clean.
 - `ruff check`: clean.
 - `mypy`: clean (38 source files).
-- Frontend build: JS 459.42 kB (gzip 140.28 kB), CSS 34.58 kB
-  (gzip 10.86 kB).
-- Vitest: 116 passed (80 previous + 36 new).
+- Frontend build: JS 460.94 kB (gzip 140.79 kB), CSS 35.48 kB
+  (gzip 11.00 kB). Phase 10 was JS 442.20 kB, CSS 32.99 kB.
+- Vitest: 128 passed (80 previous + 48 new).
 - Scripts unittest: OK.
 - Browser smokes on Linux Chromium (google-chrome): board, game, history,
   computer, history-contrast and social-smoke (new) passed.
-- `delivery_smoke`: single worker mean 19.2 ms, max 20.6 ms; two workers
-  mean 17.5 ms, max 22.2 ms. The 100 ms check holds.
+- `delivery_smoke`: single worker mean 20.6 ms, max 22.8 ms; two workers
+  mean 17.8 ms, max 20.4 ms. The 100 ms check holds.
+- `computer_smoke.py`: live move 24.3 ms, Hard reply 1.51 s.
 - Migration `0005 → 0006 → 0005 → 0006` round trip with seeded rows, in
   `test_migration_0006.py`.
 
@@ -183,9 +184,28 @@ Linux container, Dec 16 2026.
 
 - macOS Docker run (Kevin runs it).
 - `engine_tests --runslow` deep perft (the engine is untouched).
-- `computer_smoke.py` (backend script).
 - Render deploy (never deploy).
 
 ## Review fixes
 
-TBD
+A security reviewer and an accessibility reviewer read the whole diff before
+merge. Fixed, each with a test:
+
+- Rematch `create-game` is charged to both players only when a game would
+  really be created (accept, or a crossing offer, with no rematch yet). Before,
+  repeated accepts let an opponent burn your hourly limit.
+- Spectator socket closes 1013 (retry) for rate limits and timeouts; 1008 only
+  for a bad key or frame, so a busy server no longer kills a valid link.
+- The sweep deletes presence rows older than a day (left by crashes).
+- Chat filter: rejects unassigned and invisible-letter characters; masks words
+  with accents stripped (`fúck`, combining marks, fullwidth).
+- One failing forfeit no longer aborts the whole sweep.
+- The 1024 frame cap counts bytes, not characters.
+- An opponent coming online updates the other player at once, not at the
+  next 15 s heartbeat.
+- Focus moves to the next control after your own action (never after the
+  opponent's); actions and banners sit at the top of the sidebar on desktop;
+  Escape cancels resignation from anywhere; disabled buttons explain why;
+  presence line always rendered; forfeit timer labelled; empty chat text inside
+  the log; quiet buttons next to fields use the field border; a malformed watch
+  key no longer crashes the page.

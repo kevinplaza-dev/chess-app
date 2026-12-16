@@ -116,8 +116,8 @@ docker compose exec api alembic check
 
 **Phase 11 verification:**
 
-- 651 backend tests passed; nine optional deep-perft cases skipped (run them with `--runslow`)
-- 116 frontend tests passed
+- 673 backend tests passed; nine optional deep-perft cases skipped (run them with `--runslow`)
+- 128 frontend tests passed
 - Production frontend build, Ruff, mypy, and Alembic checks passed
 - Migration 0006 round trip, chat, draw, resign, rematch, spectator and forfeit integration tests passed
 - Board, game, history, computer, contrast, and social (players plus spectator) browser smoke tests pass in Chromium
