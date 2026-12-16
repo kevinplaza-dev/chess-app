@@ -124,6 +124,19 @@ Stop any other local copy using that port. If an existing account seems
 missing, verify the original project name and credentials before changing
 anything. Do not remove volumes.
 
+**If port 5432 or 8000 is already allocated**, containers from an older copy
+still hold the ports. They usually belong to the project named `chess-app`.
+Stop them without deleting data, then start again. Run one command at a time:
+
+```bash
+docker compose ls -a
+docker compose -p chess-app stop
+docker compose up --build -d
+```
+
+If `docker compose ls -a` shows the old copy under another name, use that
+name in place of `chess-app`. `stop` keeps the old database volume.
+
 ## 5. Verify the Docker build
 
 Run these in the same project tab to complete the deferred container checks.
@@ -145,7 +158,52 @@ reports, no new upgrade operations and the final helper result **OK**.
 The phase notes list additional browser checks. A working site alone
 does not verify these test containers.
 
-## 6. Finish for the day
+## 6. Run the browser and delivery smokes
+
+These create disposable accounts and games in your **development** database.
+Keep Chess Room running from step 4. Run each command on its own line in the
+same project tab, and wait for each to finish.
+
+1. Install the frontend tools and the test browser. This needs Node.js 22.12
+   or later (`node --version`).
+
+```bash
+cd frontend
+npm ci
+npx playwright install chromium
+```
+
+2. Run the social smoke. It opens three browsers (White, Black and a
+   spectator) and takes about two minutes. Expect a final line starting with
+   **Social smoke passed**.
+
+```bash
+node scripts/social-smoke.mjs
+cd ..
+```
+
+3. Run the delivery smoke inside the API container against one worker.
+   Expect **Opponent delivery: n=30** with a maximum under 100 ms.
+
+```bash
+docker compose exec api python scripts/delivery_smoke.py
+```
+
+4. Run it again across two workers. The first command starts a second
+   worker on port 8001 inside the same container. Wait five seconds before the
+   second command. The third command restarts the API, which stops the extra
+   worker.
+
+```bash
+docker compose exec -d api uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8001
+docker compose exec -e SMOKE_PEER_URL=http://127.0.0.1:8001 api python scripts/delivery_smoke.py
+docker compose restart api
+```
+
+If a delivery run fails on a busy Mac, close other apps and run it once more.
+Save the printed numbers either way. Do not change the 100 ms limit.
+
+## 7. Finish for the day
 
 Run `docker compose stop` to stop Chess Room and keep the database.
 Next time open Docker Desktop, go back to the same project folder,
