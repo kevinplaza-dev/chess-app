@@ -28,6 +28,7 @@ Chess Room is an in-development web app for playing chess with other people. It 
 - **Social play:** In-game chat with a basic word filter, draw offers, two-step resignation, rematches with colours swapped, and opponent online/offline status.
 - **Spectators:** Players share a secret watch link; signed-in viewers follow the game live on a read-only board.
 - **Disconnect forfeit:** In rated games, a player who leaves for 60 seconds while the opponent stays loses.
+- **Themes and piece sets:** Pick Classic, Gilded or Nitro and one of five piece sets at `/appearance`, with optional animated effects (sliding pieces, glowing selection, gold sheen, spinning neon frame) that switch off for reduced-motion users. Third-party art credits are in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 - **Testing and validation:** Engine/perft tests, backend integration tests, frontend component tests, static checks, and network smoke-test scripts.
 
 ### Planned
@@ -166,7 +167,8 @@ Built with AI coding assistants. I designed the phase plan, set the requirements
 - [`docs/PHASE8.md`](docs/PHASE8.md) — current matchmaking/rating implementation and verification
 - [`docs/PHASE7.md`](docs/PHASE7.md) — persistent clocks and opening deadlines
 - [`docs/DOCKER_MAC.md`](docs/DOCKER_MAC.md) — step-by-step Docker setup on macOS
-- [`DESIGN.md`](DESIGN.md) — design system: Manrope, palette, and components
+- [`DESIGN.md`](DESIGN.md) — design system: Manrope, palette, themes, and components
+- [`docs/THEMES.md`](docs/THEMES.md) — how themes, piece sets, and effects work, and how to add one
 
 **Engineering write-ups**
 

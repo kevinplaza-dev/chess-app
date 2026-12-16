@@ -68,13 +68,14 @@ export function AppearancePage() {
           <div className="theme-options">
             {themes.map(theme => <label key={theme.id} className="theme-option">
               <input type="radio" name="theme" value={theme.id} checked={appearance.theme === theme.id}
+                aria-label={theme.name} aria-describedby={`theme-${theme.id}-help`}
                 onChange={() => update({ theme: theme.id as ThemeId })} />
               <span className="theme-swatch" data-swatch={theme.id} aria-hidden="true" />
               <span className="option-row">
                 <span className="option-name">{theme.name}</span>
                 <span className="radio-mark" aria-hidden="true" />
               </span>
-              <span className="option-description">{theme.description}</span>
+              <span className="option-description" id={`theme-${theme.id}-help`}>{theme.description}</span>
             </label>)}
           </div>
         </fieldset>
@@ -85,13 +86,14 @@ export function AppearancePage() {
           <div className="piece-options">
             {pieceSets.map(set => <label key={set.id} className="piece-option">
               <input type="radio" name="pieces" value={set.id} checked={appearance.pieces === set.id}
+                aria-label={`${set.name} pieces`} aria-describedby={`pieces-${set.id}-help`}
                 onChange={() => update({ pieces: set.id as PieceSetId })} />
               <span className="piece-sample" aria-hidden="true">
                 <Piece piece="N" set={set.id} /><Piece piece="q" set={set.id} />
               </span>
               <span className="piece-text">
                 <span className="option-name">{set.name}</span>
-                <span className="option-description">{set.author} · {set.license}</span>
+                <span className="option-description" id={`pieces-${set.id}-help`}>{set.author} · {set.license}</span>
               </span>
               <span className="radio-mark" aria-hidden="true" />
             </label>)}

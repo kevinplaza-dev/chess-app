@@ -217,6 +217,8 @@ main { flex: 1; }
 @media (max-width: 479px) {
   .nav-register, .nav-username { display: none; }
   .nav-appearance svg { display: block; }
+  .main-nav { gap: 16px; }
+  .nav-link { white-space: nowrap; }
   .nav-appearance-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .brand { font-size: 1rem; }
   .home-intro h1 { font-size: 2.55rem; }
