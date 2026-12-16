@@ -212,13 +212,122 @@ it("disables every action with a visible reason while reconnecting", async () =>
 it("shows presence, the forfeit countdown and the rated-game note", async () => {
   await renderGame({ ...live, presence: { white: true, black: false }, forfeit: { color: "b", ms: 59000 } });
   expect(screen.getByText("blackplayer is offline")).toHaveAttribute("role", "status");
-  const timer = screen.getByRole("timer", { name: "" });
+  const timer = screen.getByRole("timer", { name: "Forfeit countdown" });
   expect(timer).toHaveAttribute("aria-live", "off");
   expect(timer).toHaveTextContent(/^blackplayer forfeits in 0:5\d unless they return$/);
   expect(screen.getByText("Rated game: if you leave for 60 seconds while your opponent stays, you lose.")).toBeVisible();
 });
 
+describe("focus after the player's own actions", () => {
+  it("moves focus to Offer draw after declining and to Resign after offering", async () => {
+    const ws = await renderGame({ ...live, draw_offer: "b" });
+    await userEvent.click(screen.getByRole("button", { name: "Decline draw" }));
+    ws.receive({ ...live, activity_version: 1, draw_offer: null });
+    expect(screen.getByRole("button", { name: "Offer draw" })).toHaveFocus();
+    await userEvent.click(screen.getByRole("button", { name: "Offer draw" }));
+    ws.receive({ ...live, activity_version: 2, draw_offer: "w" });
+    expect(screen.getByRole("button", { name: "Offer draw" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Resign" })).toHaveFocus();
+  });
+
+  it("moves focus to Offer rematch after resigning, then to Cancel rematch", async () => {
+    const ws = await renderGame();
+    await userEvent.click(screen.getByRole("button", { name: "Resign" }));
+    await userEvent.click(screen.getByRole("button", { name: "Confirm resignation" }));
+    expect(document.body).toHaveFocus(); // Still waiting for the server.
+    const ended = { ...live, version: 3, result: "0-1", status: "finished", termination: "resignation",
+      position: { ...position, legal_moves: [] }, rematch: { offer_from: null, game_id: null } };
+    ws.receive(ended);
+    expect(screen.getByRole("button", { name: "Offer rematch" })).toHaveFocus();
+    await userEvent.click(screen.getByRole("button", { name: "Offer rematch" }));
+    ws.receive({ ...ended, activity_version: 1, rematch: { offer_from: "w", game_id: null } });
+    expect(screen.getByRole("button", { name: "Cancel rematch" })).toHaveFocus();
+  });
+
+  it("focuses the result heading when a computer game ends by resignation", async () => {
+    const computer = { ...live, ai_level: 2, opponent: "Computer", rated: false, presence: { white: true, black: false } };
+    const ws = await renderGame(computer);
+    await userEvent.click(screen.getByRole("button", { name: "Resign" }));
+    await userEvent.click(screen.getByRole("button", { name: "Confirm resignation" }));
+    ws.receive({ ...computer, version: 3, result: "0-1", status: "finished", termination: "resignation",
+      position: { ...position, legal_moves: [] } });
+    expect(screen.getByRole("heading", { name: "Black wins by resignation" })).toHaveFocus();
+  });
+
+  it("never moves focus for the opponent's events", async () => {
+    const ended = { ...live, version: 9, result: "1-0", status: "finished", termination: "resignation",
+      position: { ...position, legal_moves: [] }, rematch: { offer_from: null, game_id: null } };
+    const ws = await renderGame({ ...live, draw_offer: "b" });
+    ws.receive({ ...live, activity_version: 1, draw_offer: null });
+    expect(document.body).toHaveFocus();
+    ws.receive(ended);
+    expect(document.body).toHaveFocus();
+    ws.receive({ ...ended, activity_version: 1, rematch: { offer_from: "b", game_id: null } });
+    expect(document.body).toHaveFocus();
+  });
+
+  it("cancels the resign confirmation on Escape from outside the action row without moving focus", async () => {
+    const ws = await renderGame();
+    await userEvent.click(screen.getByRole("button", { name: "Resign" }));
+    const input = screen.getByLabelText("Message");
+    input.focus();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("button", { name: "Confirm resignation" })).not.toBeInTheDocument();
+    expect(input).toHaveFocus();
+    expect(ws.frames()).toEqual([{ type: "auth", token: "ticket" }]);
+  });
+});
+
+describe("disabled reasons", () => {
+  it("explains why Offer draw is disabled before both sides move and after a decline", async () => {
+    const ws = await renderGame({ ...live, version: 0, moves: [] });
+    const offer = screen.getByRole("button", { name: "Offer draw" });
+    expect(offer).toBeDisabled();
+    expect(offer).toHaveAccessibleDescription("You can offer a draw after both sides move.");
+    ws.receive(live);
+    expect(screen.getByRole("button", { name: "Offer draw" })).not.toHaveAttribute("aria-describedby");
+    await userEvent.click(screen.getByRole("button", { name: "Offer draw" }));
+    ws.receive({ ...live, activity_version: 1, draw_offer: "w" });
+    expect(screen.getByRole("button", { name: "Offer draw" })).toHaveAccessibleDescription("Draw offer sent");
+    ws.receive({ ...live, activity_version: 2, draw_offer: null });
+    expect(screen.getByRole("button", { name: "Offer draw" }))
+      .toHaveAccessibleDescription("You can offer a draw again after both sides move.");
+  });
+
+  it("shows and announces why the spectator buttons are disabled while reconnecting", async () => {
+    const ws = await renderGame();
+    act(() => ws.onclose?.({ code: 1006 } as CloseEvent));
+    const create = screen.getByRole("button", { name: "Create watch link" });
+    expect(create).toBeDisabled();
+    expect(create).toHaveAccessibleDescription(/^Reconnecting…/);
+    expect(within(screen.getByRole("region", { name: "Spectators" })).getByText(/^Reconnecting…/)).toBeVisible();
+  });
+});
+
+it("keeps one primary action after a rated game while a rematch is possible", async () => {
+  const ended = { ...live, version: 9, result: "1-0", status: "finished", termination: "resignation",
+    position: { ...position, legal_moves: [] }, rematch: { offer_from: null, game_id: null } };
+  await renderGame(ended);
+  expect(screen.getByRole("link", { name: "Find another game" })).toHaveClass("button-quiet");
+  expect(screen.getByRole("button", { name: "Offer rematch" })).toBeVisible();
+});
+
+it("renders the presence status before presence is known so its first message is announced", async () => {
+  const { presence: _presence, ...withoutPresence } = live;
+  const ws = await renderGame(withoutPresence);
+  const statuses = screen.getAllByRole("status").filter(node => node.classList.contains("presence-line"));
+  expect(statuses).toHaveLength(1);
+  expect(statuses[0]).toHaveTextContent(/^$/);
+  ws.receive({ ...live, activity_version: 1 });
+  expect(statuses[0]).toHaveTextContent("blackplayer is online");
+});
+
 describe("chat", () => {
+  it("shows the empty state inside the log", async () => {
+    await renderGame();
+    expect(within(screen.getByRole("log", { name: "Chat messages" })).getByText("No messages yet.")).toBeVisible();
+  });
+
   it("counts code points, keeps the draft on an inline error and clears it once confirmed", async () => {
     const ws = await renderGame();
     expect(screen.getByRole("heading", { name: "Chat" })).toBeVisible();

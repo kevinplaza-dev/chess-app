@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { z } from "zod";
 import { ApiError } from "../api/client";
@@ -18,6 +18,14 @@ const difficulties = { 1: "Easy", 2: "Medium", 3: "Hard" };
 const colorSchema = z.enum(["w", "b"]);
 type GameState = GameStateFrame & { receivedAt: number };
 type Action = "move" | "chat" | "draw" | "resign" | "rematch";
+const FOCUSABLE = "button:not(:disabled), a[href]";
+
+/** True when nothing useful holds focus: the body, a removed node or a control that just became disabled. */
+function focusLost(container: HTMLElement | null): boolean {
+  const active = document.activeElement;
+  if (!active || active === document.body || !active.isConnected) return true;
+  return container?.contains(active) === true && active instanceof HTMLButtonElement && active.disabled;
+}
 
 function GameSetup() {
   const { session } = useAuth();
@@ -125,7 +133,7 @@ function ForfeitTimer({ name, milliseconds, receivedAt }: { name: string; millis
     const timer = window.setInterval(() => setNow(performance.now()), 250);
     return () => window.clearInterval(timer);
   }, []);
-  return <p className="forfeit-timer" role="timer" aria-live="off">
+  return <p className="forfeit-timer" role="timer" aria-live="off" aria-label="Forfeit countdown">
     {name} forfeits in {formatClock(milliseconds - Math.max(0, now - receivedAt))} unless they return
   </p>;
 }
@@ -140,6 +148,7 @@ function SpectatorPanel({ gameId, watchable, disabledReason }: { gameId: string;
   useEffect(() => { if (!watchable) setKey(null); }, [watchable]);
   const link = key ? `${location.origin}/watch/${gameId}#k=${key}` : "";
   const blocked = busy || disabledReason !== null;
+  const describedBy = disabledReason ? "spectator-reason" : undefined;
 
   async function change(method: "POST" | "DELETE") {
     if (blocked) return;
@@ -181,10 +190,14 @@ function SpectatorPanel({ gameId, watchable, disabledReason }: { gameId: string;
       : "Watching is off. Create a link to let signed-in friends follow the game."}</p>}
     <div className="board-actions">
       {watchable || key
-        ? <><button type="button" className="button-quiet" disabled={blocked} onClick={() => { void change("POST"); }}>New link</button>
-          <button type="button" className="button-quiet" disabled={blocked} onClick={() => { void change("DELETE"); }}>Turn off watching</button></>
-        : <button type="button" className="button-quiet" disabled={blocked} onClick={() => { void change("POST"); }}>Create watch link</button>}
+        ? <><button type="button" className="button-quiet" disabled={blocked} aria-describedby={describedBy}
+          onClick={() => { void change("POST"); }}>New link</button>
+          <button type="button" className="button-quiet" disabled={blocked} aria-describedby={describedBy}
+            onClick={() => { void change("DELETE"); }}>Turn off watching</button></>
+        : <button type="button" className="button-quiet" disabled={blocked} aria-describedby={describedBy}
+          onClick={() => { void change("POST"); }}>Create watch link</button>}
     </div>
+    {disabledReason && <p id="spectator-reason" className="board-hint">{disabledReason}</p>}
     <p className="board-hint" role="status">{copyStatus}</p>
     {error && <p className="field-error" role="alert">{error}</p>}
   </section>;
@@ -218,6 +231,10 @@ function GameRoom({ id }: { id: string }) {
   const resignButton = useRef<HTMLButtonElement>(null);
   const keepPlaying = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef(false);
+  const actionGroup = useRef<HTMLDivElement>(null);
+  const resultHeadingRef = useRef<HTMLHeadingElement>(null);
+  // Set only by the player's own action button; incoming opponent events never move focus.
+  const focusAfterAction = useRef(false);
 
   useEffect(() => {
     if (!user) return;
@@ -344,6 +361,26 @@ function GameRoom({ id }: { id: string }) {
     else if (returnFocus.current) { returnFocus.current = false; resignButton.current?.focus(); }
   }, [confirmResign]);
 
+  useEffect(() => {
+    if (!confirmResign) return;
+    // Escape cancels the confirmation wherever focus is, not only inside the action group.
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault(); cancelResign();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  });
+
+  useLayoutEffect(() => {
+    // Resolve once the server answered (state or error frame): the pressed control may be gone or disabled.
+    if (!focusAfterAction.current || actionBusy) return;
+    focusAfterAction.current = false;
+    const group = actionGroup.current;
+    if (!focusLost(group)) return;
+    (group?.querySelector<HTMLElement>(FOCUSABLE) ?? resultHeadingRef.current)?.focus();
+  });
+
   const connected = connection === "Connected";
   function send(action: Action, frame: object): boolean {
     if (!connected || socket.current?.readyState !== WebSocket.OPEN) return false;
@@ -353,9 +390,15 @@ function GameRoom({ id }: { id: string }) {
   }
   function act(action: Exclude<Action, "move" | "chat">, frame: object) {
     setError(null);
+    focusAfterAction.current = true;
     if (send(action, frame)) setActionBusy(true);
   }
-  function cancelResign() { returnFocus.current = true; setConfirmResign(false); }
+  function cancelResign() {
+    const active = document.activeElement;
+    // Only bring focus back to Resign when it was in the action row (or lost); never pull it out of the chat.
+    returnFocus.current = !active || active === document.body || actionGroup.current?.contains(active) === true;
+    setConfirmResign(false);
+  }
 
   const turn = state?.position.turn === "w" ? "White" : "Black";
   const gameOver = state != null && (state.result !== "*" || state.status === "aborted" || state.status === "finished");
@@ -394,25 +437,27 @@ function GameRoom({ id }: { id: string }) {
       running={state.clock.running && state.position.turn === color}
       receivedAt={state.receivedAt} />;
   }
-  function actionKeys(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key === "Escape" && confirmResign) { event.preventDefault(); cancelResign(); }
-  }
+  const drawHint = !multiplayer || gameOver || confirmResign || drawOffer !== null ? null
+    : plies < 2 ? "You can offer a draw after both sides move."
+      : drawCooldown ? "You can offer a draw again after both sides move." : null;
+  const offerDrawDescription = [drawHint && "draw-hint", drawOffer === state?.color && "game-banner"]
+    .filter(Boolean).join(" ") || undefined;
   const actionRow = state && (!gameOver || (multiplayer && rematch)) ? <div className="game-actions"
-    role="group" aria-label="Game actions" onKeyDown={actionKeys}
+    ref={actionGroup} role="group" aria-label="Game actions"
     aria-describedby={disabledReason ? "actions-reason" : undefined}>
     {!gameOver && (confirmResign ? <>
-      <button type="button" className="button-primary" disabled={actionsDisabled}
+      <button key="confirm-resign" type="button" className="button-primary" disabled={actionsDisabled}
         onClick={() => { setConfirmResign(false); act("resign", { type: "resign" }); }}>Confirm resignation</button>
-      <button ref={keepPlaying} type="button" className="button-quiet" onClick={cancelResign}>Keep playing</button>
+      <button key="keep-playing" ref={keepPlaying} type="button" className="button-quiet" onClick={cancelResign}>Keep playing</button>
     </> : <>
       {multiplayer && (drawOffer === opponentColor ? <>
-        <button type="button" className="button-primary" disabled={actionsDisabled}
+        <button key="accept-draw" type="button" className="button-primary" disabled={actionsDisabled}
           onClick={() => act("draw", { type: "draw", action: "accept" })}>Accept draw</button>
-        <button type="button" className="button-quiet" disabled={actionsDisabled}
+        <button key="decline-draw" type="button" className="button-quiet" disabled={actionsDisabled}
           onClick={() => act("draw", { type: "draw", action: "decline" })}>Decline draw</button>
-      </> : <button type="button" className="button-quiet" disabled={actionsDisabled || plies < 2 || drawOffer !== null || drawCooldown}
-        onClick={() => act("draw", { type: "draw", action: "offer" })}>Offer draw</button>)}
-      <button ref={resignButton} type="button" className="button-quiet" disabled={actionsDisabled}
+      </> : <button key="offer-draw" type="button" className="button-quiet" disabled={actionsDisabled || plies < 2 || drawOffer !== null || drawCooldown}
+        aria-describedby={offerDrawDescription} onClick={() => act("draw", { type: "draw", action: "offer" })}>Offer draw</button>)}
+      <button key="resign" ref={resignButton} type="button" className="button-quiet" disabled={actionsDisabled}
         onClick={() => setConfirmResign(true)}>Resign</button>
     </>)}
     {gameOver && rematch && (rematch.game_id
@@ -427,6 +472,7 @@ function GameRoom({ id }: { id: string }) {
           onClick={() => { cancelledRematch.current = true; act("rematch", { type: "rematch", action: "cancel" }); }}>Cancel rematch</button>
         : <button type="button" className="button-quiet" disabled={actionsDisabled}
           onClick={() => { cancelledRematch.current = false; setRematchDeclined(false); act("rematch", { type: "rematch", action: "offer" }); }}>Offer rematch</button>)}
+    {drawHint && <p id="draw-hint" className="board-hint actions-reason">{drawHint}</p>}
     {disabledReason && <p id="actions-reason" className="board-hint actions-reason">{disabledReason}</p>}
   </div> : null;
   const drawBanner = gameOver || !multiplayer ? "" : drawOffer === opponentColor ? `${opponentName} offers a draw`
@@ -440,10 +486,10 @@ function GameRoom({ id }: { id: string }) {
       <span>{!state ? "Loading…" : <>{state.rated ? "Rated" : "Unrated"} · {state.clock?.timed ? `${state.clock.initial_ms / 60000}+${state.clock.increment_ms / 1000}` : "No clock"}</>}</span>
     </div>
     {error && <p className="error-banner" role="alert">{error}</p>}
-    <div className="board-toolbar"><div role="status"><h2 className="turn-status">{heading}</h2></div><span role="status">{connection}</span></div>
+    <div className="board-toolbar"><div role="status"><h2 ref={resultHeadingRef} className="turn-status" tabIndex={gameOver ? -1 : undefined}>{heading}</h2></div><span role="status">{connection}</span></div>
     {(rating || findAgain) && <div className="game-result-actions">
       {rating && <p className="rating-result">Your rating: {rating.before} → {rating.after} ({delta > 0 ? "+" : ""}{delta})</p>}
-      {findAgain && <Link className="button-primary" to="/play">Find another game</Link>}
+      {findAgain && <Link className={rematch ? "button-quiet" : "button-primary"} to="/play">Find another game</Link>}
     </div>}
     {gameOver && <p className="game-replay-action"><Link to={`/history/online/${id}`}>Replay this game and download PGN</Link></p>}
     {state?.clock?.first_move_ms != null && <p className="board-hint">{turn}: make your first move before the game aborts. <GameClock label="First move deadline" color={turn === "White" ? "White" : "Black"} milliseconds={state.clock.first_move_ms} running receivedAt={state.receivedAt} /></p>}
@@ -471,15 +517,20 @@ function GameRoom({ id }: { id: string }) {
         </div>
         {clock(state?.color ?? "w")}
       </div>
-      {state?.clock?.timed && <p className="board-hint">Clocks keep running while disconnected. Only the server confirms a timeout.</p>}
+    </div><aside className="board-sidebar">
+      {/* Actions and banners lead the sidebar: above the fold on desktop, straight after the board on phones. */}
+      {state && <div className="game-controls">
       {actionRow}
       {multiplayer && <div className="game-banners">
-        <p className="game-banner" role="status">{drawBanner || rematchBanner}</p>
-        {opponentPresent != null && <p className="presence-line" role="status">{opponentName} is {opponentPresent ? "online" : "offline"}</p>}
+        <p id="game-banner" className="game-banner" role="status">{drawBanner || rematchBanner}</p>
+        <p className="presence-line" role="status">{opponentPresent == null ? "" : `${opponentName} is ${opponentPresent ? "online" : "offline"}`}</p>
         {!gameOver && forfeit?.color === opponentColor && <ForfeitTimer name={opponentName} milliseconds={forfeit.ms} receivedAt={state.receivedAt} />}
-        {!gameOver && state.rated && <p className="board-hint">Rated game: if you leave for 60 seconds while your opponent stays, you lose.</p>}
       </div>}
-    </div><aside className="board-sidebar">
+      {(state?.clock?.timed || (multiplayer && !gameOver && state.rated)) && <div className="game-notes">
+        {state?.clock?.timed && <p className="board-hint">Clocks keep running while disconnected. Only the server confirms a timeout.</p>}
+        {multiplayer && !gameOver && state.rated && <p className="board-hint">Rated game: if you leave for 60 seconds while your opponent stays, you lose.</p>}
+      </div>}
+      </div>}
       {state && <p>{level != null ? "Only you can open this game." : state.rated
         ? "Only the matched players can open this game."
         : "Share this page’s URL with your opponent. Only the two players can open this room."} Reloading restores confirmed moves.</p>}

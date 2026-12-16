@@ -19,7 +19,12 @@ function takeWatchKey(id: string): string | null {
   const match = /(?:^#|&)k=([^&]+)/.exec(location.hash);
   if (location.hash) history.replaceState(history.state, "", location.pathname + location.search);
   if (match?.[1]) {
-    const key = decodeURIComponent(match[1]);
+    let key: string;
+    try { key = decodeURIComponent(match[1]); } catch {
+      // A malformed escape (a stray "%") is a broken link, not a crash; an older stored key must not stand in.
+      forgetWatchKey(id);
+      return null;
+    }
     try { sessionStorage.setItem(storageKey(id), key); } catch { /* Storage can be disabled. */ }
     return key;
   }
@@ -87,6 +92,8 @@ function WatchRoom({ id, watchKey }: { id: string; watchKey: string | null }) {
         ws.onclose = event => {
           clearTimeout(watchdog);
           if (stopped) return;
+          // 1008/4403: wrong key, watching off or link rotated. 1013 (server busy, rate limited or timed out)
+          // and every other close keep the key and retry with backoff.
           if (event.code === 1008 || event.code === 4403) {
             setInvalid(true); setConnection("Disconnected"); forgetWatchKey(id); return;
           }

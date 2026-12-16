@@ -32,12 +32,13 @@ export function GameChat({ messages, color, opponent, sentCount, sending, error,
 
   return <section className="game-chat" aria-labelledby="chat-title">
     <h2 id="chat-title">Chat</h2>
-    <ol className="chat-log" role="log" aria-label="Chat messages" tabIndex={0}>
-      {visible.map(message => <li key={message.id}>
-        <span className="chat-author">{message.color === color ? "You" : opponent}:</span> {message.text}
-      </li>)}
-    </ol>
-    {visible.length === 0 && <p className="board-hint">{muted ? "Opponent muted. Only your messages are shown." : "No messages yet."}</p>}
+    <div className="chat-log" role="log" aria-label="Chat messages" tabIndex={0}>
+      {visible.length === 0
+        ? <p className="chat-empty">{muted ? "Opponent muted. Only your messages are shown." : "No messages yet."}</p>
+        : <ol className="chat-list">{visible.map(message => <li key={message.id}>
+          <span className="chat-author">{message.color === color ? "You" : opponent}:</span> {message.text}
+        </li>)}</ol>}
+    </div>
     <form className="chat-form" onSubmit={submit}>
       <label htmlFor="chat-message">Message</label>
       <div className="chat-entry">
