@@ -7,7 +7,7 @@ import time
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from anyio import CancelScope
+from anyio import CancelScope, move_on_after
 from fastapi import APIRouter, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 from sqlalchemy import select
@@ -18,6 +18,7 @@ from app.api.dependencies import SecurityDep, SessionDep, UserDep, session_user
 from app.chess import ChessError
 from app.db.models import Game, GameKind, TimeControl, User
 from app.db.session import Database
+from app.services import presence
 from app.services.chat import messages_after, post_message
 from app.services.clocks import PRESETS, database_now, new_timed_game
 from app.services.computer import ComputerPlayer, computer_turn
@@ -238,6 +239,9 @@ async def game_socket(ws: WebSocket, game_id: UUID) -> None:
     changed: asyncio.Event | None = None
     receive_task: asyncio.Task[str] | None = None
     wake_task: asyncio.Task[bool] | None = None
+    refresh_task: asyncio.Task[None] | None = None
+    connection_id: UUID | None = None
+    user_id: UUID | None = None
 
     async def send(data: dict[str, Any]) -> None:
         async with asyncio.timeout(5):
@@ -295,6 +299,11 @@ async def game_socket(ws: WebSocket, game_id: UUID) -> None:
         sent_chat_id = 0
         heartbeat = time.monotonic()
         changed = notifications.subscribe(game_id)
+        # The only presence work on the socket's path; refreshes run in their own task.
+        user_id = user.id
+        connection_id = await presence.join(database, notifications, game_id, user_id)
+        if connection_id is not None:
+            refresh_task = asyncio.create_task(presence.keep_alive(database, connection_id))
         receive_task = asyncio.create_task(receive_text())
         while True:
             # Clear before reading: a commit during the read must wake the next pass.
@@ -311,6 +320,7 @@ async def game_socket(ws: WebSocket, game_id: UUID) -> None:
                             game,
                             user.id,
                             forfeit_grace_seconds=security.settings.forfeit_grace_seconds,
+                            clock_started_at=database.clock_started_at,
                         )
                         if counters != sent or time.monotonic() - heartbeat >= 15
                         else None
@@ -381,4 +391,25 @@ async def game_socket(ws: WebSocket, game_id: UUID) -> None:
             slots[key] -= 1
             if slots[key] == 0:
                 del slots[key]
-        await _cancel_tasks(*(task for task in (receive_task, wake_task) if task is not None))
+        await _cancel_tasks(
+            *(task for task in (receive_task, wake_task, refresh_task) if task is not None)
+        )
+        if connection_id is not None and user_id is not None:
+            await _leave(database, notifications, game_id, user_id, connection_id)
+
+
+async def _leave(
+    database: Database,
+    notifications: GameNotifications,
+    game_id: UUID,
+    user_id: UUID,
+    connection_id: UUID,
+) -> None:
+    """Shielded so a cancelled handler still records the departure; never raises."""
+    with move_on_after(2, shield=True) as scope:
+        try:
+            await presence.leave(database, notifications, game_id, user_id, connection_id)
+        except Exception:
+            logger.warning("Presence cleanup failed")
+    if scope.cancelled_caught:
+        logger.warning("Presence cleanup timed out")
