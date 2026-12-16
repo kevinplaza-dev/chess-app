@@ -20,6 +20,7 @@ from app.api.board import router as board_router
 from app.api.games import router as games_router
 from app.api.history import router as history_router
 from app.api.matchmaking import router as matchmaking_router
+from app.api.watch import router as watch_router
 from app.config import Settings, get_settings
 from app.db.session import Database, get_session
 from app.middleware import SecurityHeadersMiddleware
@@ -43,6 +44,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         database = Database(settings)
         application.state.database = database
         application.state.game_connections = {}
+        application.state.spectator_connections = 0
         application.state.pgn_limiter = CapacityLimiter(2)
         clocks: asyncio.Task[None] | None = None
         listener: asyncio.Task[None] | None = None
@@ -92,6 +94,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(games_router)
     application.include_router(matchmaking_router)
     application.include_router(history_router)
+    application.include_router(watch_router)
 
     @application.exception_handler(AuthError)
     async def authentication_error(request: Request, exc: AuthError) -> JSONResponse:

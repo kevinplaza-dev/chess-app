@@ -1,5 +1,7 @@
 """Durable game operations. Lock the game row before reading or writing its moves."""
 
+from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -93,44 +95,51 @@ def forfeit(game: Game, now: datetime, grace_seconds: int) -> dict[str, Any] | N
     return {"color": color, "ms": max(0, int((deadline - now).total_seconds() * 1000))}
 
 
-async def snapshot(
-    session: AsyncSession, game: Game, user_id: UUID, *, forfeit_grace_seconds: int
-) -> dict[str, Any]:
-    def board() -> dict[str, Any]:
+@dataclass
+class PublicView:
+    """What anyone allowed to see the board may see, plus what snapshot() builds on."""
+
+    state: dict[str, Any]
+    now: datetime
+    moves: Sequence[Move]
+    rating_changes: dict[UUID, RatingChange]
+    legal_moves: list[str]
+
+
+async def public_view(session: AsyncSession, game: Game, *, legal_moves: bool) -> PublicView:
+    def board() -> tuple[dict[str, Any], list[str]]:
         position = Position.from_fen(game.current_fen)
+        legal = (
+            [m.uci() for m in position.legal_moves()]
+            if legal_moves and game.status == GameStatus.ACTIVE
+            else []
+        )
         return {
             "fen": game.current_fen,
             "board": list(position.board),
             "turn": position.turn,
             "check": position.is_check(),
             "ending": game.termination,
-            "legal_moves": [m.uci() for m in position.legal_moves()]
-            if game.status == GameStatus.ACTIVE
-            else [],
-        }
+        }, legal
 
     moves = (
         await session.scalars(select(Move).where(Move.game_id == game.id).order_by(Move.ply))
     ).all()
     now = await database_now(session)
     white, black = remaining(game, now)
-    opponent_id = game.black_user_id if user_id == game.white_user_id else game.white_user_id
+    multiplayer = game.kind == GameKind.MULTIPLAYER
     player_ids = [player for player in (game.white_user_id, game.black_user_id) if player]
-    players = (
-        {
-            player_id: (username, rating)
-            for player_id, username, rating in await session.execute(
-                select(User.id, User.username, UserRating.rating)
-                .outerjoin(
-                    UserRating,
-                    and_(UserRating.user_id == User.id, UserRating.speed == game.speed),
-                )
-                .where(User.id.in_(player_ids))
+    players = {
+        player_id: (username, rating)
+        for player_id, username, rating in await session.execute(
+            select(User.id, User.username, UserRating.rating)
+            .outerjoin(
+                UserRating,
+                and_(UserRating.user_id == User.id, UserRating.speed == game.speed),
             )
-        }
-        if game.kind == GameKind.MULTIPLAYER
-        else {}
-    )
+            .where(User.id.in_(player_ids))
+        )
+    }
     rating_changes = (
         {
             change.user_id: change
@@ -142,14 +151,59 @@ async def snapshot(
         else {}
     )
 
-    def rating_for(player_id: UUID | None) -> int | None:
-        if player_id is None:
-            return None
-        if change := rating_changes.get(player_id):
-            return change.rating_after
-        player = players.get(player_id)
-        return player[1] if player else None
+    def seat(player_id: UUID | None) -> dict[str, Any]:
+        """The vacant seat belongs to the computer; computer games show no ratings."""
+        player = players.get(player_id) if player_id is not None else None
+        rating = None
+        if player_id is not None and multiplayer:
+            change = rating_changes.get(player_id)
+            rating = change.rating_after if change else player[1] if player else None
+        return {"username": player[0] if player else "Computer", "rating": rating}
 
+    position, legal = await to_thread.run_sync(board)
+    state = {
+        "type": "state",
+        "id": str(game.id),
+        "version": game.version,
+        "activity_version": game.activity_version,
+        "status": game.status.value,
+        "result": game.result,
+        "termination": game.termination,
+        "white": seat(game.white_user_id),
+        "black": seat(game.black_user_id),
+        "clock": {
+            "white_ms": white,
+            "black_ms": black,
+            "running": game.turn_started_at is not None
+            and game.status == GameStatus.ACTIVE
+            and game.first_move_deadline is None,
+            "first_move_ms": max(0, int((game.first_move_deadline - now).total_seconds() * 1000))
+            if game.first_move_deadline is not None and game.status == GameStatus.ACTIVE
+            else None,
+            "timed": game.turn_started_at is not None,
+            "initial_ms": game.initial_time_ms,
+            "increment_ms": game.increment_ms,
+        },
+        "position": position,
+        "moves": [{"uci": m.uci, "san": m.san} for m in moves],
+    }
+    return PublicView(state, now, moves, rating_changes, legal)
+
+
+async def public_state(session: AsyncSession, game: Game) -> dict[str, Any]:
+    """Spectator state: no legal moves, chat, rating changes, request IDs or user IDs."""
+    return (await public_view(session, game, legal_moves=False)).state
+
+
+async def snapshot(
+    session: AsyncSession, game: Game, user_id: UUID, *, forfeit_grace_seconds: int
+) -> dict[str, Any]:
+    view = await public_view(session, game, legal_moves=True)
+    public, now = view.state, view.now
+    color = color_of(game, user_id)
+    mine, theirs = (
+        (public["white"], public["black"]) if color == "w" else (public["black"], public["white"])
+    )
     live = set(
         await session.scalars(
             select(GamePresence.user_id)
@@ -157,17 +211,16 @@ async def snapshot(
             .distinct()
         )
     )
-    opponent = players.get(opponent_id) if opponent_id is not None else None
-    rating_change = rating_changes.get(user_id)
+    rating_change = view.rating_changes.get(user_id)
     multiplayer = game.kind == GameKind.MULTIPLAYER
     return {
         "type": "state",
-        "id": str(game.id),
+        "id": public["id"],
         "version": game.version,
         "activity_version": game.activity_version,
-        "color": color_of(game, user_id),
+        "color": color,
         "result": game.result,
-        "status": game.status.value,
+        "status": public["status"],
         "termination": game.termination,
         "draw_offer": game.draw_offer_from,
         "presence": {
@@ -183,31 +236,19 @@ async def snapshot(
         else None,
         "watchable": game.watch_key_hash is not None,
         "ai_level": game.ai_level,
-        "opponent": opponent[0] if opponent else "Computer",
-        "player_rating": rating_for(user_id),
-        "opponent_rating": rating_for(opponent_id),
+        "opponent": theirs["username"],
+        "player_rating": mine["rating"],
+        "opponent_rating": theirs["rating"],
         "rated": game.rated,
         "rating_change": (
             {"before": rating_change.rating_before, "after": rating_change.rating_after}
             if rating_change is not None
             else None
         ),
-        "clock": {
-            "white_ms": white,
-            "black_ms": black,
-            "running": game.turn_started_at is not None
-            and game.status == GameStatus.ACTIVE
-            and game.first_move_deadline is None,
-            "first_move_ms": max(0, int((game.first_move_deadline - now).total_seconds() * 1000))
-            if game.first_move_deadline is not None and game.status == GameStatus.ACTIVE
-            else None,
-            "timed": game.turn_started_at is not None,
-            "initial_ms": game.initial_time_ms,
-            "increment_ms": game.increment_ms,
-        },
-        "position": await to_thread.run_sync(board),
+        "clock": public["clock"],
+        "position": {**public["position"], "legal_moves": view.legal_moves},
         "moves": [
-            {"uci": m.uci, "san": m.san, "request_id": str(m.client_request_id)} for m in moves
+            {"uci": m.uci, "san": m.san, "request_id": str(m.client_request_id)} for m in view.moves
         ],
     }
 
