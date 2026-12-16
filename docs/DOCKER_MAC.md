@@ -173,7 +173,18 @@ npm ci
 npx playwright install chromium
 ```
 
-2. Run the social smoke. It opens three browsers (White, Black and a
+2. Run the earlier browser smokes. Each ends with a line containing
+   **passed**.
+
+```bash
+node scripts/board-smoke.mjs
+node scripts/game-smoke.mjs
+node scripts/history-smoke.mjs
+node scripts/history-contrast.mjs
+node scripts/computer-smoke.mjs
+```
+
+3. Run the social smoke. It opens three browsers (White, Black and a
    spectator) and takes about two minutes. Expect a final line starting with
    **Social smoke passed**.
 
@@ -182,14 +193,16 @@ node scripts/social-smoke.mjs
 cd ..
 ```
 
-3. Run the delivery smoke inside the API container against one worker.
-   Expect **Opponent delivery: n=30** with a maximum under 100 ms.
+4. Run the computer smoke and the delivery smoke inside the API container
+   against one worker. Expect **Live move** and **Hard reply** timings, then
+   **Opponent delivery: n=30** with a maximum under 100 ms.
 
 ```bash
+docker compose exec api python scripts/computer_smoke.py
 docker compose exec api python scripts/delivery_smoke.py
 ```
 
-4. Run it again across two workers. The first command starts a second
+5. Run the delivery smoke again across two workers. The first command starts a second
    worker on port 8001 inside the same container. Wait five seconds before the
    second command. The third command restarts the API, which stops the extra
    worker.
