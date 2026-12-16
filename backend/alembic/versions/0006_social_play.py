@@ -78,10 +78,16 @@ def upgrade() -> None:
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_game_messages")),
         sa.ForeignKeyConstraint(
-            ["game_id"], ["games.id"], name=op.f("fk_game_messages_game_id_games"), ondelete="CASCADE"
+            ["game_id"],
+            ["games.id"],
+            name=op.f("fk_game_messages_game_id_games"),
+            ondelete="CASCADE",
         ),
         sa.ForeignKeyConstraint(
-            ["user_id"], ["users.id"], name=op.f("fk_game_messages_user_id_users"), ondelete="CASCADE"
+            ["user_id"],
+            ["users.id"],
+            name=op.f("fk_game_messages_user_id_users"),
+            ondelete="CASCADE",
         ),
         sa.UniqueConstraint("game_id", "request_id", name="uq_game_messages_game_request"),
         sa.CheckConstraint(
@@ -98,10 +104,16 @@ def upgrade() -> None:
         sa.Column("last_seen", sa.DateTime(timezone=True), nullable=False),
         sa.PrimaryKeyConstraint("connection_id", name=op.f("pk_game_presence")),
         sa.ForeignKeyConstraint(
-            ["game_id"], ["games.id"], name=op.f("fk_game_presence_game_id_games"), ondelete="CASCADE"
+            ["game_id"],
+            ["games.id"],
+            name=op.f("fk_game_presence_game_id_games"),
+            ondelete="CASCADE",
         ),
         sa.ForeignKeyConstraint(
-            ["user_id"], ["users.id"], name=op.f("fk_game_presence_user_id_users"), ondelete="CASCADE"
+            ["user_id"],
+            ["users.id"],
+            name=op.f("fk_game_presence_user_id_users"),
+            ondelete="CASCADE",
         ),
     )
     op.create_index(
