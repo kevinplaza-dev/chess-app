@@ -9,6 +9,7 @@ from sqlalchemy import (
     Enum,
     ForeignKey,
     ForeignKeyConstraint,
+    Identity,
     Index,
     Integer,
     String,
@@ -130,7 +131,10 @@ class Game(CreatedAt, Base):
         CheckConstraint(
             "white_remaining_ms >= 0 AND black_remaining_ms >= 0", name="clocks_nonnegative"
         ),
-        CheckConstraint("ply_count >= 0 AND version >= 0", name="counters_nonnegative"),
+        CheckConstraint(
+            "ply_count >= 0 AND version >= 0 AND activity_version >= 0",
+            name="counters_nonnegative",
+        ),
         CheckConstraint("status <> 'aborted' OR NOT rated", name="aborted_unrated"),
         CheckConstraint(
             "(status = 'active' AND result = '*' AND termination IS NULL AND ended_at IS NULL) "
@@ -142,13 +146,22 @@ class Game(CreatedAt, Base):
         ),
         CheckConstraint(
             "termination IS NULL OR "
-            "(result IN ('1-0', '0-1') AND termination IN ('checkmate', 'resignation', 'timeout')) "
+            "(result IN ('1-0', '0-1') AND termination IN ('checkmate', 'resignation', 'timeout', "
+            "'abandoned')) "
             "OR (result = '1/2-1/2' AND termination IN ('stalemate', 'repetition', 'fifty_move', "
-            "'seventy_five_move', 'insufficient_material', 'agreement', 'timeout')) "
+            "'seventy_five_move', 'insufficient_material', 'agreement', 'timeout', 'abandoned')) "
             "OR (result = '*' AND termination = 'aborted')",
             name="termination_result",
         ),
         CheckConstraint("ended_at IS NULL OR ended_at >= created_at", name="end_after_creation"),
+        CheckConstraint(
+            "draw_offer_from IS NULL OR (draw_offer_from IN ('w', 'b') AND status = 'active')",
+            name="draw_offer_active",
+        ),
+        CheckConstraint(
+            "rematch_offer_from IS NULL OR rematch_offer_from IN ('w', 'b')",
+            name="rematch_offer_color",
+        ),
         Index("ix_games_white_history", "white_user_id", text("created_at DESC"), "id"),
         Index("ix_games_black_history", "black_user_id", text("created_at DESC"), "id"),
         Index("ix_games_status", "status"),
@@ -187,6 +200,46 @@ class Game(CreatedAt, Base):
     result: Mapped[str] = mapped_column(String(7), server_default=text("'*'"))
     termination: Mapped[str | None] = mapped_column(String(32))
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Chat, offers, presence and watch-link changes bump this, never `version`,
+    # so a player's in-flight move does not 409 when the opponent chats.
+    activity_version: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    watch_key_hash: Mapped[str | None] = mapped_column(String(64))
+    draw_offer_from: Mapped[str | None] = mapped_column(String(1))
+    white_gone_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    black_gone_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    rematch_offer_from: Mapped[str | None] = mapped_column(String(1))
+    rematch_game_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("games.id", ondelete="SET NULL")
+    )
+
+
+class GameMessage(CreatedAt, Base):
+    __tablename__ = "game_messages"
+    __table_args__ = (
+        CheckConstraint("char_length(body) BETWEEN 1 AND 200", name="body_length"),
+        UniqueConstraint("game_id", "request_id", name="uq_game_messages_game_request"),
+        Index("ix_game_messages_game_id", "game_id", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, Identity(), primary_key=True)
+    game_id: Mapped[UUID] = mapped_column(ForeignKey("games.id", ondelete="CASCADE"))
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    request_id: Mapped[UUID] = mapped_column()
+    body: Mapped[str] = mapped_column(Text)
+
+
+class GamePresence(Base):
+    """One row per live player socket; drives the rated disconnect forfeit."""
+
+    __tablename__ = "game_presence"
+    __table_args__ = (
+        Index("ix_game_presence_game_id", "game_id", "user_id", "last_seen"),
+    )
+
+    connection_id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    game_id: Mapped[UUID] = mapped_column(ForeignKey("games.id", ondelete="CASCADE"))
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class MatchmakingTicket(Base):
