@@ -115,6 +115,35 @@ it("reconnects after an ordinary drop with the same key", async () => {
   expect(JSON.parse(sockets[1]?.sent[0] ?? "null")).toMatchObject({ watch_key: "watch-secret" });
 });
 
+it("keeps the key and retries with backoff when the server is busy (1013)", async () => {
+  vi.useFakeTimers();
+  renderWatch();
+  await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+  act(() => sockets[0]?.onclose?.({ code: 1013 } as CloseEvent));
+  expect(screen.queryByText("This watch link is no longer valid")).not.toBeInTheDocument();
+  expect(screen.getByText("Reconnecting…")).toBeVisible();
+  await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+  expect(sockets).toHaveLength(2);
+  act(() => sockets[1]?.onclose?.({ code: 1013 } as CloseEvent));
+  await act(async () => { await vi.advanceTimersByTimeAsync(1999); });
+  expect(sockets).toHaveLength(2); // Backs off: the second retry waits twice as long.
+  await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+  expect(sockets).toHaveLength(3);
+  act(() => sockets[2]?.onopen?.());
+  expect(JSON.parse(sockets[2]?.sent[0] ?? "null")).toMatchObject({ watch_key: "watch-secret" });
+});
+
+it("treats a malformed key escape as an invalid link instead of crashing", async () => {
+  sessionStorage.setItem(`chess-watch-key:${gameId}`, "older-key");
+  history.replaceState(null, "", `/watch/${gameId}#k=bad%E0%A4%A`);
+  renderWatch();
+  expect(location.hash).toBe("");
+  expect(screen.getByText("This watch link is no longer valid")).toBeVisible();
+  expect(sessionStorage.length).toBe(0);
+  await act(async () => { await Promise.resolve(); });
+  expect(sockets).toHaveLength(0);
+});
+
 it("keeps the key across the sign-in redirect without leaving it in the address", async () => {
   auth.status = "anonymous"; auth.user = null;
   renderWatch();
