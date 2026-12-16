@@ -94,18 +94,25 @@ def has_mating_material(position: Position, color: str) -> bool:
     )
 
 
+def finish_game(game: Game, result: str, termination: str, now: datetime) -> None:
+    """End an active game. Exported from services.games; lives here so expire() can use it."""
+    game.status = GameStatus.ABORTED if termination == "aborted" else GameStatus.FINISHED
+    if termination == "aborted":
+        game.rated = False
+    game.result = result
+    game.termination = termination
+    game.ended_at = now
+    game.draw_offer_from = None
+    game.version += 1
+
+
 def expire(game: Game, now: datetime) -> bool:
     if game.turn_started_at is None or game.status != GameStatus.ACTIVE:
         return False
     if game.first_move_deadline is not None:
         if now < game.first_move_deadline:
             return False
-        game.status = GameStatus.ABORTED
-        game.result = "*"
-        game.termination = "aborted"
-        game.rated = False
-        game.ended_at = now
-        game.version += 1
+        finish_game(game, "*", "aborted", now)
         return True
     white, black = remaining(game, now)
     turn = game.current_fen.split()[1]
@@ -113,15 +120,12 @@ def expire(game: Game, now: datetime) -> bool:
         return False
     winner = "b" if turn == "w" else "w"
     game.white_remaining_ms, game.black_remaining_ms = white, black
-    game.result = (
+    result = (
         ("0-1" if winner == "b" else "1-0")
         if has_mating_material(Position.from_fen(game.current_fen), winner)
         else "1/2-1/2"
     )
-    game.status = GameStatus.FINISHED
-    game.termination = "timeout"
-    game.ended_at = now
-    game.version += 1
+    finish_game(game, result, "timeout", now)
     return True
 
 
