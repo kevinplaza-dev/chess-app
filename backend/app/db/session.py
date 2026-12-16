@@ -1,4 +1,5 @@
 from collections.abc import AsyncIterator
+from datetime import datetime
 from typing import cast
 
 from fastapi import Request
@@ -11,6 +12,10 @@ from app.services.engine_cache import EngineCache
 class Database:
     def __init__(self, settings: Settings) -> None:
         self.game_engines = EngineCache()
+        # Database time of this process's first clock sweep: every absent player
+        # gets a full forfeit grace period after a restart.
+        self.clock_started_at: datetime | None = None
+        self.forfeit_grace_seconds = settings.forfeit_grace_seconds
         self.engine = create_async_engine(
             settings.database_url.get_secret_value(),
             pool_pre_ping=True,

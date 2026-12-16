@@ -6,7 +6,7 @@ from uuid import UUID
 
 from anyio import to_thread
 from fastapi import HTTPException
-from sqlalchemy import and_, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.chess import Game as EngineGame
@@ -24,6 +24,7 @@ from app.db.models import (
     UserRating,
 )
 from app.services.clocks import (
+    PRESENCE_WINDOW,
     PRESETS,
     database_now,
     expire,
@@ -36,7 +37,6 @@ from app.services.notifications import notify_transaction
 from app.services.ratings import settle_ratings
 
 GAME_ENDED = "Game has ended"
-PRESENCE_WINDOW = timedelta(seconds=20)
 
 TERMINATIONS = {
     "checkmate": "checkmate",
@@ -74,27 +74,44 @@ async def locked_game(
     return game
 
 
-def forfeit(game: Game, now: datetime, grace_seconds: int) -> dict[str, Any] | None:
-    """Time left before an absent rated player forfeits; the clocks decide if both are gone."""
-    gone = [
-        (color, gone_at)
-        for color, gone_at in (("w", game.white_gone_at), ("b", game.black_gone_at))
-        if gone_at is not None
-    ]
-    if (
-        not game.rated
-        or game.status != GameStatus.ACTIVE
-        or game.first_move_deadline is not None
-        or len(gone) != 1
-    ):
+def forfeit(
+    game: Game,
+    now: datetime,
+    grace_seconds: int,
+    last_seen: dict[UUID, datetime],
+    started_at: datetime | None,
+) -> dict[str, Any] | None:
+    """Time left before an absent rated player forfeits; clocks.forfeit_due() is the
+    sweep's twin. `last_seen` maps each player to their latest presence refresh."""
+    if not game.rated or game.status != GameStatus.ACTIVE or game.first_move_deadline is not None:
         return None
-    color, gone_at = gone[0]
-    deadline = gone_at + timedelta(seconds=grace_seconds)
-    return {"color": color, "ms": max(0, int((deadline - now).total_seconds() * 1000))}
+
+    def live(user_id: UUID | None) -> bool:
+        seen = last_seen.get(user_id) if user_id is not None else None
+        return seen is not None and seen > now - PRESENCE_WINDOW
+
+    seats = (
+        ("w", game.white_user_id, game.white_gone_at, game.black_user_id),
+        ("b", game.black_user_id, game.black_gone_at, game.white_user_id),
+    )
+    for color, user_id, gone_at, opponent_id in seats:
+        if live(user_id) or not live(opponent_id):
+            continue
+        since = [t for t in (gone_at, last_seen.get(user_id) if user_id else None, started_at) if t]
+        if not since:
+            return None
+        deadline = max(since) + timedelta(seconds=grace_seconds)
+        return {"color": color, "ms": max(0, int((deadline - now).total_seconds() * 1000))}
+    return None
 
 
 async def snapshot(
-    session: AsyncSession, game: Game, user_id: UUID, *, forfeit_grace_seconds: int
+    session: AsyncSession,
+    game: Game,
+    user_id: UUID,
+    *,
+    forfeit_grace_seconds: int,
+    clock_started_at: datetime | None = None,
 ) -> dict[str, Any]:
     def board() -> dict[str, Any]:
         position = Position.from_fen(game.current_fen)
@@ -150,13 +167,15 @@ async def snapshot(
         player = players.get(player_id)
         return player[1] if player else None
 
-    live = set(
-        await session.scalars(
-            select(GamePresence.user_id)
-            .where(GamePresence.game_id == game.id, GamePresence.last_seen > now - PRESENCE_WINDOW)
-            .distinct()
+    last_seen: dict[UUID, datetime] = {
+        player_id: seen
+        for player_id, seen in await session.execute(
+            select(GamePresence.user_id, func.max(GamePresence.last_seen))
+            .where(GamePresence.game_id == game.id)
+            .group_by(GamePresence.user_id)
         )
-    )
+    }
+    live = {player_id for player_id, seen in last_seen.items() if seen > now - PRESENCE_WINDOW}
     opponent = players.get(opponent_id) if opponent_id is not None else None
     rating_change = rating_changes.get(user_id)
     multiplayer = game.kind == GameKind.MULTIPLAYER
@@ -174,7 +193,7 @@ async def snapshot(
             "white": game.white_user_id is not None and game.white_user_id in live,
             "black": game.black_user_id is not None and game.black_user_id in live,
         },
-        "forfeit": forfeit(game, now, forfeit_grace_seconds),
+        "forfeit": forfeit(game, now, forfeit_grace_seconds, last_seen, clock_started_at),
         "rematch": {
             "offer_from": game.rematch_offer_from,
             "game_id": str(game.rematch_game_id) if game.rematch_game_id else None,

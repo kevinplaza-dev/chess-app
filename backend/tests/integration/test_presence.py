@@ -1,0 +1,268 @@
+"""Player presence and the rated disconnect forfeit. Time is moved with direct UPDATEs."""
+
+from typing import Any
+from uuid import uuid4
+
+from fastapi.testclient import TestClient
+
+from app.services.clocks import sweep_once
+from tests.integration.test_computer import create
+from tests.integration.test_games import room
+from tests.integration.test_matchmaking import bearer, execute, player
+from tests.integration.test_rated_games import ranked_room, rating_rows
+from tests.integration.test_social_play import HISTORY, connect, frame, game_row
+
+AGO = "clock_timestamp() - make_interval(secs => :seconds)"
+
+
+def started(client: TestClient, seconds: float) -> None:
+    """Pretend this process's clock worker started `seconds` ago (database time)."""
+    [(value,)] = execute(f"SELECT {AGO}", seconds=seconds)
+    client.app.state.database.clock_started_at = value  # type: ignore[attr-defined]
+
+
+def sweep(client: TestClient) -> None:
+    assert client.portal is not None
+    client.portal.call(sweep_once, client.app.state.database)  # type: ignore[attr-defined]
+
+
+def seats(game_id: str, tokens: dict[str, str]) -> tuple[str, str]:
+    [(white, black)] = execute(
+        "SELECT w.username, b.username FROM games g JOIN users w ON w.id=g.white_user_id "
+        "JOIN users b ON b.id=g.black_user_id WHERE g.id=:id",
+        id=game_id,
+    )
+    return tokens[white], tokens[black]
+
+
+def rated_game(client: TestClient) -> tuple[str, str, str]:
+    """A rated 3+2 game past the first-move phase, White to move with full clocks."""
+    game_id, first, second = ranked_room(client)
+    white, black = seats(game_id, {"first_player": first, "second_player": second})
+    execute(
+        "UPDATE games SET first_move_deadline=NULL, turn_started_at=clock_timestamp() WHERE id=:id",
+        id=game_id,
+    )
+    return game_id, white, black
+
+
+def rows(game_id: str, color: str) -> int:
+    [(count,)] = execute(
+        "SELECT count(*) FROM game_presence p JOIN games g ON g.id=p.game_id "
+        f"WHERE g.id=:id AND p.user_id=g.{color}_user_id",
+        id=game_id,
+    )
+    return int(count)
+
+
+def gone(game_id: str, color: str, seconds: float) -> None:
+    execute(f"UPDATE games SET {color}_gone_at={AGO} WHERE id=:id", id=game_id, seconds=seconds)
+
+
+def stale(game_id: str, seconds: float) -> None:
+    execute(
+        f"UPDATE game_presence p SET last_seen={AGO} FROM games g "
+        "WHERE g.id=:id AND p.game_id=g.id AND p.user_id=g.black_user_id",
+        id=game_id,
+        seconds=seconds,
+    )
+
+
+def state(client: TestClient, game_id: str, token: str) -> dict[str, Any]:
+    """A fresh state frame from a short-lived extra tab."""
+    with connect(client, game_id, token) as ws:
+        return frame(ws)
+
+
+def test_two_tabs_close_and_reconnect(auth_client: TestClient) -> None:
+    game_id, white, black = rated_game(auth_client)
+    started(auth_client, 3600)
+    with connect(auth_client, game_id, white) as w:
+        frame(w)
+        with connect(auth_client, game_id, black) as b1:
+            first = frame(b1)
+            assert first["presence"] == {"white": True, "black": True}
+            assert first["forfeit"] is None
+            with connect(auth_client, game_id, black) as b2:
+                frame(b2)
+                assert rows(game_id, "black") == 2
+            # One tab closed: still present, nothing changed for White.
+            assert rows(game_id, "black") == 1
+            assert game_row(game_id, "black_gone_at, activity_version") == (None, 0)
+        assert rows(game_id, "black") == 0
+        black_gone_at, activity = game_row(game_id, "black_gone_at, activity_version")
+        assert black_gone_at is not None and activity == 1
+        left = frame(w)
+        assert left["presence"] == {"white": True, "black": False}
+        assert left["forfeit"]["color"] == "b"
+        assert 55000 < left["forfeit"]["ms"] <= 60000
+        assert left["version"] == 0 and left["status"] == "active"
+        with connect(auth_client, game_id, black) as b3:
+            back = frame(b3)
+            assert back["presence"] == {"white": True, "black": True}
+            assert back["forfeit"] is None
+            assert game_row(game_id, "black_gone_at, activity_version") == (None, 2)
+            assert frame(w)["presence"]["black"] is True
+
+
+def test_forfeit_after_grace_settles_once(auth_client: TestClient) -> None:
+    game_id, white, black = rated_game(auth_client)
+    started(auth_client, 3600)
+    with connect(auth_client, game_id, white) as w:
+        frame(w)
+        with connect(auth_client, game_id, black) as b:
+            frame(b)
+        frame(w)
+        gone(game_id, "black", 58)
+        sweep(auth_client)
+        assert game_row(game_id, "status") == ("active",)
+        gone(game_id, "black", 61)
+        sweep(auth_client)
+        sweep(auth_client)
+        final = frame(w)
+        assert (final["status"], final["result"], final["termination"]) == (
+            "finished",
+            "1-0",
+            "abandoned",
+        )
+        assert final["forfeit"] is None and final["rating_change"] is not None
+    assert execute("SELECT count(*) FROM rating_changes WHERE game_id=:id", id=game_id) == [(2,)]
+    assert rating_rows() == [(1184, 0, 1, 0), (1216, 1, 0, 0)]
+    detail = auth_client.get(f"{HISTORY}/online/{game_id}", headers=bearer(white)).json()
+    assert detail["termination"] == "abandoned"
+    assert detail["headers"]["Termination"] == "abandoned"
+    assert detail["pgn"].rstrip().endswith("1-0")
+
+
+def test_forfeit_is_a_draw_when_the_opponent_cannot_mate(auth_client: TestClient) -> None:
+    game_id, white, black = rated_game(auth_client)
+    started(auth_client, 3600)
+    execute(
+        "UPDATE games SET current_fen='3qk3/8/8/8/8/8/8/4K3 w - - 0 1' WHERE id=:id", id=game_id
+    )
+    with connect(auth_client, game_id, white) as w:
+        frame(w)
+        gone(game_id, "black", 120)
+        sweep(auth_client)
+        assert game_row(game_id, "status, result, termination") == (
+            "finished",
+            "1/2-1/2",
+            "abandoned",
+        )
+    assert rating_rows() == [(1200, 0, 0, 1)] * 2
+
+
+def test_player_who_never_connected_gets_the_worker_grace(auth_client: TestClient) -> None:
+    game_id, white, _ = rated_game(auth_client)
+    started(auth_client, 30)
+    with connect(auth_client, game_id, white) as w:
+        frame(w)
+        sweep(auth_client)
+        assert game_row(game_id, "status") == ("active",)
+        started(auth_client, 61)
+        sweep(auth_client)
+        assert game_row(game_id, "status, result, termination") == ("finished", "1-0", "abandoned")
+
+
+def test_both_players_gone_leaves_it_to_the_clocks(auth_client: TestClient) -> None:
+    game_id, white, black = rated_game(auth_client)
+    started(auth_client, 3600)
+    with connect(auth_client, game_id, white) as w, connect(auth_client, game_id, black) as b:
+        frame(w), frame(b)
+    assert game_row(game_id, "white_gone_at IS NOT NULL, black_gone_at IS NOT NULL") == (
+        True,
+        True,
+    )
+    gone(game_id, "white", 600)
+    gone(game_id, "black", 600)
+    sweep(auth_client)
+    assert game_row(game_id, "status") == ("active",)
+
+
+def test_crash_restart_gets_a_fresh_grace_window(auth_client: TestClient) -> None:
+    game_id, white, black = rated_game(auth_client)
+    # A crashed process left Black's row behind; its finally never set gone_at.
+    execute(
+        f"INSERT INTO game_presence (connection_id, game_id, user_id, last_seen) "
+        f"SELECT :connection, id, black_user_id, {AGO} FROM games WHERE id=:id",
+        connection=str(uuid4()),
+        id=game_id,
+        seconds=300,
+    )
+    started(auth_client, 10)
+    with connect(auth_client, game_id, white) as w:
+        frame(w)
+        sweep(auth_client)
+        assert game_row(game_id, "status") == ("active",)
+        view = state(auth_client, game_id, white)
+        assert view["presence"] == {"white": True, "black": False}
+        assert view["forfeit"]["color"] == "b"
+        assert 45000 < view["forfeit"]["ms"] <= 50000
+        # The stale row's last_seen also counts: seen 30 s ago is not yet due.
+        started(auth_client, 3600)
+        stale(game_id, 30)
+        sweep(auth_client)
+        assert game_row(game_id, "status") == ("active",)
+        assert 25000 < state(auth_client, game_id, white)["forfeit"]["ms"] <= 30000
+        stale(game_id, 61)
+        sweep(auth_client)
+        assert game_row(game_id, "status, result, termination") == ("finished", "1-0", "abandoned")
+
+
+def test_due_flag_wins_over_forfeit(auth_client: TestClient) -> None:
+    game_id, white, _ = rated_game(auth_client)
+    started(auth_client, 3600)
+    with connect(auth_client, game_id, white) as w:
+        frame(w)
+        # White (present, to move) has flagged; Black (absent) is also due to forfeit.
+        execute(
+            "UPDATE games SET turn_started_at=clock_timestamp() - interval '181 seconds', "
+            "black_gone_at=clock_timestamp() - interval '5 minutes' WHERE id=:id",
+            id=game_id,
+        )
+        sweep(auth_client)
+        assert game_row(game_id, "status, result, termination") == ("finished", "0-1", "timeout")
+    assert execute("SELECT count(*) FROM rating_changes WHERE game_id=:id", id=game_id) == [(2,)]
+
+
+def test_unrated_game_never_forfeits(auth_client: TestClient) -> None:
+    game_id, white, black = room(auth_client)
+    started(auth_client, 3600)
+    execute("UPDATE games SET first_move_deadline=NULL WHERE id=:id", id=game_id)
+    with connect(auth_client, game_id, white) as w:
+        frame(w)
+        with connect(auth_client, game_id, black) as b:
+            frame(b)
+        assert frame(w)["presence"] == {"white": True, "black": False}
+        gone(game_id, "black", 600)
+        sweep(auth_client)
+        assert game_row(game_id, "status") == ("active",)
+        assert state(auth_client, game_id, white)["forfeit"] is None
+
+
+def test_computer_game_has_no_presence(auth_client: TestClient) -> None:
+    token = player(auth_client, "alice")
+    game_id = create(auth_client, token, 1, color="w")
+    started(auth_client, 3600)
+    with connect(auth_client, game_id, token) as ws:
+        first = frame(ws)
+        assert first["presence"] == {"white": False, "black": False}
+        assert first["forfeit"] is None
+        assert execute("SELECT count(*) FROM game_presence") == [(0,)]
+    sweep(auth_client)
+    assert game_row(game_id, "status, white_gone_at, activity_version") == ("active", None, 0)
+
+
+def test_first_move_phase_never_forfeits(auth_client: TestClient) -> None:
+    game_id, first, _ = ranked_room(auth_client)
+    started(auth_client, 3600)
+    # Keep the abort deadline in the future: the 30 s abort rule decides this phase.
+    execute(
+        "UPDATE games SET first_move_deadline=clock_timestamp() + interval '20 seconds' "
+        "WHERE id=:id",
+        id=game_id,
+    )
+    with connect(auth_client, game_id, first) as ws:
+        frame(ws)
+        sweep(auth_client)
+    assert game_row(game_id, "status") == ("active",)

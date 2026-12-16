@@ -87,7 +87,7 @@ def test_state_has_social_fields(auth_client: TestClient) -> None:
         state = error(w, "conflict")
         assert state["activity_version"] == 0
         assert state["termination"] is None and state["draw_offer"] is None
-        assert state["presence"] == {"white": False, "black": False}
+        assert state["presence"] == {"white": True, "black": True}
         assert state["forfeit"] is None and state["rematch"] is None
         assert state["watchable"] is False
 
