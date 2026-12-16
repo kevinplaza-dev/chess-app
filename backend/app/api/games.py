@@ -28,6 +28,7 @@ from app.services.games import (
     locked_game,
     play,
     rematch,
+    rematch_creates,
     resign,
     settle_due_flag,
     snapshot,
@@ -127,11 +128,17 @@ async def act(
         charges.append(("chat", user_id, 5, 10))
     elif isinstance(message, DrawMessage | RematchMessage):
         charges.append(("game-action", user_id, 20, 60))
-    if isinstance(message, RematchMessage) and message.action == "accept":
+    if isinstance(message, RematchMessage) and message.action in ("accept", "offer"):
+        # Unlocked pre-read: charge both players only when this frame would create a game.
+        # rematch() rechecks under the write lock and returns unchanged if one exists.
         async with session.begin():
-            game = await locked_game(session, game_id, user_id)
-            players = [player for player in (game.white_user_id, game.black_user_id) if player]
-        charges.extend(("create-game", player, 10, 3600) for player in players)
+            game = await session.scalar(select(Game).where(Game.id == game_id))
+            if game is not None and rematch_creates(game, user_id):
+                charges.extend(
+                    ("create-game", player, 10, 3600)
+                    for player in (game.white_user_id, game.black_user_id)
+                    if player is not None
+                )
     for scope, identifier, limit, window in charges:
         await enforce_rate_limit(
             session, security.throttle_key(scope, str(identifier)), limit, window
@@ -353,7 +360,7 @@ async def game_socket(ws: WebSocket, game_id: UUID) -> None:
                 continue
             raw = receive_task.result()
             receive_task = asyncio.create_task(receive_text())
-            if len(raw) > 1024:
+            if len(raw.encode()) > 1024:
                 raise ValueError("Oversized message")
             async with database.sessions() as session:
                 await enforce_rate_limit(

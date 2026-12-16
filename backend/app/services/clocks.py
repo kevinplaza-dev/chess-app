@@ -5,12 +5,12 @@ import logging
 from datetime import datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import TextClause, select, text
+from sqlalchemy import TextClause, delete, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.chess import Position
-from app.db.models import Game, GameKind, GameStatus, Speed, TimeControl
+from app.db.models import Game, GameKind, GamePresence, GameStatus, Speed, TimeControl
 from app.db.session import Database
 from app.services.notifications import GameNotifications, notify_transaction
 from app.services.ratings import settle_ratings
@@ -188,6 +188,14 @@ async def sweep_once(database: Database, notifications: GameNotifications | None
         changed += await sweep_forfeits(
             session, database.clock_started_at, timedelta(seconds=database.forfeit_grace_seconds)
         )
+        # Rows left behind by a crashed process; live sockets refresh every few seconds.
+        stale = (
+            select(GamePresence.connection_id)
+            .where(GamePresence.last_seen < text("clock_timestamp() - interval '1 day'"))
+            .limit(100)
+            .with_for_update(skip_locked=True)
+        )
+        await session.execute(delete(GamePresence).where(GamePresence.connection_id.in_(stale)))
     if notifications is not None:
         for game_id in changed:
             notifications.notify(game_id)
@@ -216,6 +224,7 @@ async def sweep_forfeits(
     now = await database_now(session)
     changed = []
     for game, color in due:
+        game_id = game.id
         try:
             # One savepoint each: a failure leaves the other results intact.
             async with session.begin_nested():
@@ -223,10 +232,11 @@ async def sweep_forfeits(
                     abandon(game, color, now)
                 await settle_ratings(session, game)
                 await notify_transaction(session, game.id)
-        except SQLAlchemyError:
-            logger.warning("Forfeit deferred: database operation failed")
+        except Exception:
+            # Leaving the savepoint rolled it back; the other results stay intact.
+            logger.exception("Forfeit deferred: game %s failed", game_id)
             continue
-        changed.append(game.id)
+        changed.append(game_id)
     return changed
 
 

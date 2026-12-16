@@ -1,10 +1,13 @@
 """Player presence and the rated disconnect forfeit. Time is moved with direct UPDATEs."""
 
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
+import pytest
 from fastapi.testclient import TestClient
 
+from app.db.models import Game
+from app.services import clocks
 from app.services.clocks import sweep_once
 from tests.integration.test_computer import create
 from tests.integration.test_games import room
@@ -74,6 +77,15 @@ def state(client: TestClient, game_id: str, token: str) -> dict[str, Any]:
         return frame(ws)
 
 
+def seen(ws: Any, **presence: bool) -> dict[str, Any]:
+    """The next state showing this presence; a join or leave may add states before it."""
+    for _ in range(10):
+        state = frame(ws)
+        if state["presence"] == presence:
+            return state
+    raise AssertionError(f"no state with presence {presence}")
+
+
 def test_two_tabs_close_and_reconnect(auth_client: TestClient) -> None:
     game_id, white, black = rated_game(auth_client)
     started(auth_client, 3600)
@@ -88,11 +100,12 @@ def test_two_tabs_close_and_reconnect(auth_client: TestClient) -> None:
                 assert rows(game_id, "black") == 2
             # One tab closed: still present, nothing changed for White.
             assert rows(game_id, "black") == 1
-            assert game_row(game_id, "black_gone_at, activity_version") == (None, 0)
+            # One bump each for White and Black coming online; the second tab adds none.
+            assert game_row(game_id, "black_gone_at, activity_version") == (None, 2)
         assert rows(game_id, "black") == 0
         black_gone_at, activity = game_row(game_id, "black_gone_at, activity_version")
-        assert black_gone_at is not None and activity == 1
-        left = frame(w)
+        assert black_gone_at is not None and activity == 3
+        left = seen(w, white=True, black=False)
         assert left["presence"] == {"white": True, "black": False}
         assert left["forfeit"]["color"] == "b"
         assert 55000 < left["forfeit"]["ms"] <= 60000
@@ -101,7 +114,7 @@ def test_two_tabs_close_and_reconnect(auth_client: TestClient) -> None:
             back = frame(b3)
             assert back["presence"] == {"white": True, "black": True}
             assert back["forfeit"] is None
-            assert game_row(game_id, "black_gone_at, activity_version") == (None, 2)
+            assert game_row(game_id, "black_gone_at, activity_version") == (None, 4)
             assert frame(w)["presence"]["black"] is True
 
 
@@ -112,7 +125,7 @@ def test_forfeit_after_grace_settles_once(auth_client: TestClient) -> None:
         frame(w)
         with connect(auth_client, game_id, black) as b:
             frame(b)
-        frame(w)
+        seen(w, white=True, black=False)
         gone(game_id, "black", 58)
         sweep(auth_client)
         assert game_row(game_id, "status") == ("active",)
@@ -233,7 +246,7 @@ def test_unrated_game_never_forfeits(auth_client: TestClient) -> None:
         frame(w)
         with connect(auth_client, game_id, black) as b:
             frame(b)
-        assert frame(w)["presence"] == {"white": True, "black": False}
+        seen(w, white=True, black=False)
         gone(game_id, "black", 600)
         sweep(auth_client)
         assert game_row(game_id, "status") == ("active",)
@@ -266,3 +279,73 @@ def test_first_move_phase_never_forfeits(auth_client: TestClient) -> None:
         frame(ws)
         sweep(auth_client)
     assert game_row(game_id, "status") == ("active",)
+
+
+def test_sweep_deletes_presence_rows_a_crash_left_behind(auth_client: TestClient) -> None:
+    game_id, _, _ = rated_game(auth_client)
+    for seconds in (2 * 86400, 86400 + 60, 3600):
+        execute(
+            "INSERT INTO game_presence (connection_id, game_id, user_id, last_seen) "
+            f"SELECT :connection, id, black_user_id, {AGO} FROM games WHERE id=:id",
+            connection=str(uuid4()),
+            id=game_id,
+            seconds=seconds,
+        )
+    sweep(auth_client)
+    [(oldest,)] = execute("SELECT clock_timestamp() - min(last_seen) FROM game_presence")
+    assert rows(game_id, "black") == 1 and 3500 < oldest.total_seconds() < 3700
+
+
+def test_one_failing_forfeit_keeps_the_rest_of_the_sweep(
+    auth_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bad, white, _ = rated_game(auth_client)
+    [(opponent,)] = execute(
+        "SELECT u.username FROM games g JOIN users u ON u.id=g.black_user_id WHERE g.id=:id",
+        id=bad,
+    )
+    good, flagged = (
+        auth_client.post(
+            "/api/v1/games",
+            json={"opponent": opponent, "time_control": "3+2"},
+            headers=bearer(white),
+        ).json()["id"]
+        for _ in range(2)
+    )
+    execute(
+        "UPDATE games SET rated=true, first_move_deadline=NULL, "
+        "turn_started_at=clock_timestamp() WHERE id=:id",
+        id=good,
+    )
+    execute(
+        "UPDATE games SET first_move_deadline=NULL, "
+        "turn_started_at=clock_timestamp() - interval '200 seconds' WHERE id=:id",
+        id=flagged,
+    )
+    # White is live in both rated games; Black never connected.
+    execute(
+        "INSERT INTO game_presence (connection_id, game_id, user_id, last_seen) "
+        "SELECT gen_random_uuid(), id, white_user_id, clock_timestamp() FROM games "
+        "WHERE id IN (:bad, :good)",
+        bad=bad,
+        good=good,
+    )
+    started(auth_client, 3600)
+    settle = clocks.settle_ratings
+
+    async def failing(session: Any, game: Game) -> None:
+        if game.id == UUID(bad):
+            raise RuntimeError("broken game")
+        await settle(session, game)
+
+    monkeypatch.setattr(clocks, "settle_ratings", failing)
+    sweep(auth_client)
+    assert game_row(bad, "status, result, termination, white_remaining_ms") == (
+        "active",
+        "*",
+        None,
+        180000,
+    )
+    assert game_row(good, "status, result, termination") == ("finished", "1-0", "abandoned")
+    assert game_row(flagged, "status, termination") == ("finished", "timeout")
+    assert execute("SELECT game_id::text FROM rating_changes GROUP BY game_id") == [(good,)]

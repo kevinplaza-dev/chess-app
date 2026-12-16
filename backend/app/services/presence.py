@@ -35,15 +35,18 @@ async def _others_live(session: AsyncSession, game: Game, user_id: UUID) -> bool
     return bool(count)
 
 
-async def _set_gone(session: AsyncSession, game: Game, user_id: UUID, value: object) -> bool:
+def _set_gone(game: Game, user_id: UUID, value: object) -> bool:
     column = "white_gone_at" if color_of(game, user_id) == "w" else "black_gone_at"
     if getattr(game, column) == value:
         return False
     setattr(game, column, value)
+    return True
+
+
+async def _bump(session: AsyncSession, game: Game) -> None:
     game.activity_version += 1
     await session.flush()
     await notify_transaction(session, game.id)
-    return True
 
 
 async def join(
@@ -55,6 +58,9 @@ async def join(
             game = await locked_game(session, game_id, user_id, write=True)
             if game.kind != GameKind.MULTIPLAYER:
                 return None
+            # Coming online (no other live tab) reaches the opponent now rather than at
+            # their next heartbeat, even when gone_at was already clear.
+            came_online = not await _others_live(session, game, user_id)
             connection_id = uuid4()
             session.add(
                 GamePresence(
@@ -64,7 +70,9 @@ async def join(
                     last_seen=await database_now(session),
                 )
             )
-            changed = await _set_gone(session, game, user_id, None)
+            changed = _set_gone(game, user_id, None) or came_online
+            if changed:
+                await _bump(session, game)
     if changed:
         notifications.notify(game_id)
     return connection_id
@@ -84,9 +92,11 @@ async def leave(
             await session.execute(
                 delete(GamePresence).where(GamePresence.connection_id == connection_id)
             )
-            changed = not await _others_live(session, game, user_id) and await _set_gone(
-                session, game, user_id, await database_now(session)
+            changed = not await _others_live(session, game, user_id) and _set_gone(
+                game, user_id, await database_now(session)
             )
+            if changed:
+                await _bump(session, game)
     if changed:
         notifications.notify(game_id)
 

@@ -1,8 +1,8 @@
 """Player chat: validate, normalise and mask text before it is stored."""
 
-import re
 import unicodedata
 from datetime import datetime, timedelta
+from itertools import groupby
 from typing import Any
 from uuid import UUID
 
@@ -18,11 +18,25 @@ MAX_COMBINING = 3
 PER_GAME_LIMIT = 60
 RECENT = 50
 AFTER_GAME = timedelta(minutes=10)
-REJECTED_CATEGORIES = {"Cc", "Cf", "Cs", "Co"}
+REJECTED_CATEGORIES = {"Cc", "Cf", "Cs", "Co", "Cn"}
+# Letters and symbols that render as nothing: Hangul fillers and the blank braille cell.
+INVISIBLE = {"\u115f", "\u1160", "\u3164", "\uffa0", "\u2800"}
 MASKED_WORDS = frozenset(
     {"ass", "asshole", "bastard", "bitch", "cunt", "dick", "fuck", "fucking", "shit", "twat"}
 )
-WORD = re.compile(r"\w+")
+
+
+def _in_word(character: str) -> bool:
+    # Marks stay inside a word, even where no precomposed letter exists ("f\u0331uck").
+    return character.isalnum() or character == "_" or unicodedata.category(character)[0] == "M"
+
+
+def _masked(word: str) -> bool:
+    folded = unicodedata.normalize("NFKC", word).casefold()
+    bare = "".join(
+        c for c in unicodedata.normalize("NFKD", folded) if unicodedata.category(c) != "Mn"
+    )
+    return folded in MASKED_WORDS or bare in MASKED_WORDS
 
 
 def clean_text(raw: str) -> str:
@@ -33,18 +47,13 @@ def clean_text(raw: str) -> str:
     run = 0
     for character in text:
         category = unicodedata.category(character)
-        if category in REJECTED_CATEGORIES:
+        if category in REJECTED_CATEGORIES or character in INVISIBLE:
             raise ValueError("Message contains unsupported characters")
         run = run + 1 if category.startswith("M") else 0
         if run > MAX_COMBINING:
             raise ValueError("Message contains too many combining marks")
-
-    def mask(match: re.Match[str]) -> str:
-        word = match.group()
-        folded = unicodedata.normalize("NFKC", word).casefold()
-        return "*" * len(word) if folded in MASKED_WORDS else word
-
-    return WORD.sub(mask, text)
+    pieces = ("".join(group) for _, group in groupby(text, key=_in_word))
+    return "".join("*" * len(piece) if _masked(piece) else piece for piece in pieces)
 
 
 async def post_message(

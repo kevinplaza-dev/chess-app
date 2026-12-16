@@ -439,6 +439,17 @@ def time_control(game: Game) -> TimeControl:
     raise HTTPException(409, "This time control cannot be replayed")
 
 
+def rematch_creates(game: Game, user_id: UUID) -> bool:
+    """Whether this player's rematch offer or accept would start a new game now."""
+    return (
+        game.kind == GameKind.MULTIPLAYER
+        and game.status != GameStatus.ACTIVE
+        and game.rematch_game_id is None
+        and user_id in (game.white_user_id, game.black_user_id)
+        and game.rematch_offer_from == opponent_color(color_of(game, user_id))
+    )
+
+
 async def rematch(
     session: AsyncSession, game: Game, user_id: UUID, action: str, now: datetime
 ) -> None:

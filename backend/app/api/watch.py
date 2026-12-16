@@ -218,9 +218,12 @@ async def watch_socket(ws: WebSocket, game_id: UUID) -> None:
     except AuthError:
         if accepted:
             await ws.close(code=4401)
-    except HTTPException:
-        await ws.close(code=1008)
-    except (ValueError, TimeoutError):
+    except HTTPException as exc:
+        # 1008 tells the page the link is no longer valid; a rate limit is only "try later".
+        await ws.close(code=1013 if exc.status_code == 429 else 1008)
+    except TimeoutError:
+        await ws.close(code=1013)
+    except ValueError:
         await ws.close(code=1008)
     except SQLAlchemyError:
         logger.warning("Watch database operation unavailable")

@@ -126,15 +126,15 @@ def test_only_players_manage_the_link(auth_client: TestClient) -> None:
         assert len(first) == 43
         a, c = both(w, b)
         assert a["watchable"] and c["watchable"]
-        assert (a["version"], a["activity_version"]) == (0, 1)
+        assert (a["version"], a["activity_version"]) == (0, 3)
         second = new_key(auth_client, game_id, black)
         assert second != first
-        assert both(w, b)[0]["activity_version"] == 2
+        assert both(w, b)[0]["activity_version"] == 4
         [(stored,)] = execute("SELECT watch_key_hash FROM games")
         assert stored == hashlib.sha256(second.encode()).hexdigest()
         assert link(auth_client, game_id, white, "DELETE").status_code == 204
         a, _ = both(w, b)
-        assert not a["watchable"] and a["activity_version"] == 3
+        assert not a["watchable"] and a["activity_version"] == 5
         # A move prepared before the link changes still applies.
         w.send_json(move(0, "e2e4"))
         assert both(w, b)[0]["version"] == 1
@@ -371,4 +371,26 @@ def test_watchers_close_after_the_game_ends(
     with watcher(auth_client, game_id, viewer, key) as ws:
         assert frame(ws)["termination"] == "aborted"
         closed_with(ws, 1000)
+    assert auth_client.app.state.spectator_connections == 0
+
+
+def test_rate_limit_and_timeouts_close_as_try_again(auth_client: TestClient) -> None:
+    """1008 means "this link is no longer valid" to the page; busy or slow is 1013."""
+    game_id, white, _ = room(auth_client)
+    key = new_key(auth_client, game_id, white)
+    viewer = stranger(auth_client)
+    # No auth frame within 5 s.
+    with auth_client.websocket_connect(
+        f"/api/v1/games/{game_id}/watch", headers={"Origin": ORIGIN}
+    ) as ws:
+        closed_with(ws, 1013)
+    throttle = auth_client.app.state.security.throttle_key("ws-open", "testclient")
+    assert execute(
+        "UPDATE auth_throttles SET attempts=60 WHERE key=:key RETURNING key", key=throttle
+    ) == [(throttle,)]
+    with pytest.raises(WebSocketDisconnect) as refused:
+        with watcher(auth_client, game_id, viewer, key):
+            pass
+    assert refused.value.code == 1013
+    assert auth_client.app.state.game_connections == {}
     assert auth_client.app.state.spectator_connections == 0
