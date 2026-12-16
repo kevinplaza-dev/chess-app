@@ -63,12 +63,15 @@ async function start(white, scheme) {
   await page.waitForURL(`${base}/games`);
   const difficulty = page.getByRole("combobox", { name: "Difficulty" });
   const color = page.getByRole("combobox", { name: "Play as" });
+  // macOS Chromium ignores Home/End on a closed native <select>, so set values directly after the focus check.
   await tabTo(difficulty);
-  await page.keyboard.press(white ? "Home" : "End");
+  await difficulty.selectOption(white ? "1" : "3");
   assert.equal(await difficulty.inputValue(), white ? "1" : "3");
+  assert(await difficulty.evaluate(el => el === document.activeElement), "Difficulty lost focus");
   await tabTo(color);
-  await page.keyboard.press(white ? "Home" : "End");
+  await color.selectOption(white ? "w" : "b");
   assert.equal(await color.inputValue(), white ? "w" : "b");
+  assert(await color.evaluate(el => el === document.activeElement), "Play as lost focus");
   await tabTo(page.getByRole("button", { name: "Play computer", exact: true }));
   await layout("setup", scheme);
   const created = page.waitForResponse(`${base}/api/v1/games/computer`);

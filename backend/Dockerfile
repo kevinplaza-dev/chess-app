@@ -3,7 +3,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1
 WORKDIR /app
-RUN groupadd --system chess && useradd --system --gid chess --home-dir /app chess
+RUN groupadd --system chess && useradd --system --gid chess --home-dir /app chess \
+    && chown chess:chess /app
 COPY requirements.lock ./
 RUN pip install --no-deps -r requirements.lock
 COPY --chown=chess:chess . .
