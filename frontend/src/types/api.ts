@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { boardSchema } from "../api/board";
 
 export const ratingSchema = z.object({
   speed: z.enum(["bullet", "blitz", "rapid"]),
@@ -31,3 +32,90 @@ export type User = z.infer<typeof userSchema>;
 export type AuthResponse = z.infer<typeof authSchema>;
 export type LoginInput = { email: string; password: string };
 export type RegisterInput = LoginInput & { username: string };
+
+const colorSchema = z.enum(["w", "b"]);
+export const levelSchema = z.literal([1, 2, 3]);
+const resultSchema = z.enum(["*", "1-0", "0-1", "1/2-1/2"]);
+const clockSchema = z.object({
+  white_ms: z.number().nonnegative(), black_ms: z.number().nonnegative(),
+  running: z.boolean(), timed: z.boolean(), first_move_ms: z.number().nonnegative().nullable().optional(),
+  initial_ms: z.number().positive(), increment_ms: z.number().nonnegative(),
+});
+
+// Phase 11 fields are optional so an older server's state frames still parse.
+export const gameStateSchema = z.object({
+  type: z.literal("state"), id: z.uuid(), version: z.number().int().nonnegative(),
+  color: colorSchema, result: resultSchema,
+  ai_level: levelSchema.nullish(),
+  status: z.enum(["active", "finished", "aborted"]).optional(),
+  opponent: z.string().nullable().optional(),
+  player_rating: z.number().int().nonnegative().nullable().optional(),
+  opponent_rating: z.number().int().nonnegative().nullable().optional(),
+  rated: z.boolean().optional(),
+  rating_change: z.object({
+    before: z.number().int().nonnegative(), after: z.number().int().nonnegative(),
+  }).nullable().optional(),
+  position: boardSchema,
+  clock: clockSchema.optional(),
+  moves: z.array(z.object({ uci: z.string(), san: z.string(), request_id: z.uuid() })).max(20000),
+  activity_version: z.number().int().nonnegative().optional(),
+  termination: z.string().nullable().optional(),
+  draw_offer: colorSchema.nullable().optional(),
+  presence: z.object({ white: z.boolean(), black: z.boolean() }).optional(),
+  forfeit: z.object({ color: colorSchema, ms: z.number().nonnegative() }).nullable().optional(),
+  rematch: z.object({ offer_from: colorSchema.nullable(), game_id: z.uuid().nullable() }).nullable().optional(),
+  watchable: z.boolean().optional(),
+});
+export type GameStateFrame = z.infer<typeof gameStateSchema>;
+
+export const chatMessageSchema = z.object({
+  id: z.number().int().nonnegative(), color: colorSchema, text: z.string(), sent_at: z.string(),
+});
+export const chatFrameSchema = z.object({ type: z.literal("chat"), messages: z.array(chatMessageSchema).max(200) });
+export type ChatMessage = z.infer<typeof chatMessageSchema>;
+
+export const errorFrameSchema = z.object({
+  type: z.literal("error"), code: z.string().optional(), message: z.string(),
+});
+
+const seatSchema = z.object({ username: z.string(), rating: z.number().int().nonnegative().nullable() });
+export const spectatorStateSchema = z.object({
+  type: z.literal("state"), id: z.uuid(), version: z.number().int().nonnegative(),
+  activity_version: z.number().int().nonnegative(),
+  status: z.enum(["active", "finished", "aborted"]), result: resultSchema,
+  termination: z.string().nullable(),
+  white: seatSchema, black: seatSchema,
+  clock: clockSchema.nullable().optional(),
+  position: boardSchema.omit({ legal_moves: true }),
+  moves: z.array(z.object({ uci: z.string(), san: z.string() })).max(20000),
+});
+export type SpectatorState = z.infer<typeof spectatorStateSchema>;
+
+const sideName = { w: "White", b: "Black" } as const;
+const drawReasons: Record<string, string> = {
+  stalemate: "Draw by stalemate", repetition: "Draw by repetition", fifty_move: "Draw by the fifty-move rule",
+  seventy_five_move: "Draw by the seventy-five-move rule", insufficient_material: "Draw by insufficient material",
+  agreement: "Draw by agreement", timeout: "Draw on time",
+};
+
+/** Result heading for a finished game. `gone` names the side that left, when known. */
+export function resultHeading(result: string, termination: string | null | undefined, gone?: "w" | "b" | null): string {
+  if (termination === "aborted") return "Game aborted — first move missed";
+  const winner = result === "1-0" ? "w" : result === "0-1" ? "b" : null;
+  if (termination === "abandoned") {
+    const leaver = winner ? (winner === "w" ? "b" : "w") : gone;
+    const left = leaver ? `${sideName[leaver]} left the game` : "a player left the game";
+    return winner ? `${sideName[winner]} wins — ${left}` : `Draw — ${left}`;
+  }
+  if (winner) {
+    const name = sideName[winner];
+    if (termination === "checkmate") return `${name} wins by checkmate`;
+    if (termination === "resignation") return `${name} wins by resignation`;
+    if (termination === "timeout") return `${name} wins on time`;
+    return termination ? `${name} wins — ${termination.replaceAll("_", " ")}` : `${name} wins`;
+  }
+  if (result === "1/2-1/2") {
+    return (termination && drawReasons[termination]) ?? (termination ? `Draw — ${termination.replaceAll("_", " ")}` : "Draw");
+  }
+  return "Game over";
+}

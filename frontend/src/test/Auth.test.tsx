@@ -163,3 +163,28 @@ it.each([
   expect(screen.getByLabelText("Password")).toHaveFocus();
   expect(fetchMock.mock.calls.some(([path]) => String(path).endsWith("/register"))).toBe(false);
 });
+
+it("returns to a watch link after signing in, keeping its key out of the address", async () => {
+  const gameId = "d34b8367-7ab5-4e6f-b55a-613562b9c9f1";
+  const sent: string[] = [];
+  vi.stubGlobal("WebSocket", class {
+    onopen: (() => void) | null = null;
+    constructor(readonly url: string) { setTimeout(() => this.onopen?.(), 0); }
+    send(value: string) { sent.push(value); }
+    close() { /* not needed */ }
+  });
+  mockServer();
+  history.replaceState(null, "", `/watch/${gameId}#k=watch-secret`);
+  try {
+    renderPage(`/watch/${gameId}`);
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("Email address"), "kevin@example.com");
+    expect(location.hash).toBe("");
+    await user.type(screen.getByLabelText("Password"), "a safe passphrase");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(JSON.parse(sent[0] ?? "null")).toEqual({
+      type: "auth", token: authResult.access_token, watch_key: "watch-secret",
+    });
+  } finally { history.replaceState(null, "", "/"); sessionStorage.clear(); }
+});

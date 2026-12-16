@@ -1,6 +1,6 @@
 import { ArrowRight, Eye, EyeSlash, WarningCircle } from "@phosphor-icons/react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Link, Navigate, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { ApiError, type AuthField, type FieldErrors } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
 import { errorMessage } from "../auth/session";
@@ -9,10 +9,18 @@ import { SessionStatus } from "./SessionStatus";
 
 type FormError = { message: string; fields: FieldErrors };
 
+/** Where to go after signing in: only a same-site path handed over by a redirect (e.g. /watch/:id). */
+function returnPath(state: unknown): string {
+  const from = typeof state === "object" && state !== null && "from" in state ? state.from : null;
+  return typeof from === "string" && /^\/watch\/[0-9a-f-]{36}$/.test(from) ? from : "/";
+}
+
 export function AuthForm({ mode }: { mode: "login" | "register" }) {
   const registering = mode === "register";
   const { status, session } = useAuth();
   const navigate = useNavigate();
+  const { state: locationState } = useLocation();
+  const destination = returnPath(locationState);
   const form = useRef<HTMLFormElement>(null);
   const errorBox = useRef<HTMLDivElement>(null);
   const [email, setEmail] = useState("");
@@ -61,7 +69,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
       if (registering) await session.register({ username: username.trim(), email: email.trim(), password });
       else await session.login({ email: email.trim(), password });
       setPassword("");
-      navigate("/", { replace: true });
+      navigate(destination, { replace: true });
     } catch (failure: unknown) {
       setError({ message: errorMessage(failure), fields: failure instanceof ApiError ? failure.fields : {} });
     } finally {
@@ -73,7 +81,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
     return [hint, error?.fields[field] ? `${field}-error` : undefined].filter(Boolean).join(" ") || undefined;
   }
 
-  if (status === "authenticated") return <Navigate to="/" replace />;
+  if (status === "authenticated") return <Navigate to={destination} replace />;
   if (status === "loading" || status === "error") return <SessionStatus />;
 
   return <div className="auth-layout page-width">
@@ -132,7 +140,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
       </form>
       <p className="auth-switch">
         {registering ? "Already have an account? " : "New to Chess Room? "}
-        <Link className="text-link" to={registering ? "/login" : "/register"}>
+        <Link className="text-link" to={registering ? "/login" : "/register"} state={locationState}>
           {registering ? "Sign in" : "Create account"}
         </Link>
       </p>

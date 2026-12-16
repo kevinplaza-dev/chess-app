@@ -1,0 +1,56 @@
+import { useEffect, useState, type FormEvent } from "react";
+import type { ChatMessage } from "../types/api";
+
+const MAX_CHARACTERS = 200;
+
+type Props = {
+  messages: ChatMessage[];
+  color: "w" | "b";
+  opponent: string;
+  /** Changes each time the server confirms one of our messages; the draft is then cleared. */
+  sentCount: number;
+  sending: boolean;
+  error: string | null;
+  disabledReason: string | null;
+  onSend: (text: string) => void;
+};
+
+export function GameChat({ messages, color, opponent, sentCount, sending, error, disabledReason, onSend }: Props) {
+  const [draft, setDraft] = useState("");
+  const [muted, setMuted] = useState(false);
+  useEffect(() => { setDraft(""); }, [sentCount]);
+  const left = MAX_CHARACTERS - Array.from(draft).length;
+  const visible = muted ? messages.filter(message => message.color === color) : messages;
+  const blocked = disabledReason !== null || sending;
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const text = draft.trim();
+    if (blocked || !text) return;
+    onSend(text);
+  }
+
+  return <section className="game-chat" aria-labelledby="chat-title">
+    <h2 id="chat-title">Chat</h2>
+    <ol className="chat-log" role="log" aria-label="Chat messages" tabIndex={0}>
+      {visible.map(message => <li key={message.id}>
+        <span className="chat-author">{message.color === color ? "You" : opponent}:</span> {message.text}
+      </li>)}
+    </ol>
+    {visible.length === 0 && <p className="board-hint">{muted ? "Opponent muted. Only your messages are shown." : "No messages yet."}</p>}
+    <form className="chat-form" onSubmit={submit}>
+      <label htmlFor="chat-message">Message</label>
+      <div className="chat-entry">
+        <input id="chat-message" className="field" value={draft} autoComplete="off"
+          aria-describedby={`chat-count${error ? " chat-error" : ""}${disabledReason ? " chat-disabled" : ""}`}
+          aria-invalid={error !== null}
+          onChange={event => setDraft(Array.from(event.target.value).slice(0, MAX_CHARACTERS).join(""))} />
+        <button className="button-quiet" type="submit" disabled={blocked || !draft.trim()}>Send</button>
+      </div>
+      <p id="chat-count" className="board-hint">{left} characters left</p>
+      {disabledReason && <p id="chat-disabled" className="board-hint">{disabledReason}</p>}
+      {error && <p id="chat-error" className="field-error" role="alert">{error}</p>}
+    </form>
+    <label className="chat-mute"><input type="checkbox" checked={muted} onChange={event => setMuted(event.target.checked)} /> Mute opponent</label>
+  </section>;
+}

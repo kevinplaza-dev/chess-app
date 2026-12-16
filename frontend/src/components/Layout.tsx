@@ -13,7 +13,7 @@ export function Layout() {
 
   useLayoutEffect(() => {
     const page = pathname === "/login" ? "Sign in" : pathname === "/register" ? "Create account"
-      : pathname.startsWith("/history") ? "Game history" : pathname === "/practice" ? "Practice board" : pathname === "/play" ? "Rated play" : pathname.startsWith("/games") ? "Online rooms" : pathname === "/" ? user ? "Your account" : "Welcome" : "Page not found";
+      : pathname.startsWith("/history") ? "Game history" : pathname === "/practice" ? "Practice board" : pathname === "/play" ? "Rated play" : pathname.startsWith("/games") ? "Online rooms" : pathname.startsWith("/watch") ? "Watching a game" : pathname === "/" ? user ? "Your account" : "Welcome" : "Page not found";
     document.title = `${page} | Chess Room`;
     main.current?.querySelector<HTMLElement>("h1")?.focus();
   }, [pathname, status]);
@@ -27,7 +27,7 @@ export function Layout() {
     finally { setBusy(false); }
   }
 
-  return <div className={`app-shell${pathname === "/practice" || pathname === "/play" || pathname.startsWith("/games") || pathname.startsWith("/history") ? " board-shell" : ""}`}>
+  return <div className={`app-shell${pathname === "/practice" || pathname === "/play" || pathname.startsWith("/games") || pathname.startsWith("/watch") || pathname.startsWith("/history") ? " board-shell" : ""}`}>
     <a className="skip-link" href="#main-content">Skip to content</a>
     <header className="site-header">
       <div className="page-width header-inner">

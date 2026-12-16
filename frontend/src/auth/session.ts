@@ -114,6 +114,20 @@ export class AuthSession {
     }).catch(() => { /* The search lease expires if the request is lost. */ });
   }
 
+  /** The in-memory access token, refreshed first when it is about to expire. */
+  async accessTokenNow(): Promise<string> {
+    const revision = this.revision;
+    try {
+      if (!this.accessToken || this.expiresAt - Date.now() < 15_000) await this.refresh();
+    } catch (error: unknown) {
+      if (revision === this.revision && error instanceof ApiError && error.status === 401) this.clear();
+      throw error;
+    }
+    this.ensureCurrent(revision);
+    if (!this.accessToken) throw new ApiError(401, "Please sign in again.");
+    return this.accessToken;
+  }
+
   async authorized<T>(path: string, schema: z.ZodType<T>, options: RequestInit = {}): Promise<T> {
     const revision = this.revision;
     const send = (token: string): Promise<T> => {

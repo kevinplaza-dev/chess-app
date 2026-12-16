@@ -9,6 +9,7 @@ import { MatchmakingPage } from "./pages/MatchmakingPage";
 import { HistoryPage } from "./pages/HistoryPage";
 import { ImportPage } from "./pages/ImportPage";
 import { ReplayPage } from "./pages/ReplayPage";
+import { WatchPage } from "./pages/WatchPage";
 
 export function App() {
   return <Routes>
@@ -23,6 +24,7 @@ export function App() {
       <Route path="history/:source/:id" element={<ReplayPage />} />
       <Route path="games" element={<GamePage />} />
       <Route path="games/:id" element={<GamePage />} />
+      <Route path="watch/:id" element={<WatchPage />} />
       <Route path="*" element={<div className="not-found page-width">
         <h1 tabIndex={-1}>That page isn't on the board.</h1>
         <p>Check the address or head back to Chess Room.</p>

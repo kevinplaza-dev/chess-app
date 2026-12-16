@@ -1,37 +1,23 @@
-import { useEffect, useRef, useState } from "react";
-import { Link, Navigate, useParams } from "react-router-dom";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { z } from "zod";
-import { boardSchema } from "../api/board";
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
 import { errorMessage } from "../auth/session";
 import { Chessboard } from "../components/Chessboard";
-import { GameClock } from "../components/GameClock";
+import { formatClock, GameClock } from "../components/GameClock";
+import { GameChat } from "../components/GameChat";
+import {
+  chatFrameSchema, errorFrameSchema, gameStateSchema, levelSchema, resultHeading,
+  type ChatMessage, type GameStateFrame,
+} from "../types/api";
 import "../board.css";
 
-const levelSchema = z.literal([1, 2, 3]);
+export { gameStateSchema };
 const difficulties = { 1: "Easy", 2: "Medium", 3: "Hard" };
 const colorSchema = z.enum(["w", "b"]);
-
-export const gameStateSchema = z.object({
-  type: z.literal("state"), id: z.uuid(), version: z.number().int().nonnegative(),
-  color: colorSchema, result: z.enum(["*", "1-0", "0-1", "1/2-1/2"]),
-  ai_level: levelSchema.nullish(),
-  status: z.enum(["active", "finished", "aborted"]).optional(),
-  opponent: z.string().nullable().optional(),
-  player_rating: z.number().int().nonnegative().nullable().optional(),
-  opponent_rating: z.number().int().nonnegative().nullable().optional(),
-  rated: z.boolean().optional(),
-  rating_change: z.object({
-    before: z.number().int().nonnegative(), after: z.number().int().nonnegative(),
-  }).nullable().optional(),
-  position: boardSchema,
-  clock: z.object({ white_ms: z.number().nonnegative(), black_ms: z.number().nonnegative(),
-    running: z.boolean(), timed: z.boolean(), first_move_ms: z.number().nonnegative().nullable().optional(), initial_ms: z.number().positive(),
-    increment_ms: z.number().nonnegative() }).optional(),
-  moves: z.array(z.object({ uci: z.string(), san: z.string(), request_id: z.uuid() })).max(20000),
-});
-type GameState = z.infer<typeof gameStateSchema> & { receivedAt: number };
+type GameState = GameStateFrame & { receivedAt: number };
+type Action = "move" | "chat" | "draw" | "resign" | "rematch";
 
 function GameSetup() {
   const { session } = useAuth();
@@ -119,35 +105,171 @@ function GameSetup() {
 
 export function GamePage() {
   const { id } = useParams();
-  const { user, status, session } = useAuth();
+  const { user, status } = useAuth();
+  if (status === "loading") return <p className="page-width" role="status">Restoring session…</p>;
+  if (!user) return <section className="practice page-width"><h1>Online rooms</h1><Link to="/login">Sign in to play</Link></section>;
+  if (!id) return <GameSetup key={user.id} />;
+  // A rematch navigates to a new id; keying resets every piece of per-game state.
+  return <GameRoom key={`${user.id}-${id}`} id={id} />;
+}
+
+function isNewer(next: GameStateFrame, previous: GameStateFrame | null): boolean {
+  if (!previous) return true;
+  if (next.version !== previous.version) return next.version > previous.version;
+  return (next.activity_version ?? 0) >= (previous.activity_version ?? 0);
+}
+
+function ForfeitTimer({ name, milliseconds, receivedAt }: { name: string; milliseconds: number; receivedAt: number }) {
+  const [now, setNow] = useState(performance.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(performance.now()), 250);
+    return () => window.clearInterval(timer);
+  }, []);
+  return <p className="forfeit-timer" role="timer" aria-live="off">
+    {name} forfeits in {formatClock(milliseconds - Math.max(0, now - receivedAt))} unless they return
+  </p>;
+}
+
+function SpectatorPanel({ gameId, watchable, disabledReason }: { gameId: string; watchable: boolean; disabledReason: string | null }) {
+  const { session } = useAuth();
+  const [key, setKey] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [copyStatus, setCopyStatus] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (!watchable) setKey(null); }, [watchable]);
+  const link = key ? `${location.origin}/watch/${gameId}#k=${key}` : "";
+  const blocked = busy || disabledReason !== null;
+
+  async function change(method: "POST" | "DELETE") {
+    if (blocked) return;
+    setBusy(true); setError(null); setCopyStatus("");
+    try {
+      if (method === "POST") {
+        const created = await session.authorized(`/games/${gameId}/watch-link`, z.object({ key: z.string().min(1) }), { method });
+        setKey(created.key);
+      } else {
+        await session.authorized(`/games/${gameId}/watch-link`, z.undefined(), { method });
+        setKey(null);
+      }
+    } catch (failure: unknown) {
+      setError(errorMessage(failure));
+    } finally { setBusy(false); }
+  }
+  async function copy() {
+    try {
+      if (!navigator.clipboard) throw new Error("Clipboard unavailable");
+      await navigator.clipboard.writeText(link);
+      setCopyStatus("Link copied");
+    } catch {
+      setCopyStatus("Copy blocked — select the link");
+      input.current?.select();
+    }
+  }
+
+  return <section className="spectator-panel" aria-labelledby="spectators-title">
+    <h2 id="spectators-title">Spectators</h2>
+    {key ? <div className="field-group">
+      <label htmlFor="watch-link">Watch link</label>
+      <div className="watch-link-row">
+        <input ref={input} id="watch-link" className="field" readOnly value={link} onFocus={event => event.currentTarget.select()} />
+        <button type="button" className="button-quiet" onClick={() => { void copy(); }}>Copy</button>
+      </div>
+      <p className="board-hint">Anyone signed in with this link can watch. They cannot see the chat.</p>
+    </div> : <p className="board-hint">{watchable
+      ? "Watching is on. Create a new link to get one you can share; the old link stops working."
+      : "Watching is off. Create a link to let signed-in friends follow the game."}</p>}
+    <div className="board-actions">
+      {watchable || key
+        ? <><button type="button" className="button-quiet" disabled={blocked} onClick={() => { void change("POST"); }}>New link</button>
+          <button type="button" className="button-quiet" disabled={blocked} onClick={() => { void change("DELETE"); }}>Turn off watching</button></>
+        : <button type="button" className="button-quiet" disabled={blocked} onClick={() => { void change("POST"); }}>Create watch link</button>}
+    </div>
+    <p className="board-hint" role="status">{copyStatus}</p>
+    {error && <p className="field-error" role="alert">{error}</p>}
+  </section>;
+}
+
+function GameRoom({ id }: { id: string }) {
+  const { user, session } = useAuth();
+  const navigate = useNavigate();
   const [state, setState] = useState<GameState | null>(null);
   const [connection, setConnection] = useState("Connecting…");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [actionBusy, setActionBusy] = useState(false);
+  const [chat, setChat] = useState<ChatMessage[]>([]);
+  const [chatBusy, setChatBusy] = useState(false);
+  const chatSending = useRef(false);
+  const [chatSent, setChatSent] = useState(0);
+  const [chatError, setChatError] = useState<string | null>(null);
+  const [drawDeclinedAt, setDrawDeclinedAt] = useState<number | null>(null);
+  const [rematchDeclined, setRematchDeclined] = useState(false);
+  const [confirmResign, setConfirmResign] = useState(false);
   const socket = useRef<WebSocket | null>(null);
+  const latest = useRef<GameState | null>(null);
   const pending = useRef<string | null>(null);
   const pendingVersion = useRef(-1);
   const moveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const chatTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const lastAction = useRef<Action | null>(null);
+  const sawOpenRematch = useRef(false);
+  const cancelledRematch = useRef(false);
+  const resignButton = useRef<HTMLButtonElement>(null);
+  const keepPlaying = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef(false);
 
   useEffect(() => {
-    setState(null); setError(null); setBusy(false); setConnection("Connecting…"); pending.current = null;
-    if (!id || !user) return;
+    if (!user) return;
     if (!z.uuid().safeParse(id).success) { setError("Invalid game link"); return; }
     let stopped = false;
     let retry: ReturnType<typeof setTimeout> | undefined;
     let watchdog: ReturnType<typeof setTimeout> | undefined;
     let attempts = 0;
+    const reset = () => {
+      setBusy(false); setActionBusy(false); pending.current = null;
+      chatSending.current = false; setChatBusy(false); clearTimeout(chatTimer.current);
+    };
     const handleOffline = () => {
       if (stopped) return;
-      setConnection("Reconnecting…"); setBusy(false); pending.current = null;
+      setConnection("Reconnecting…"); reset();
       socket.current?.close();
     };
     window.addEventListener("offline", handleOffline);
     const schedule = () => {
       if (stopped) return;
-      setConnection("Reconnecting…"); setBusy(false); pending.current = null;
+      setConnection("Reconnecting…"); reset();
       retry = setTimeout(() => { void connect(); }, Math.min(1000 * 2 ** attempts++, 15000) + Math.random() * 500);
     };
+    function receiveState(next: GameStateFrame) {
+      const previous = latest.current;
+      if (!isNewer(next, previous)) return;
+      const color = next.color;
+      if (previous) {
+        const sameMoves = next.moves.length === previous.moves.length;
+        // Our offer vanished without a move: the opponent declined it.
+        if (previous.draw_offer === color && next.draw_offer == null && sameMoves && next.result === "*") {
+          setDrawDeclinedAt(next.moves.length);
+        }
+        if (previous.rematch?.offer_from === color && next.rematch && next.rematch.offer_from == null &&
+          !next.rematch.game_id && !cancelledRematch.current) setRematchDeclined(true);
+      }
+      if (next.rematch?.offer_from) setRematchDeclined(false);
+      const value = { ...next, receivedAt: performance.now() };
+      latest.current = value;
+      setState(value);
+    }
+    function receiveChat(messages: ChatMessage[]) {
+      const color = latest.current?.color;
+      setChat(previous => {
+        const last = previous.at(-1)?.id ?? -1;
+        const fresh = messages.filter(message => message.id > last).sort((a, b) => a.id - b.id);
+        return fresh.length ? [...previous, ...fresh].slice(-200) : previous;
+      });
+      if (chatSending.current && messages.some(message => message.color === color)) {
+        chatSending.current = false; setChatBusy(false); setChatSent(count => count + 1); clearTimeout(chatTimer.current);
+      }
+    }
     async function connect() {
       try {
         const ticket = await session.authorized(`/games/${id}/ticket`, z.object({ token: z.string() }));
@@ -163,25 +285,32 @@ export function GamePage() {
             clearTimeout(watchdog);
             watchdog = setTimeout(() => ws.close(), 45000);
             if (z.object({ type: z.literal("heartbeat") }).safeParse(data).success) return;
+            const chatFrame = chatFrameSchema.safeParse(data);
+            if (chatFrame.success) { receiveChat(chatFrame.data.messages); return; }
             const parsed = gameStateSchema.safeParse(data);
             if (parsed.success && parsed.data.id === id) {
               attempts = 0;
-              setState(previous => !previous || parsed.data.version >= previous.version ? { ...parsed.data, receivedAt: performance.now() } : previous);
+              receiveState(parsed.data);
               setError(null);
               setConnection("Connected");
+              setActionBusy(false);
               if (!pending.current || parsed.data.version > pendingVersion.current) {
                 setBusy(false); pending.current = null; clearTimeout(moveTimer.current);
               }
             } else {
-              const failure = z.object({ type: z.literal("error"), message: z.string() }).parse(data);
-              setError(failure.message); setBusy(false); pending.current = null;
+              const failure = errorFrameSchema.parse(data);
+              if (lastAction.current === "chat") {
+                setChatError(failure.message); chatSending.current = false; setChatBusy(false); clearTimeout(chatTimer.current);
+              } else {
+                setError(failure.message); setBusy(false); setActionBusy(false); pending.current = null;
+              }
             }
           } catch { setError("Invalid server message"); ws.close(); }
         };
         ws.onclose = event => {
           clearTimeout(watchdog);
           if (stopped) return;
-          if (event.code === 1008) { setConnection("Disconnected"); setError("Connection rejected. Reload to retry."); setBusy(false); return; }
+          if (event.code === 1008) { setConnection("Disconnected"); setError("Connection rejected. Reload to retry."); reset(); return; }
           schedule();
         };
         ws.onerror = () => ws.close();
@@ -195,22 +324,69 @@ export function GamePage() {
       }
     }
     void connect();
-    return () => { stopped = true; window.removeEventListener("offline", handleOffline); pending.current = null; clearTimeout(moveTimer.current); clearTimeout(retry); clearTimeout(watchdog); socket.current?.close(); socket.current = null; };
+    return () => {
+      stopped = true; window.removeEventListener("offline", handleOffline); pending.current = null;
+      clearTimeout(moveTimer.current); clearTimeout(chatTimer.current); clearTimeout(retry); clearTimeout(watchdog);
+      socket.current?.close(); socket.current = null;
+    };
   }, [id, user?.id, session]);
 
-  if (status === "loading") return <p className="page-width" role="status">Restoring session…</p>;
-  if (!user) return <section className="practice page-width"><h1>Online rooms</h1><Link to="/login">Sign in to play</Link></section>;
-  if (!id) return <GameSetup key={user.id} />;
+  const rematchGame = state?.rematch?.game_id ?? null;
+  useEffect(() => {
+    if (!state) return;
+    if (!rematchGame) { sawOpenRematch.current = true; return; }
+    // Follow a rematch created while this page was open; an old game opened later only links to it.
+    if (sawOpenRematch.current) navigate(`/games/${rematchGame}`);
+  }, [state, rematchGame, navigate]);
+
+  useEffect(() => {
+    if (confirmResign) keepPlaying.current?.focus();
+    else if (returnFocus.current) { returnFocus.current = false; resignButton.current?.focus(); }
+  }, [confirmResign]);
+
+  const connected = connection === "Connected";
+  function send(action: Action, frame: object): boolean {
+    if (!connected || socket.current?.readyState !== WebSocket.OPEN) return false;
+    lastAction.current = action;
+    socket.current.send(JSON.stringify(frame));
+    return true;
+  }
+  function act(action: Exclude<Action, "move" | "chat">, frame: object) {
+    setError(null);
+    if (send(action, frame)) setActionBusy(true);
+  }
+  function cancelResign() { returnFocus.current = true; setConfirmResign(false); }
+
   const turn = state?.position.turn === "w" ? "White" : "Black";
-  const result = state?.result === "1-0" ? "White wins" : state?.result === "0-1" ? "Black wins" : "Draw";
   const gameOver = state != null && (state.result !== "*" || state.status === "aborted" || state.status === "finished");
   const level = state?.ai_level;
+  const multiplayer = state != null && level == null;
   const opponentTurn = state != null && state.position.turn !== state.color;
-  const thinking = level != null && opponentTurn && !gameOver && connection === "Connected";
-  const locked = busy || connection !== "Connected" || opponentTurn || gameOver;
+  const thinking = level != null && opponentTurn && !gameOver && connected;
+  const locked = busy || !connected || opponentTurn || gameOver;
   const rating = state?.rating_change;
   const delta = rating ? rating.after - rating.before : 0;
   const findAgain = gameOver && state?.rated;
+  const opponentColor = state?.color === "w" ? "b" : "w";
+  const opponentName = state?.opponent ?? "Your opponent";
+  const presence = state?.presence;
+  const gone = presence ? presence.white === presence.black ? null : presence.white ? "b" : "w" : null;
+  const heading = !state ? "Loading game…"
+    : state.status === "aborted" || state.termination === "aborted" ? resultHeading(state.result, "aborted")
+      : !gameOver ? `${turn} to move`
+        : resultHeading(state.result, state.termination ?? state.position.ending, gone);
+  const disabledReason = !state || connected ? null
+    : connection === "Reconnecting…" ? "Reconnecting… Actions return once the connection is back."
+      : `${connection}. Actions are unavailable.`;
+  const actionsDisabled = disabledReason !== null || actionBusy;
+  const plies = state?.moves.length ?? 0;
+  const drawOffer = state?.draw_offer ?? null;
+  const drawCooldown = drawDeclinedAt !== null && plies < drawDeclinedAt + 2;
+  const drawDeclinedVisible = drawDeclinedAt !== null && plies === drawDeclinedAt && drawOffer == null;
+  const rematch = state?.rematch ?? null;
+  const forfeit = state?.forfeit ?? null;
+  const opponentPresent = presence ? presence[opponentColor === "w" ? "white" : "black"] : null;
+
   function clock(color: "w" | "b") {
     if (!state?.clock?.timed) return null;
     return <GameClock color={color === "w" ? "White" : "Black"}
@@ -218,12 +394,53 @@ export function GamePage() {
       running={state.clock.running && state.position.turn === color}
       receivedAt={state.receivedAt} />;
   }
+  function actionKeys(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === "Escape" && confirmResign) { event.preventDefault(); cancelResign(); }
+  }
+  const actionRow = state && (!gameOver || (multiplayer && rematch)) ? <div className="game-actions"
+    role="group" aria-label="Game actions" onKeyDown={actionKeys}
+    aria-describedby={disabledReason ? "actions-reason" : undefined}>
+    {!gameOver && (confirmResign ? <>
+      <button type="button" className="button-primary" disabled={actionsDisabled}
+        onClick={() => { setConfirmResign(false); act("resign", { type: "resign" }); }}>Confirm resignation</button>
+      <button ref={keepPlaying} type="button" className="button-quiet" onClick={cancelResign}>Keep playing</button>
+    </> : <>
+      {multiplayer && (drawOffer === opponentColor ? <>
+        <button type="button" className="button-primary" disabled={actionsDisabled}
+          onClick={() => act("draw", { type: "draw", action: "accept" })}>Accept draw</button>
+        <button type="button" className="button-quiet" disabled={actionsDisabled}
+          onClick={() => act("draw", { type: "draw", action: "decline" })}>Decline draw</button>
+      </> : <button type="button" className="button-quiet" disabled={actionsDisabled || plies < 2 || drawOffer !== null || drawCooldown}
+        onClick={() => act("draw", { type: "draw", action: "offer" })}>Offer draw</button>)}
+      <button ref={resignButton} type="button" className="button-quiet" disabled={actionsDisabled}
+        onClick={() => setConfirmResign(true)}>Resign</button>
+    </>)}
+    {gameOver && rematch && (rematch.game_id
+      ? <Link className="button-primary" to={`/games/${rematch.game_id}`}>Go to rematch</Link>
+      : rematch.offer_from === opponentColor ? <>
+        <button type="button" className="button-primary" disabled={actionsDisabled}
+          onClick={() => act("rematch", { type: "rematch", action: "accept" })}>Accept rematch</button>
+        <button type="button" className="button-quiet" disabled={actionsDisabled}
+          onClick={() => act("rematch", { type: "rematch", action: "decline" })}>Decline rematch</button>
+      </> : rematch.offer_from === state.color
+        ? <button type="button" className="button-quiet" disabled={actionsDisabled}
+          onClick={() => { cancelledRematch.current = true; act("rematch", { type: "rematch", action: "cancel" }); }}>Cancel rematch</button>
+        : <button type="button" className="button-quiet" disabled={actionsDisabled}
+          onClick={() => { cancelledRematch.current = false; setRematchDeclined(false); act("rematch", { type: "rematch", action: "offer" }); }}>Offer rematch</button>)}
+    {disabledReason && <p id="actions-reason" className="board-hint actions-reason">{disabledReason}</p>}
+  </div> : null;
+  const drawBanner = gameOver || !multiplayer ? "" : drawOffer === opponentColor ? `${opponentName} offers a draw`
+    : drawOffer === state?.color ? "Draw offer sent" : drawDeclinedVisible ? "Draw declined" : "";
+  const rematchBanner = !gameOver || !rematch || rematch.game_id ? ""
+    : rematch.offer_from === opponentColor ? `${opponentName} offers a rematch`
+      : rematch.offer_from === state?.color ? "Rematch offer sent" : rematchDeclined ? "Rematch declined" : "";
+
   return <section className="practice page-width">
     <div className="practice-heading"><h1 tabIndex={-1}>Your game</h1>
       <span>{!state ? "Loading…" : <>{state.rated ? "Rated" : "Unrated"} · {state.clock?.timed ? `${state.clock.initial_ms / 60000}+${state.clock.increment_ms / 1000}` : "No clock"}</>}</span>
     </div>
     {error && <p className="error-banner" role="alert">{error}</p>}
-    <div className="board-toolbar"><div role="status"><h2 className="turn-status">{state?.status === "aborted" ? "Game aborted — first move missed" : state ? state.result === "*" ? `${turn} to move` : `${result} — ${state.position.ending?.replaceAll("_", " ")}` : "Loading game…"}</h2></div><span role="status">{connection}</span></div>
+    <div className="board-toolbar"><div role="status"><h2 className="turn-status">{heading}</h2></div><span role="status">{connection}</span></div>
     {(rating || findAgain) && <div className="game-result-actions">
       {rating && <p className="rating-result">Your rating: {rating.before} → {rating.after} ({delta > 0 ? "+" : ""}{delta})</p>}
       {findAgain && <Link className="button-primary" to="/play">Find another game</Link>}
@@ -244,7 +461,7 @@ export function GamePage() {
           if (locked || pending.current || socket.current?.readyState !== WebSocket.OPEN) return;
           const requestId = crypto.randomUUID(); pending.current = requestId; pendingVersion.current = state.version;
           setBusy(true); setError(null);
-          socket.current.send(JSON.stringify({ type: "move", version: state.version, request_id: requestId, uci }));
+          send("move", { type: "move", version: state.version, request_id: requestId, uci });
           // A missing acknowledgement triggers a fresh snapshot; never blindly replay a move.
           moveTimer.current = setTimeout(() => { if (pending.current === requestId) socket.current?.close(); }, 10000);
         }} />}
@@ -255,12 +472,32 @@ export function GamePage() {
         {clock(state?.color ?? "w")}
       </div>
       {state?.clock?.timed && <p className="board-hint">Clocks keep running while disconnected. Only the server confirms a timeout.</p>}
+      {actionRow}
+      {multiplayer && <div className="game-banners">
+        <p className="game-banner" role="status">{drawBanner || rematchBanner}</p>
+        {opponentPresent != null && <p className="presence-line" role="status">{opponentName} is {opponentPresent ? "online" : "offline"}</p>}
+        {!gameOver && forfeit?.color === opponentColor && <ForfeitTimer name={opponentName} milliseconds={forfeit.ms} receivedAt={state.receivedAt} />}
+        {!gameOver && state.rated && <p className="board-hint">Rated game: if you leave for 60 seconds while your opponent stays, you lose.</p>}
+      </div>}
     </div><aside className="board-sidebar">
       {state && <p>{level != null ? "Only you can open this game." : state.rated
         ? "Only the matched players can open this game."
         : "Share this page’s URL with your opponent. Only the two players can open this room."} Reloading restores confirmed moves.</p>}
       {level != null && <p id="board-help">Use the arrow keys to move between squares and Enter to select. Escape clears your selection.</p>}
       <h2>Moves</h2>{state?.moves.length === 0 && <p>No moves yet. White starts.</p>}<ol className="game-moves" aria-label="Move history">{state?.moves.map((move, index) => <li key={move.request_id}>{index % 2 === 0 ? "White" : "Black"}: {move.san}</li>)}</ol>
+      {multiplayer && <GameChat messages={chat} color={state.color} opponent={opponentName} sentCount={chatSent}
+        sending={chatBusy} error={chatError} disabledReason={disabledReason} onSend={text => {
+          setChatError(null);
+          if (!send("chat", { type: "chat", request_id: crypto.randomUUID(), text })) {
+            setChatError("Not connected. Your message was not sent."); return;
+          }
+          chatSending.current = true; setChatBusy(true);
+          clearTimeout(chatTimer.current);
+          chatTimer.current = setTimeout(() => {
+            chatSending.current = false; setChatBusy(false); setChatError("The server did not confirm your message. Try again.");
+          }, 10000);
+        }} />}
+      {multiplayer && <SpectatorPanel gameId={id} watchable={state.watchable ?? false} disabledReason={disabledReason} />}
     </aside></div>
   </section>;
 }
