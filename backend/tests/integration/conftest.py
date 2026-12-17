@@ -1,4 +1,3 @@
-import os
 from collections.abc import Iterator
 
 import pytest
@@ -12,13 +11,8 @@ from app.main import create_app
 
 
 @pytest.fixture
-def auth_client(request: pytest.FixtureRequest) -> Iterator[TestClient]:
-    url = os.getenv("TEST_DATABASE_URL")
-    if not url:
-        pytest.skip("Set TEST_DATABASE_URL or run the Compose test service")
-    database = make_url(url).database
-    if not database or not database.endswith("_test"):
-        pytest.fail("Authentication tests require a dedicated database ending in _test")
+def auth_client(request: pytest.FixtureRequest, test_database_url: str) -> Iterator[TestClient]:
+    url = test_database_url
     # HTTP requests commit independently, so reset only the dedicated test database.
     engine = create_engine(url)
     with engine.begin() as connection:

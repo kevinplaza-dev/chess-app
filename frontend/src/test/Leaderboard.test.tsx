@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { leaderboardSchema, type Leaderboard, type LeaderboardRow } from "../api/leaderboard";
 import { act } from "react";
 import { LeaderboardPage } from "../pages/LeaderboardPage";
@@ -41,7 +41,6 @@ const where = () => screen.getByTestId("where").textContent;
 const bodyRows = () => within(screen.getByRole("table")).getAllByRole("row").slice(1);
 
 beforeEach(() => { authorized.mockReset(); auth.user = authResult.user; });
-afterEach(() => { vi.unstubAllGlobals(); });
 
 it("renders ranked rows with shared ranks for ties, provisional marks and profile links", async () => {
   authorized.mockResolvedValueOnce(board());

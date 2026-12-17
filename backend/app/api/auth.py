@@ -1,13 +1,14 @@
-from datetime import UTC
-
 from fastapi import APIRouter, Depends, Request, Response
 
 from app.api.dependencies import (
     SecurityDep,
     SessionDep,
     UserDep,
+    clear_refresh_cookie,
+    client_address,
     refresh_cookie,
     require_csrf,
+    set_refresh_cookie,
 )
 from app.schemas.auth import (
     AuthResponse,
@@ -19,37 +20,8 @@ from app.schemas.auth import (
 )
 from app.services import auth
 from app.services.rate_limit import enforce_rate_limit
-from app.services.security import Security, utc_now
 
 router = APIRouter(prefix="/api/v1/auth", tags=["authentication"])
-
-
-def set_refresh_cookie(response: Response, security: Security, issued: auth.IssuedSession) -> None:
-    response.set_cookie(
-        key=security.settings.refresh_cookie_name,
-        value=issued.refresh_token,
-        max_age=max(0, int((issued.expires_at - utc_now()).total_seconds())),
-        expires=issued.expires_at.astimezone(UTC),
-        path="/",
-        secure=security.settings.secure_cookies,
-        httponly=True,
-        samesite="lax",
-    )
-
-
-def clear_refresh_cookie(response: Response, security: Security) -> None:
-    response.delete_cookie(
-        security.settings.refresh_cookie_name,
-        path="/",
-        secure=security.settings.secure_cookies,
-        httponly=True,
-        samesite="lax",
-    )
-
-
-def client_key(request: Request, security: Security, scope: str) -> str:
-    address = request.client.host if request.client else "unknown"
-    return security.throttle_key(scope, address)
 
 
 @router.get("/csrf", response_model=CsrfResponse)
@@ -67,7 +39,8 @@ async def register(
     session: SessionDep,
     security: SecurityDep,
 ) -> AuthResponse:
-    await enforce_rate_limit(session, client_key(request, security, "register"), 10, 3600)
+    ip_key = security.throttle_key("register", client_address(request))
+    await enforce_rate_limit(session, ip_key, 10, 3600)
     issued = await auth.register(session, security, data, refresh_cookie(request, security))
     set_refresh_cookie(response, security, issued)
     return issued.response
@@ -81,7 +54,8 @@ async def login(
     session: SessionDep,
     security: SecurityDep,
 ) -> AuthResponse:
-    await enforce_rate_limit(session, client_key(request, security, "login"), 30, 60)
+    ip_key = security.throttle_key("login", client_address(request))
+    await enforce_rate_limit(session, ip_key, 30, 60)
     await enforce_rate_limit(session, security.throttle_key("email", str(data.email)), 10, 300)
     issued = await auth.login(session, security, data, refresh_cookie(request, security))
     set_refresh_cookie(response, security, issued)
@@ -95,7 +69,8 @@ async def refresh(
     session: SessionDep,
     security: SecurityDep,
 ) -> AuthResponse:
-    await enforce_rate_limit(session, client_key(request, security, "refresh"), 120, 60)
+    ip_key = security.throttle_key("refresh", client_address(request))
+    await enforce_rate_limit(session, ip_key, 120, 60)
     issued = await auth.refresh(session, security, refresh_cookie(request, security))
     set_refresh_cookie(response, security, issued)
     return issued.response

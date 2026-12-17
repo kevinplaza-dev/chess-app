@@ -34,20 +34,11 @@ services:
 
   api:
     <<: *api
-    command:
-      - uvicorn
-      - app.main:create_app
-      - --factory
-      - --host
-      - 0.0.0.0
-      - --port
-      - "8000"
-      - --reload
-      - --ws-max-size
-      - "8192"
-      - --ws-max-queue
-      - "8"
-      - --no-proxy-headers
+    # Keep the Dockerfile CMD (the only copy of the uvicorn flags) and add
+    # --reload through uvicorn's UVICORN_* env vars. The CMD binds ${PORT:-8000};
+    # the port mapping and healthcheck assume 8000, so don't set PORT in .env.
+    environment:
+      UVICORN_RELOAD: "true"
     volumes:
       - ./backend:/app
     ports:

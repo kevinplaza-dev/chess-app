@@ -1,6 +1,4 @@
 import asyncio
-from collections.abc import Iterator
-from contextlib import contextmanager
 from dataclasses import replace
 from multiprocessing import active_children
 from threading import Event
@@ -17,40 +15,28 @@ from app.chess import Position, san
 from app.chess.pgn import parse_pgn
 from app.db.models import START_FEN
 from app.services.computer import ComputerTurn
-from tests.integration.test_games import ORIGIN, room
-from tests.integration.test_matchmaking import bearer, execute, player, queue
+from tests.integration.helpers import (
+    bearer,
+    connect,
+    create,
+    execute,
+    frame,
+    move,
+    player,
+    queue,
+    room,
+)
 
 GAMES = "/api/v1/games"
 CREATE = f"{GAMES}/computer"
 HISTORY = "/api/v1/history"
 
 
-def create(client: TestClient, token: str, level: int = 1, *, color: str | None = None) -> str:
-    body: dict[str, object] = {"level": level}
-    if color is not None:
-        body["color"] = color
-    response = client.post(CREATE, headers=bearer(token), json=body)
-    assert response.status_code == 201, response.text
-    assert set(response.json()) == {"id"}
-    return str(UUID(response.json()["id"]))
-
-
-@contextmanager
-def connect(client: TestClient, game_id: str, token: str) -> Iterator[WebSocketTestSession]:
-    with client.websocket_connect(f"{GAMES}/{game_id}/ws", headers={"Origin": ORIGIN}) as ws:
-        ws.send_json({"type": "auth", "token": token})
-        yield ws
-
-
-def move(version: int, uci: str) -> dict[str, object]:
-    return {"type": "move", "version": version, "request_id": str(uuid4()), "uci": uci}
-
-
 def state(ws: WebSocketTestSession, version: int) -> dict[str, Any]:
-    message = ws.receive_json()
-    assert message["type"] == "state" and message["version"] == version
+    message = frame(ws)
+    assert message["version"] == version
     assert len(message["moves"]) == version
-    return dict(message)
+    return message
 
 
 def test_computer_creation_auth_validation_and_shared_limit(auth_client: TestClient) -> None:

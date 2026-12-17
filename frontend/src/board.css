@@ -2,22 +2,20 @@
 .board-shell .header-inner { min-height: 64px; }
 .practice-heading { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 16px; }
 .practice-heading h1 { font-size: 1.6rem; }
-.practice-heading .eyebrow { display: none; }
 .practice .eyebrow { font-size: .7rem; font-weight: 700; letter-spacing: .15em; color: var(--muted); margin-bottom: 12px; }
 .practice-label { color: var(--muted); font-size: .8rem; white-space: nowrap; }
 /* Reserve room for navigation, toolbar, player strips, selection text and clocks. */
 .practice-layout { display: grid; grid-template-columns: minmax(0, min(640px, calc(100dvh - 340px))) minmax(240px, 1fr); gap: 40px; }
 .computer-game { grid-template-columns: minmax(0, clamp(240px, calc(100dvh - 340px), 640px)) minmax(240px, 1fr); }
-.computer-game .square.dark { color: var(--board-coord-strong); }
-.computer-game .square.last:not(:focus-visible) { outline: 2px solid var(--board-last-outline); outline-offset: -2px; }
+/* Computer games and replays show stronger coordinates and last-move outlines. */
+.computer-game .square.dark, .replay .square.dark { color: var(--board-coord-strong); }
+.computer-game .square.last:not(:focus-visible), .replay .square.last:not(:focus-visible) { outline: 2px solid var(--board-last-outline); outline-offset: -2px; }
 .computer-game .board-sidebar h2 { margin-block: 16px 8px; }
 .board-column { min-width: 0; }
 .room-options { display: grid; grid-template-columns: repeat(2, minmax(0, 440px)); align-items: start; gap: 56px; margin-top: 24px; }
 .room-options .room-form { grid-template-columns: minmax(0, 1fr); border-top: 1px solid var(--line); padding-top: 24px; }
 .room-form { display: grid; gap: 16px; max-width: 440px; }
 .room-form .field-group { min-width: 0; }
-.room-form .field-group select { min-height: 50px; }
-.room-form select { width: 100%; min-height: 48px; padding: 12px; border: 1px solid var(--field-line); border-radius: 12px; background: var(--surface); color: var(--text); font: inherit; }
 .matchmaking-intro { max-width: 45ch; margin-bottom: 24px; color: var(--muted); }
 .matchmaking-panel { display: grid; justify-items: start; gap: 16px; max-width: 440px; }
 .matchmaking-panel .room-form { width: 100%; }
@@ -34,7 +32,7 @@
 .game-moves { max-height: 40dvh; overflow-y: auto; padding-left: 28px; }
 .board-shell .main-nav { flex-wrap: wrap; }
 .chessboard { display: grid; grid-template-columns: repeat(8, 1fr); aspect-ratio: 1; width: 100%; border: 1px solid var(--board-frame); }
-.square { position: relative; display: grid; place-items: center; padding: 0; border: 0; aspect-ratio: 1; touch-action: none; user-select: none; min-width: 0; }
+.square { position: relative; display: grid; place-items: center; padding: 0; border: 0; aspect-ratio: 1; touch-action: none; -webkit-user-select: none; user-select: none; min-width: 0; }
 .square.light { background: var(--board-light); color: var(--board-coord-light); }
 .square.dark { background: var(--board-dark); color: var(--board-coord-dark); }
 .square.last { background-image: linear-gradient(var(--board-last), var(--board-last)); }
@@ -57,7 +55,7 @@
 .board-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .practice-note { border-top: 1px solid var(--line); margin-top: 24px; padding-top: 24px; }.practice-note h2 { font-size: 1rem; margin-bottom: 12px; }.practice-note p + p { margin-top: 12px; }
 .position-tools { margin-top: 24px; font-size: .85rem; }.position-tools summary { cursor: pointer; padding-block: 12px; }.position-tools form { display: grid; gap: 12px; }
-.position-tools textarea { width: 100%; min-height: 96px; resize: vertical; border: 1px solid var(--field-line); border-radius: 8px; padding: 10px; background: var(--surface); color: var(--text); font-size: 16px; }
+.position-tools .field { min-height: 96px; }
 .board-loading { aspect-ratio: 1; background: var(--subtle); display: grid; place-items: center; }
 .promotion-dialog { margin: auto; max-width: min(440px, calc(100% - 32px)); border: 1px solid var(--line); border-radius: 16px; padding: 24px; background: var(--surface); color: var(--text); }
 .promotion-dialog::backdrop { background: var(--board-backdrop); }.promotion-dialog p { margin-top: 12px; }.promotion-options { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 24px; }
@@ -88,9 +86,9 @@
 .chat-entry, .watch-link-row { display: flex; gap: 8px; min-width: 0; }
 .chat-entry .field, .watch-link-row .field { flex: 1 1 auto; min-width: 0; }
 .chat-entry .button-quiet, .watch-link-row .button-quiet { flex: none; }
-/* Quiet buttons beside a field share its resting boundary, as on the history page. */
-.chat-entry .button-quiet:not(:disabled), .watch-link-row .button-quiet:not(:disabled) { border-color: var(--field-line); }
-.chat-entry .button-quiet:hover:not(:disabled), .watch-link-row .button-quiet:hover:not(:disabled) { border-color: var(--muted); }
+/* Quiet buttons beside a field, and on the history and profile pages, share the field's resting boundary. */
+:is(.chat-entry, .watch-link-row, .history-page, .profile-page) .button-quiet:not(:disabled) { border-color: var(--field-line); }
+:is(.chat-entry, .watch-link-row, .history-page, .profile-page) .button-quiet:hover:not(:disabled) { border-color: var(--muted); }
 .chat-mute { display: inline-flex; align-items: center; gap: 8px; font-size: .85rem; }
 .chat-mute input { width: 18px; height: 18px; accent-color: var(--accent); }
 .spectator-panel .field-error, .chat-form .field-error { font-size: .8rem; }

@@ -22,9 +22,8 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.chess.engine import START_FEN
 from app.db.base import Base, CreatedAt
-
-START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
 
 
 class Speed(StrEnum):
@@ -342,3 +341,12 @@ class ImportedGame(CreatedAt, Base):
     result: Mapped[str] = mapped_column(String(7))
     ply_count: Mapped[int] = mapped_column(Integer)
     pgn: Mapped[str] = mapped_column(Text)
+
+
+class AuthThrottle(Base):
+    __tablename__ = "auth_throttles"
+    __table_args__ = (CheckConstraint("attempts > 0", name="attempts_positive"),)
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    attempts: Mapped[int] = mapped_column(Integer)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)

@@ -3,6 +3,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { START_FEN } from "../api/board";
 import { WatchPage } from "../pages/WatchPage";
+import { FakeSocket, startBoard } from "./fixtures";
 
 const gameId = "d34b8367-7ab5-4e6f-b55a-613562b9c9f1";
 const hashesSeen: string[] = [];
@@ -13,25 +14,15 @@ vi.mock("../auth/AuthProvider", () => ({
   useAuth: () => ({ ...auth, session }),
 }));
 
-const sockets: FakeSocket[] = [];
-class FakeSocket {
-  static readonly OPEN = 1;
-  readonly sent: string[] = [];
-  readyState = FakeSocket.OPEN;
-  onopen: (() => void) | null = null;
-  onmessage: ((event: MessageEvent) => void) | null = null;
-  onclose: ((event: CloseEvent) => void) | null = null;
-  onerror: (() => void) | null = null;
-  constructor(public readonly url: string) { hashesSeen.push(location.hash); sockets.push(this); }
-  send(value: string): void { this.sent.push(value); }
-  close(): void { this.readyState = 3; }
-  receive(data: unknown): void { act(() => this.onmessage?.({ data: JSON.stringify(data) } as MessageEvent)); }
+const sockets = FakeSocket.instances;
+class WatchSocket extends FakeSocket {
+  constructor(url: string) { hashesSeen.push(location.hash); super(url); }
 }
 const spectatorState = {
   type: "state", id: gameId, version: 2, activity_version: 0, status: "active", result: "*", termination: null,
   white: { username: "alice", rating: 1500 }, black: { username: "bob", rating: 1480 },
   clock: { white_ms: 180000, black_ms: 175000, running: true, timed: true, first_move_ms: null, initial_ms: 180000, increment_ms: 2000 },
-  position: { fen: START_FEN, board: [..."RNBQKBNRPPPPPPPP................................pppppppprnbqkbnr"], turn: "w", check: false, ending: null },
+  position: { fen: START_FEN, board: startBoard, turn: "w", check: false, ending: null },
   moves: [{ uci: "e2e4", san: "e4" }, { uci: "e7e5", san: "e5" }],
 };
 
@@ -41,12 +32,12 @@ beforeEach(() => {
   sessionStorage.clear();
   accessTokenNow.mockReset();
   accessTokenNow.mockImplementation(async () => { hashesSeen.push(location.hash); return "access-token"; });
-  vi.stubGlobal("WebSocket", FakeSocket);
+  vi.stubGlobal("WebSocket", WatchSocket);
   vi.stubGlobal("fetch", vi.fn(async () => { hashesSeen.push(location.hash); return new Response("{}"); }));
   vi.spyOn(Math, "random").mockReturnValue(0);
   history.replaceState(null, "", `/watch/${gameId}#k=watch-secret`);
 });
-afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); history.replaceState(null, "", "/"); });
+afterEach(() => { vi.useRealTimers(); history.replaceState(null, "", "/"); });
 
 function renderWatch() {
   render(<MemoryRouter initialEntries={[`/watch/${gameId}`]}><Routes>

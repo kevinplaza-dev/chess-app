@@ -15,8 +15,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import Game, GameKind, GamePresence
 from app.db.session import Database
 from app.services.clocks import PRESENCE_WINDOW, database_now
-from app.services.games import color_of, locked_game
-from app.services.notifications import GameNotifications, notify_transaction
+from app.services.games import color_of, locked_game, touch_activity
+from app.services.notifications import GameNotifications
 
 REFRESH_SECONDS = 10
 logger = logging.getLogger(__name__)
@@ -43,12 +43,6 @@ def _set_gone(game: Game, user_id: UUID, value: object) -> bool:
     return True
 
 
-async def _bump(session: AsyncSession, game: Game) -> None:
-    game.activity_version += 1
-    await session.flush()
-    await notify_transaction(session, game.id)
-
-
 async def join(
     database: Database, notifications: GameNotifications, game_id: UUID, user_id: UUID
 ) -> UUID | None:
@@ -72,7 +66,7 @@ async def join(
             )
             changed = _set_gone(game, user_id, None) or came_online
             if changed:
-                await _bump(session, game)
+                await touch_activity(session, game)
     if changed:
         notifications.notify(game_id)
     return connection_id
@@ -96,7 +90,7 @@ async def leave(
                 game, user_id, await database_now(session)
             )
             if changed:
-                await _bump(session, game)
+                await touch_activity(session, game)
     if changed:
         notifications.notify(game_id)
 

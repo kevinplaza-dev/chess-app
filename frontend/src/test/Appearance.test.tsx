@@ -12,13 +12,14 @@ import { Chessboard } from "../components/Chessboard";
 import { Layout } from "../components/Layout";
 import { Piece, pieceUrl } from "../components/Piece";
 import { AppearancePage } from "../pages/AppearancePage";
+import { startBoard } from "./fixtures";
 
 vi.mock("../auth/AuthProvider", () => ({
   useAuth: () => ({ user: null, status: "anonymous", session: { logout: vi.fn() } }),
 }));
 
 const start: BoardState = {
-  fen: START_FEN, board: [..."RNBQKBNRPPPPPPPP................................pppppppprnbqkbnr"],
+  fen: START_FEN, board: startBoard,
   turn: "w", legal_moves: ["e2e3", "e2e4", "g1f3", "g1h3"], check: false, ending: null,
 };
 const afterE4: BoardState = {
@@ -43,7 +44,6 @@ beforeEach(() => {
   const root = document.documentElement;
   delete root.dataset.theme; delete root.dataset.pieces; delete root.dataset.effects;
 });
-afterEach(() => { vi.unstubAllGlobals(); });
 
 describe("parseAppearance", () => {
   it.each([null, "", "not json{", "42", "null", "\"gilded\""])("returns the defaults for %j", raw => {

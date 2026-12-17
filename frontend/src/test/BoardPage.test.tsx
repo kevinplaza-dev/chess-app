@@ -3,9 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import { BoardPage } from "../pages/BoardPage";
 import { loadPosition, START_FEN, type BoardState } from "../api/board";
+import { startBoard } from "./fixtures";
 
 vi.mock("../api/board", async importOriginal => ({ ...await importOriginal<typeof import("../api/board")>(), loadPosition: vi.fn() }));
-const state: BoardState = { fen: START_FEN, board: [..."RNBQKBNRPPPPPPPP................................pppppppprnbqkbnr"], turn: "w", check: false, ending: null, legal_moves: ["e2e3", "e2e4"] };
+const state: BoardState = { fen: START_FEN, board: startBoard, turn: "w", check: false, ending: null, legal_moves: ["e2e3", "e2e4"] };
 beforeEach(() => { vi.mocked(loadPosition).mockReset(); HTMLElement.prototype.setPointerCapture = vi.fn(); });
 it.each([
   [null, "w", "White to move"],

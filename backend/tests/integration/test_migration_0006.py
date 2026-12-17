@@ -16,7 +16,6 @@ from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import Connection, Engine, create_engine, text
-from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError
 
 from app.db import models  # noqa: F401 -- register every model with Base.metadata
@@ -46,14 +45,8 @@ HASH = "$2b$04$" + "a" * 53
 
 
 @pytest.fixture
-def engine() -> Iterator[Engine]:
-    url = os.getenv("TEST_DATABASE_URL")
-    if not url:
-        pytest.skip("Set TEST_DATABASE_URL or run the Compose test service")
-    database = make_url(url).database
-    if not database or not database.endswith("_test"):
-        pytest.fail("Migration tests require a dedicated database ending in _test")
-    engine = create_engine(url)
+def engine(test_database_url: str) -> Iterator[Engine]:
+    engine = create_engine(test_database_url)
     alembic("upgrade", "head")
     truncate(engine)
     try:

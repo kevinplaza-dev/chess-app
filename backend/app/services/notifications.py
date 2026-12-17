@@ -13,7 +13,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 class GameNotifications:
     def __init__(self) -> None:
         self.subscribers: dict[UUID, set[asyncio.Event]] = {}
-        self.ready = asyncio.Event()
 
     def subscribe(self, game_id: UUID) -> asyncio.Event:
         event = asyncio.Event()
@@ -39,7 +38,6 @@ class GameNotifications:
                     dsn, autocommit=True
                 ) as connection:
                     await connection.execute("LISTEN chess_games")
-                    self.ready.set()
                     # Resync after listener recovery; notifications are not durable.
                     for game_id in self.subscribers:
                         self.notify(game_id)
@@ -49,7 +47,6 @@ class GameNotifications:
                         except ValueError:
                             continue
             except psycopg.Error:
-                self.ready.clear()
                 logging.getLogger(__name__).warning("Game notification listener reconnecting")
                 await asyncio.sleep(1)
 
