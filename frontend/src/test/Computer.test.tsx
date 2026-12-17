@@ -1,11 +1,11 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { START_FEN } from "../api/board";
 import { GamePage, gameStateSchema } from "../pages/GamePage";
 import { MatchmakingPage } from "../pages/MatchmakingPage";
-import { authResult } from "./fixtures";
+import { authResult, startBoard } from "./fixtures";
 
 const id = "b239d1e8-d7d6-4af1-89e2-1b3454353392";
 const session = { authorized: vi.fn(), deleteOnExit: vi.fn(), reloadUser: vi.fn().mockResolvedValue(undefined) };
@@ -14,7 +14,6 @@ vi.mock("../auth/AuthProvider", () => ({
 }));
 
 beforeEach(() => { session.authorized.mockReset(); });
-afterEach(() => { vi.unstubAllGlobals(); });
 
 function setup(path = "/games") {
   render(<MemoryRouter initialEntries={[path]}><Routes>
@@ -82,7 +81,7 @@ const opening = {
   },
   position: {
     fen: START_FEN, turn: "w", check: false, ending: null, legal_moves: ["e2e4"],
-    board: [..."RNBQKBNRPPPPPPPP................................pppppppprnbqkbnr"],
+    board: startBoard,
   },
 };
 

@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { ApiError } from "../api/client";
 import { AVATAR_MAX_BYTES } from "../api/players";
 import { AvatarEditor } from "../components/AvatarEditor";
@@ -19,7 +19,6 @@ beforeEach(() => {
     createObjectURL: vi.fn(() => "blob:preview"), revokeObjectURL: vi.fn(),
   }));
 });
-afterEach(() => { vi.unstubAllGlobals(); });
 
 const png = () => new File([new Uint8Array([137, 80, 78, 71])], "me.png", { type: "image/png" });
 const editor = (hasAvatar = false) => render(<AvatarEditor session={session} hasAvatar={hasAvatar} onChanged={onChanged} />);

@@ -3,9 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { Chessboard } from "../components/Chessboard";
 import { START_FEN, type BoardState } from "../api/board";
+import { startBoard } from "./fixtures";
 
 const state: BoardState = {
-  fen: START_FEN, board: [..."RNBQKBNRPPPPPPPP................................pppppppprnbqkbnr"],
+  fen: START_FEN, board: startBoard,
   turn: "w", legal_moves: ["e2e3", "e2e4", "g1f3", "g1h3"], check: false, ending: null,
 };
 function setup(overrides: Partial<BoardState> = {}, busy = false, flipped = false) {

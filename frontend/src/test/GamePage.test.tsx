@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { START_FEN } from "../api/board";
 import { GamePage } from "../pages/GamePage";
+import { FakeSocket, startBoard } from "./fixtures";
 
 const gameId = "d34b8367-7ab5-4e6f-b55a-613562b9c9f1";
 const authorized = vi.fn().mockResolvedValue({ token: "access-token" });
@@ -16,22 +17,10 @@ vi.mock("../auth/AuthProvider", () => ({
   }),
 }));
 
-const sockets: FakeSocket[] = [];
-class FakeSocket {
-  static readonly OPEN = 1;
-  readonly sent: string[] = [];
-  readyState = FakeSocket.OPEN;
-  onopen: (() => void) | null = null;
-  onmessage: ((event: MessageEvent) => void) | null = null;
-  onclose: ((event: CloseEvent) => void) | null = null;
-  onerror: (() => void) | null = null;
-  constructor(public readonly url: string) { sockets.push(this); }
-  send(value: string): void { this.sent.push(value); }
-  close(): void { this.readyState = 3; }
-}
+const sockets = FakeSocket.instances;
 const position = {
   fen: START_FEN,
-  board: [..."RNBQKBNRPPPPPPPP................................pppppppprnbqkbnr"],
+  board: startBoard,
   turn: "w" as const,
   legal_moves: ["e2e3", "e2e4"],
   check: false,
@@ -48,7 +37,7 @@ beforeEach(() => {
   vi.spyOn(Math, "random").mockReturnValue(0);
   HTMLElement.prototype.setPointerCapture = vi.fn();
 });
-afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => { vi.useRealTimers(); });
 
 function renderGame(): void {
   render(<MemoryRouter initialEntries={[`/games/${gameId}`]}><Routes>
