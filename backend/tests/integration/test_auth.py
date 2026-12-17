@@ -275,15 +275,10 @@ def test_refresh_expiry_uses_database_clock(
     auth_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     result = register(auth_client)
-    engine = create_engine(os.environ["TEST_DATABASE_URL"])
-    with engine.begin() as connection:
-        connection.execute(
-            text(
-                "UPDATE refresh_sessions SET created_at = created_at - interval '1 day',"
-                " expires_at = clock_timestamp() - interval '1 second'"
-            )
-        )
-    engine.dispose()
+    execute(
+        "UPDATE refresh_sessions SET created_at = created_at - interval '1 day',"
+        " expires_at = clock_timestamp() - interval '1 second'"
+    )
     # An application clock running behind the database must not revive an expired family.
     monkeypatch.setattr(
         "app.services.auth.utc_now", lambda: datetime.now(UTC) - timedelta(hours=1)
