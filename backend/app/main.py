@@ -50,8 +50,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         application.state.spectator_connections = 0
         application.state.pgn_limiter = CapacityLimiter(2)
         application.state.avatar_limiter = CapacityLimiter(1)
-        clocks: asyncio.Task[None] | None = None
-        listener: asyncio.Task[None] | None = None
+        tasks: list[asyncio.Task[None]] = []
         notifications = GameNotifications()
         application.state.game_notifications = notifications
         computer = ComputerPlayer(database, notifications)
@@ -60,21 +59,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             security = Security(settings)
             await security.initialize()
             application.state.security = security
-            listener = asyncio.create_task(
-                notifications.listen(settings.database_url.get_secret_value())
+            tasks.append(
+                asyncio.create_task(notifications.listen(settings.database_url.get_secret_value()))
             )
-            clocks = asyncio.create_task(clock_worker(database, notifications))
+            tasks.append(asyncio.create_task(clock_worker(database, notifications)))
             yield
         finally:
             await computer.close()
-            if listener is not None:
-                listener.cancel()
+            for task in tasks:
+                task.cancel()
                 with suppress(asyncio.CancelledError):
-                    await listener
-            if clocks is not None:
-                clocks.cancel()
-                with suppress(asyncio.CancelledError):
-                    await clocks
+                    await task
             await database.close()
 
     application = FastAPI(

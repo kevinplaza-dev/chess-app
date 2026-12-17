@@ -45,16 +45,17 @@ class SecurityHeadersMiddleware:
                     headers["Pragma"] = "no-cache"
             await send(message)
 
+        async def reject(status_code: int, detail: str) -> None:
+            response = JSONResponse({"detail": detail}, status_code=status_code)
+            await response(scope, receive, secure_send)
+
         if is_api and scope["method"] == "POST":
             # Only PGN import and avatar upload need larger bodies. Keep auth limits intact.
             body_limit, body_timeout = self.body_rules(scope["path"])
             content_length = Headers(scope=scope).get("content-length", "")
             if content_length.isascii() and content_length.isdecimal():
                 if len(content_length) > 20 or int(content_length) > body_limit:
-                    response = JSONResponse(
-                        {"detail": "Request body is too large"}, status_code=413
-                    )
-                    await response(scope, receive, secure_send)
+                    await reject(413, "Request body is too large")
                     return
             body = bytearray()
             try:
@@ -64,17 +65,13 @@ class SecurityHeadersMiddleware:
                         if message["type"] == "http.disconnect":
                             return
                         body.extend(message.get("body", b""))
-                        if len(body) > body_limit:
-                            break
-                        if not message.get("more_body", False):
+                        if len(body) > body_limit or not message.get("more_body", False):
                             break
             except TimeoutError:
-                response = JSONResponse({"detail": "Request body timed out"}, status_code=408)
-                await response(scope, receive, secure_send)
+                await reject(408, "Request body timed out")
                 return
             if len(body) > body_limit:
-                response = JSONResponse({"detail": "Request body is too large"}, status_code=413)
-                await response(scope, receive, secure_send)
+                await reject(413, "Request body is too large")
                 return
             delivered = False
 
