@@ -505,7 +505,7 @@ function GameRoom({ id }: { id: string }) {
         </div>
         {clock(state?.color === "b" ? "w" : "b")}
       </div>
-      {state && <Chessboard state={state.position} flipped={state.color === "b"}
+      {state && <Chessboard state={state.position} flipped={state.color === "b"} describedBy="board-help"
         busy={locked} busyMessage={thinking ? "Computer is thinking…" : ""}
         lastMove={state.moves.at(-1)?.uci ?? null} onMove={uci => {
           if (locked || pending.current || socket.current?.readyState !== WebSocket.OPEN) return;
@@ -539,7 +539,7 @@ function GameRoom({ id }: { id: string }) {
       {state && <p>{level != null ? "Only you can open this game." : state.rated
         ? "Only the matched players can open this game."
         : "Share this page’s URL with your opponent. Only the two players can open this room."} Reloading restores confirmed moves.</p>}
-      {level != null && <p id="board-help">Use the arrow keys to move between squares and Enter to select. Escape clears your selection.</p>}
+      <p id="board-help">Use the arrow keys to move between squares and Enter to select. Escape clears your selection.</p>
       <h2>Moves</h2>{state?.moves.length === 0 && <p>No moves yet. White starts.</p>}<ol className="game-moves" aria-label="Move history">{state?.moves.map((move, index) => <li key={move.request_id}>{index % 2 === 0 ? "White" : "Black"}: {move.san}</li>)}</ol>
       {multiplayer && <GameChat messages={chat} color={state.color} opponent={opponentName} sentCount={chatSent}
         sending={chatBusy} error={chatError} disabledReason={disabledReason} onSend={text => {

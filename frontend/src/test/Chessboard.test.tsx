@@ -20,6 +20,12 @@ beforeAll(() => {
   HTMLDialogElement.prototype.close = function () { this.removeAttribute("open"); };
 });
 describe("Chessboard", () => {
+  it("only points aria-describedby at help text the caller names", () => {
+    const { rerender } = render(<Chessboard state={state} busy={false} flipped={false} lastMove={null} onMove={vi.fn()} />);
+    expect(screen.getByRole("group", { name: "Chessboard" })).not.toHaveAttribute("aria-describedby");
+    rerender(<Chessboard state={state} busy={false} flipped={false} lastMove={null} onMove={vi.fn()} describedBy="my-help" />);
+    expect(screen.getByRole("group", { name: "Chessboard" })).toHaveAttribute("aria-describedby", "my-help");
+  });
   it.each(["e4", "e5", "outside", "cancel"])("handles pointer drop at %s", target => {
     const move = setup();
     const source = screen.getByRole("button", { name: "e2, White pawn" });

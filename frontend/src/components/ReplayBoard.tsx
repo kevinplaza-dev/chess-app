@@ -66,7 +66,7 @@ export function ReplayBoard({ game }: { game: Replay }) {
     <div className="replay-layout"><div className="board-column">
       <div className="player-strip"><PlayerAvatar name={game.headers[flipped ? "White" : "Black"]} /><span>{game.headers[flipped ? "White" : "Black"] ?? "?"}</span>
         <span>{game.headers[flipped ? "WhiteElo" : "BlackElo"] ?? ""}</span></div>
-      <Chessboard state={replayPosition(fen)} flipped={flipped} busy={false} readOnly lastMove={current?.uci ?? null} onMove={() => {}} />
+      <Chessboard state={replayPosition(fen)} flipped={flipped} busy={false} readOnly describedBy="replay-help" lastMove={current?.uci ?? null} onMove={() => {}} />
       <div className="player-strip"><PlayerAvatar name={game.headers[flipped ? "Black" : "White"]} /><span>{game.headers[flipped ? "Black" : "White"] ?? "?"}</span>
         <span>{game.headers[flipped ? "BlackElo" : "WhiteElo"] ?? ""}</span></div>
       <div ref={controls} className="replay-controls" role="group" aria-label="Replay controls">
