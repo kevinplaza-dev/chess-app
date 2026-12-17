@@ -10,6 +10,8 @@ assert(["localhost", "127.0.0.1", "[::1]"].includes(target.hostname) && /^https?
 const base = target.origin;
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
 const page = await browser.newPage({ reducedMotion: "reduce" });
+// Optional: check a theme other than Classic, e.g. APPEARANCE='{"theme":"nitro","pieces":"classic","effects":false}'.
+if (process.env.APPEARANCE) await page.addInitScript(value => localStorage.setItem("chess-room-appearance", value), process.env.APPEARANCE);
 const screenshots = process.env.HISTORY_SCREENSHOTS;
 const button = name => page.getByRole("button", { name, exact: true });
 const failures = new Map();

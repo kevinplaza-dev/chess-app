@@ -30,6 +30,102 @@ colors:
   dark-error: '#ffb5b6'
   dark-error-surface: '#3d2426'
   dark-error-line: '#795057'
+  board-light: '#e6e9d6'
+  board-dark: '#64836c'
+  board-frame: '#304c3b'
+  board-coord-light: '#304c3b'
+  board-coord-dark: '#f7f8ed'
+  board-coord-strong: '#081008'
+  board-last: '#dfc64a55'
+  board-last-outline: '#183321'
+  board-selected: '#e1ad28'
+  board-check: '#b83239'
+  board-focus: '#142d54'
+  board-dot: '#18332188'
+  board-ring: '#18332199'
+  board-backdrop: '#102018aa'
+  piece-white-fill: '#fffdf0'
+  piece-white-stroke: '#17291e'
+  piece-black-fill: '#17291e'
+  piece-black-stroke: '#e6e9d6'
+  disc-line: '#526454'
+  gilded-page: '#f8f4ea'
+  gilded-surface: '#fffdf7'
+  gilded-subtle: '#f0e8d6'
+  gilded-text: '#2a2112'
+  gilded-muted: '#6b5d43'
+  gilded-line: '#e2d6bb'
+  gilded-field-line: '#9a8a68'
+  gilded-accent: '#8a6512'
+  gilded-accent-hover: '#6f500c'
+  gilded-on-accent: '#fffaf0'
+  gilded-focus: '#8a6512'
+  gilded-board-light: '#f3e4bf'
+  gilded-board-dark: '#b8893c'
+  gilded-board-frame: '#8a6512'
+  gilded-board-coord-light: '#5a420c'
+  gilded-board-coord-dark: '#241a05'
+  gilded-board-coord-strong: '#241a05'
+  gilded-board-last: '#fff1b866'
+  gilded-board-last-outline: '#2b1f08'
+  gilded-board-selected: '#2b1f08'
+  gilded-board-check: '#b3261e'
+  gilded-board-focus: '#241a05'
+  gilded-board-dot: '#3a2a0880'
+  gilded-board-ring: '#3a2a0899'
+  gilded-board-backdrop: '#1d150699'
+  gilded-piece-white-fill: '#fffaf0'
+  gilded-piece-white-stroke: '#3a2a08'
+  gilded-piece-black-fill: '#2b1f08'
+  gilded-piece-black-stroke: '#f6e7c1'
+  gilded-disc-line: '#8a7a58'
+  gilded-dark-page: '#15110a'
+  gilded-dark-surface: '#1d1810'
+  gilded-dark-subtle: '#2a2316'
+  gilded-dark-text: '#f6efe0'
+  gilded-dark-muted: '#c7b996'
+  gilded-dark-line: '#3d3422'
+  gilded-dark-field-line: '#8a7a58'
+  gilded-dark-accent: '#e9c46a'
+  gilded-dark-accent-hover: '#f3d78f'
+  gilded-dark-on-accent: '#241a05'
+  gilded-dark-focus: '#e9c46a'
+  gilded-dark-error: '#ffb5b6'
+  gilded-dark-error-surface: '#3d2426'
+  gilded-dark-error-line: '#795057'
+  nitro-page: '#0e0c1a'
+  nitro-surface: '#161329'
+  nitro-subtle: '#211c3b'
+  nitro-text: '#f1edff'
+  nitro-muted: '#b8b0dc'
+  nitro-line: '#2f2852'
+  nitro-field-line: '#7c72b0'
+  nitro-accent: '#a78bfa'
+  nitro-accent-hover: '#c4b5fd'
+  nitro-on-accent: '#150f2e'
+  nitro-focus: '#67e8f9'
+  nitro-error: '#ffb5c0'
+  nitro-error-surface: '#3a1a2a'
+  nitro-error-line: '#7a3b55'
+  nitro-board-light: '#b9b0ea'
+  nitro-board-dark: '#6e62b8'
+  nitro-board-frame: '#a78bfa'
+  nitro-board-coord-light: '#2a1a66'
+  nitro-board-coord-dark: '#ffffff'
+  nitro-board-coord-strong: '#ffffff'
+  nitro-board-last: '#f0abfc66'
+  nitro-board-last-outline: '#1e1147'
+  nitro-board-selected: '#67e8f9'
+  nitro-board-check: '#ff4d6d'
+  nitro-board-focus: '#0b0720'
+  nitro-board-dot: '#1e1147a0'
+  nitro-board-ring: '#1e1147b0'
+  nitro-board-backdrop: '#05030dcc'
+  nitro-piece-white-fill: '#faf8ff'
+  nitro-piece-white-stroke: '#1e1147'
+  nitro-piece-black-fill: '#120d26'
+  nitro-piece-black-stroke: '#f0abfc'
+  nitro-disc-line: '#7c72b0'
 typography:
   display:
     fontFamily: '"Manrope Variable", "Manrope", sans-serif'
@@ -160,19 +256,19 @@ components:
 
 The focused chess club is the working implementation assumption behind the current account interface. It was stated after an optional preference question received no answer; it is not a user-selected identity or a saved personal Taste preference. This document records the account interface; the board, game, history, and computer screens follow the same tokens and are styled in `frontend/src/board.css` and `frontend/src/history.css` (see docs/PHASE5.md, PHASE9.md, and PHASE10.md).
 
-Chess Room pairs a single green accent with green-tinted neutral surfaces, self-hosted Manrope, and a small set of flat controls. Spacing gives headings and forms room to breathe while rating rows remain compact. A generated knight photograph is decorative context. No visual anti-reference was confirmed.
+By default (the Classic theme), Chess Room pairs a single green accent with green-tinted neutral surfaces, self-hosted Manrope, and a small set of flat controls. Two optional themes, Gilded and Nitro, swap the same semantic tokens for gold and neon-violet values; they are chosen on `/appearance` and described in Themes below. Spacing gives headings and forms room to breathe while rating rows remain compact. A generated knight photograph is decorative context. No visual anti-reference was confirmed.
 
 **Key Characteristics:**
 
 - One type family, with weight and scale carrying hierarchy.
-- System light and dark schemes using the same semantic color roles.
-- Flat surfaces, visible field boundaries, and restrained control feedback.
+- System light and dark schemes using the same semantic color roles; Nitro is the one theme that is always dark.
+- Flat, still surfaces in Classic, visible field boundaries, and restrained control feedback. Decorative motion exists only as an opt-in for Gilded and Nitro.
 - Rounded controls and containers, with a circular initial avatar.
 - Semantic forms, useful focus movement, and truthful account states.
 
 ## Colors
 
-The palette uses forest green in light mode and pale green in dark mode, surrounded by green-tinted neutrals. Exact colors are normative in the frontmatter; `dark-` entries are the automatic `prefers-color-scheme: dark` counterparts, not a separate selectable product theme.
+The default Classic palette uses forest green in light mode and pale green in dark mode, surrounded by green-tinted neutrals. Exact colors are normative in the frontmatter. Unprefixed and `dark-` entries are Classic; `dark-` entries are the automatic `prefers-color-scheme: dark` counterparts, not a separate theme. `gilded-`, `gilded-dark-` and `nitro-` entries are the selectable themes' overrides (see Themes). The roles below are the same in every theme.
 
 ### Primary
 
@@ -198,9 +294,111 @@ The palette uses forest green in light mode and pale green in dark mode, surroun
 
 The error trio is semantic feedback, not an additional decorative accent. The photograph retains its own fixed artwork colors and is not recolored by system theme. The sidecar contains synthesized tonal ramps for palette previews; those ramps are not additional runtime tokens.
 
-**The Semantic Theme Rule.** Use the existing semantic color role in both system schemes; do not apply a light-theme literal to an interactive surface that must also work in dark mode.
+**The Semantic Theme Rule.** Use the existing semantic color role in both system schemes and in every theme; do not apply a light-theme literal to an interactive surface that must also work in dark mode or in another theme.
 
 **The Visible Boundary Rule.** Use field-line for resting input boundaries and line for quieter dividers; the two roles are intentionally different.
+
+### Board tokens
+
+Board and piece colors are CSS custom properties declared in `:root` in `frontend/src/styles.css` and used by `frontend/src/board.css` and the Classic piece artwork in `frontend/src/components/Piece.tsx`. The Classic values below are the same in light and dark schemes; Classic does not override them for dark mode.
+
+| Token | Classic value | Purpose |
+| --- | --- | --- |
+| `--board-light` | `#e6e9d6` | Light square fill |
+| `--board-dark` | `#64836c` | Dark square fill |
+| `--board-frame` | `#304c3b` | 1px board border (Classic) |
+| `--board-coord-light` | `#304c3b` | Rank/file labels on light squares |
+| `--board-coord-dark` | `#f7f8ed` | Rank/file labels on dark squares |
+| `--board-coord-strong` | `#081008` | Dark-square labels on the computer-game board |
+| `--board-last` | `#dfc64a55` | Translucent last-move overlay |
+| `--board-last-outline` | `#183321` | Last-move outline on the computer-game board |
+| `--board-selected` | `#e1ad28` | Inset ring on the selected square |
+| `--board-check` | `#b83239` | Inset ring on a king in check |
+| `--board-focus` | `#142d54` | Keyboard focus outline on a square |
+| `--board-dot` | `#18332188` | Legal-move dot |
+| `--board-ring` | `#18332199` | Legal-capture ring |
+| `--board-backdrop` | `#102018aa` | Promotion dialog backdrop |
+| `--piece-white-fill` | `#fffdf0` | Classic white piece fill; white player disc |
+| `--piece-white-stroke` | `#17291e` | Classic white piece outline |
+| `--piece-black-fill` | `#17291e` | Classic black piece fill; black player disc |
+| `--piece-black-stroke` | `#e6e9d6` | Classic black piece outline |
+| `--piece-stroke-width` | `1.7` | Classic piece outline width (SVG user units) |
+| `--disc-line` | `#526454` | Player-strip disc border |
+
+The `--piece-*` tokens only affect the Classic piece set. The four third-party sets (Staunton, Outline, Bold, Warm) are static SVG files and keep their own colors in every theme; their sources and licences are in `THIRD_PARTY_NOTICES.md`.
+
+## Themes
+
+Three themes are selectable on `/appearance`. The choice is stored per device and applied as `data-theme` on `<html>`; every theme is a block of token overrides in `frontend/src/themes.css`, so components never test which theme is active. Developer steps are in `docs/THEMES.md`.
+
+- **Classic** (default): the `:root` tokens in `styles.css`, unchanged, with automatic light and dark schemes. Flat and still.
+- **Gilded**: warm ivory and polished gold. Follows the system light or dark scheme.
+- **Nitro**: neon violet on near-black. **Always dark** (`color-scheme: dark`) regardless of the system setting.
+
+### Gilded overrides
+
+Light scheme (also the base for dark):
+
+| Token | Value | Token | Value |
+| --- | --- | --- | --- |
+| `--page` | `#f8f4ea` | `--board-light` | `#f3e4bf` |
+| `--surface` | `#fffdf7` | `--board-dark` | `#b8893c` |
+| `--subtle` | `#f0e8d6` | `--board-frame` | `#8a6512` |
+| `--text` | `#2a2112` | `--board-coord-light` | `#5a420c` |
+| `--muted` | `#6b5d43` | `--board-coord-dark` | `#241a05` |
+| `--line` | `#e2d6bb` | `--board-coord-strong` | `#241a05` |
+| `--field-line` | `#9a8a68` | `--board-last` | `#fff1b866` |
+| `--accent` | `#8a6512` | `--board-last-outline` | `#2b1f08` |
+| `--accent-hover` | `#6f500c` | `--board-selected` | `#2b1f08` |
+| `--on-accent` | `#fffaf0` | `--board-check` | `#b3261e` |
+| `--focus` | `#8a6512` | `--board-focus` | `#241a05` |
+| `--piece-white-fill` | `#fffaf0` | `--board-dot` | `#3a2a0880` |
+| `--piece-white-stroke` | `#3a2a08` | `--board-ring` | `#3a2a0899` |
+| `--piece-black-fill` | `#2b1f08` | `--board-backdrop` | `#1d150699` |
+| `--piece-black-stroke` | `#f6e7c1` | `--disc-line` | `#8a7a58` |
+| `--piece-stroke-width` | `2.1` | | |
+
+Error tokens keep their Classic light values. Gilded also defines `--fx-gold`, a static gold gradient used for the board frame and brand mark.
+
+Dark scheme (`prefers-color-scheme: dark`) overrides only the interface roles; the board and piece tokens above stay as they are:
+
+| Token | Value | Token | Value |
+| --- | --- | --- | --- |
+| `--page` | `#15110a` | `--accent` | `#e9c46a` |
+| `--surface` | `#1d1810` | `--accent-hover` | `#f3d78f` |
+| `--subtle` | `#2a2316` | `--on-accent` | `#241a05` |
+| `--text` | `#f6efe0` | `--focus` | `#e9c46a` |
+| `--muted` | `#c7b996` | `--error` | `#ffb5b6` |
+| `--line` | `#3d3422` | `--error-surface` | `#3d2426` |
+| `--field-line` | `#8a7a58` | `--error-line` | `#795057` |
+
+### Nitro overrides
+
+One set of values for both system schemes:
+
+| Token | Value | Token | Value |
+| --- | --- | --- | --- |
+| `--page` | `#0e0c1a` | `--board-light` | `#b9b0ea` |
+| `--surface` | `#161329` | `--board-dark` | `#6e62b8` |
+| `--subtle` | `#211c3b` | `--board-frame` | `#a78bfa` |
+| `--text` | `#f1edff` | `--board-coord-light` | `#2a1a66` |
+| `--muted` | `#b8b0dc` | `--board-coord-dark` | `#ffffff` |
+| `--line` | `#2f2852` | `--board-coord-strong` | `#ffffff` |
+| `--field-line` | `#7c72b0` | `--board-last` | `#c026d366` |
+| `--accent` | `#a78bfa` | `--board-last-outline` | `#1e1147` |
+| `--accent-hover` | `#c4b5fd` | `--board-selected` | `#67e8f9` |
+| `--on-accent` | `#150f2e` | `--board-check` | `#ff4d6d` |
+| `--focus` | `#67e8f9` | `--board-focus` | `#0b0720` |
+| `--error` | `#ffb5c0` | `--board-dot` | `#1e1147a0` |
+| `--error-surface` | `#3a1a2a` | `--board-ring` | `#1e1147b0` |
+| `--error-line` | `#7a3b55` | `--board-backdrop` | `#05030dcc` |
+| `--piece-white-fill` | `#faf8ff` | `--piece-black-fill` | `#120d26` |
+| `--piece-white-stroke` | `#1e1147` | `--piece-black-stroke` | `#f0abfc` |
+| `--piece-stroke-width` | `2` | `--disc-line` | `#7c72b0` |
+
+Nitro also defines `--fx-neon`, a conic gradient (pink, violet, cyan, yellow) driven by the registered `--fx-angle` property, and gives the primary button a violet-to-pink gradient fill.
+
+**The Contrast Rule.** Every theme, in every scheme it supports, must keep text and coordinates at 4.5:1 or better against their background (3:1 for large headings), and pieces, square indicators (last move, selection, focus) and other non-text controls at 3:1 or better. These are the thresholds `frontend/scripts/history-contrast.mjs` applies. That script emulates the system light and dark schemes and does not choose a theme, so as written it measures Classic; a new or changed theme needs its own run with the theme saved first (see `docs/THEMES.md`).
 
 ## Typography
 
@@ -235,9 +433,21 @@ The spacing frontmatter records recurring observed distances, not an existing ut
 
 ## Elevation & Depth
 
-The current interface has no box shadows. Page, input, and subtle surfaces provide tonal separation; thin dividers organize the header and rating rows. The account card is distinguished by its fill, while the photograph gains depth from the image itself. Focus is an outline, not a shadow or glow.
+Classic has no box shadows. Page, input, and subtle surfaces provide tonal separation; thin dividers organize the header and rating rows. The account card is distinguished by its fill, while the photograph gains depth from the image itself. Focus is an outline, not a shadow or glow, in every theme.
 
-**The Flat Surface Rule.** Use tonal contrast and dividers for structure; the current interface has no box shadows.
+Gilded and Nitro add a framed board: the 1px border becomes a 6px gradient frame (`--fx-gold` or `--fx-neon`) with 14px outer and 8px inner corners, and a soft drop shadow (Gilded) or violet halo (Nitro) beneath it. The brand mark takes the same gradient. These frames are static and show whether or not effects are on. The `/appearance` page uses an inset ring to mark the chosen theme card.
+
+**The Flat Surface Rule.** In Classic, use tonal contrast and dividers for structure; Classic stays flat and still, with no box shadows and no decorative motion. Shadows and glow belong only to the Gilded and Nitro board frames, the brand mark, and the effects below.
+
+### Animated effects
+
+A single **Animated effects** switch on `/appearance` sets `data-effects="on"` or `"off"` on `<html>`. Effects run only when **both** `data-effects="on"` **and** `prefers-reduced-motion: no-preference` match; under `prefers-reduced-motion: reduce` a global rule stops all animations, and the page explains why when the switch is on.
+
+- **Every theme:** a piece lifts slightly under the pointer (140ms transform transition), and pieces slide between squares.
+- **Gilded:** a slow sheen crosses the board and brand mark every 7 seconds; the selected piece lifts with a soft gold drop shadow.
+- **Nitro:** the neon frame and brand mark rotate (6s loop); the selected piece floats with a pink and violet glow; legal-move dots pulse with a cyan halo; the signed-in username shows a moving gradient.
+
+Motion animates only `transform`, `opacity`, `filter`, background position, or the registered `--fx-angle` custom property. Never animate layout properties (width, height, margin, padding, top/left, grid tracks). Classic's own surfaces get no sheen, glow, or pulsing.
 
 ## Shapes
 
@@ -300,9 +510,10 @@ Session restoration uses a short status message and three static skeleton bars; 
 
 ### Don't:
 
-- Don't add shadows to reproduce depth that the current system expresses with tones and dividers.
+- Don't add shadows to reproduce depth that the current system expresses with tones and dividers; the Gilded and Nitro board frames are the only exception.
 - Don't turn every rating row into a separate elevated card; the implemented pattern is a divided list.
 - Don't replace text labels or feedback with color or icons alone.
 - Don't keep the desktop authentication photograph beside the form below the compact breakpoint.
-- Don't add looping, entrance, or parallax animation to the current feedback-only motion vocabulary.
+- Don't add looping, entrance, or parallax animation outside the Gilded and Nitro effects described under Animated effects, and never run it without `data-effects="on"` and `prefers-reduced-motion: no-preference`.
+- Don't add a piece set whose licence is non-commercial, copyleft (GPL/AGPL), share-alike, or personal-use only.
 - Don't present this working direction as a learned personal preference.

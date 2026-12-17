@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { squareName, type BoardState } from "../api/board";
+import { useAppearance } from "../appearance/AppearanceProvider";
+import { motionAllowed } from "../appearance/appearance";
 import { Piece } from "./Piece";
 
 const names: Record<string, string> = { p: "pawn", r: "rook", n: "knight", b: "bishop", q: "queen", k: "king" };
@@ -19,7 +21,26 @@ export function Chessboard({ state, flipped, busy, lastMove, onMove, readOnly = 
   const moved = useRef(false);
   const board = useRef<HTMLDivElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
+  const { appearance } = useAppearance();
+  const dropped = useRef<string | null>(null);
+  const shownMove = useRef(lastMove);
   useEffect(() => { setSelected(null); setPromotion([]); setDrag(null); origin.current = null; }, [state.fen]);
+  // Effects: slide the piece that just moved from its old square. A piece the
+  // player dragged is already where it belongs, so it does not slide again.
+  useLayoutEffect(() => {
+    const move = lastMove;
+    if (move === shownMove.current) return;
+    shownMove.current = move;
+    const target = move?.slice(2, 4);
+    if (!move || readOnly || dropped.current === target || !motionAllowed(appearance)) { dropped.current = null; return; }
+    const from = board.current?.querySelector(`[data-square="${move.slice(0, 2)}"]`);
+    const to = board.current?.querySelector(`[data-square="${target}"]`);
+    const piece = to?.querySelector<HTMLElement>(".piece");
+    if (!from || !to || typeof piece?.animate !== "function") return;
+    const a = from.getBoundingClientRect(), b = to.getBoundingClientRect();
+    piece.animate([{ transform: `translate(${a.left - b.left}px, ${a.top - b.top}px)` }, { transform: "none" }],
+      { duration: 220, easing: "cubic-bezier(.2, .8, .2, 1)" });
+  }, [lastMove, state.fen, readOnly, appearance]);
   const locked = readOnly || busy || state.ending !== null;
   const squares = Array.from({ length: 64 }, (_, i) => flipped
     ? (Math.floor(i / 8) * 8 + 7 - i % 8) : ((7 - Math.floor(i / 8)) * 8 + i % 8));
@@ -75,7 +96,8 @@ export function Chessboard({ state, flipped, busy, lastMove, onMove, readOnly = 
     setDrag(null);
     if (!from || !moved.current) return;
     const target = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-square]");
-    if (target && board.current?.contains(target) && target.dataset.square) attempt(from.source, target.dataset.square);
+    if (target && board.current?.contains(target) && target.dataset.square && attempt(from.source, target.dataset.square))
+      dropped.current = target.dataset.square;
   }
   function cancelPromotion() { dialog.current?.close(); setPromotion([]); }
 

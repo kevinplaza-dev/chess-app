@@ -1,4 +1,4 @@
-import { Horse } from "@phosphor-icons/react";
+import { Horse, Palette } from "@phosphor-icons/react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider";
@@ -13,7 +13,7 @@ export function Layout() {
 
   useLayoutEffect(() => {
     const page = pathname === "/login" ? "Sign in" : pathname === "/register" ? "Create account"
-      : pathname.startsWith("/history") ? "Game history" : pathname === "/practice" ? "Practice board" : pathname === "/play" ? "Rated play" : pathname.startsWith("/games") ? "Online rooms" : pathname.startsWith("/watch") ? "Watching a game" : pathname === "/" ? user ? "Your account" : "Welcome" : "Page not found";
+      : pathname.startsWith("/history") ? "Game history" : pathname === "/practice" ? "Practice board" : pathname === "/play" ? "Rated play" : pathname.startsWith("/games") ? "Online rooms" : pathname === "/appearance" ? "Appearance" : pathname.startsWith("/watch") ? "Watching a game" : pathname === "/" ? user ? "Your account" : "Welcome" : "Page not found";
     document.title = `${page} | Chess Room`;
     main.current?.querySelector<HTMLElement>("h1")?.focus();
   }, [pathname, status]);
@@ -38,6 +38,9 @@ export function Layout() {
         <nav aria-label="Main navigation" className="main-nav">
           <Link className="nav-link" to="/practice">Practice</Link>
           <Link className="nav-link" to="/play">Play</Link>
+          <Link className="nav-link nav-appearance" to="/appearance" aria-current={pathname === "/appearance" ? "page" : undefined}>
+            <Palette size={20} weight="bold" aria-hidden="true" /><span className="nav-appearance-label">Appearance</span>
+          </Link>
           {status === "authenticated" && user ? <>
             <Link className="nav-link" to="/history">History</Link>
             <span className="nav-username">@{user.username}</span>

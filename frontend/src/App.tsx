@@ -10,6 +10,7 @@ import { HistoryPage } from "./pages/HistoryPage";
 import { ImportPage } from "./pages/ImportPage";
 import { ReplayPage } from "./pages/ReplayPage";
 import { WatchPage } from "./pages/WatchPage";
+import { AppearancePage } from "./pages/AppearancePage";
 
 export function App() {
   return <Routes>
@@ -22,6 +23,7 @@ export function App() {
       <Route path="history" element={<HistoryPage />} />
       <Route path="history/import" element={<ImportPage />} />
       <Route path="history/:source/:id" element={<ReplayPage />} />
+      <Route path="appearance" element={<AppearancePage />} />
       <Route path="games" element={<GamePage />} />
       <Route path="games/:id" element={<GamePage />} />
       <Route path="watch/:id" element={<WatchPage />} />

@@ -1,0 +1,128 @@
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { useAppearance } from "../appearance/AppearanceProvider";
+import { pieceSets, themes, type PieceSetId, type ThemeId } from "../appearance/appearance";
+import { Piece } from "../components/Piece";
+import "../board.css";
+import "../appearance.css";
+
+// A fixed middlegame moment that shows every board state a theme has to style:
+// a selected piece, legal destinations, a capture, the last move and coordinates.
+const previewRows = ["r.bqkb.r", "pppp.ppp", "..n..n..", "....p...", "..B.P...", ".....N..", "PPPP.PPP", "RNBQK..R"];
+const selectedSquare = "c4";
+const destinations = new Set(["a6", "b5", "d5", "e6", "b3", "d3"]);
+const captures = new Set(["f7"]);
+const lastMove = new Set(["g1", "f3"]);
+
+function PreviewBoard() {
+  return <div className="chessboard appearance-board" aria-hidden="true">
+    {previewRows.flatMap((row, r) => [...row].map((piece, f) => {
+      const name = `${"abcdefgh"[f]}${8 - r}`;
+      const classes = ["square", (r + f) % 2 ? "dark" : "light"];
+      if (name === selectedSquare) classes.push("selected");
+      if (lastMove.has(name)) classes.push("last");
+      return <div key={name} className={classes.join(" ")}>
+        {f === 0 && <span className="rank">{8 - r}</span>}
+        {r === 7 && <span className="file">{name[0]}</span>}
+        {piece !== "." && <span className="piece"><Piece piece={piece} /></span>}
+        {destinations.has(name) && <span className="move-dot" />}
+        {captures.has(name) && <span className="capture-ring" />}
+      </div>;
+    }))}
+  </div>;
+}
+
+function useReducedMotion(): boolean {
+  const query = "(prefers-reduced-motion: reduce)";
+  const [reduced, setReduced] = useState(() => typeof matchMedia === "function" && matchMedia(query).matches);
+  useEffect(() => {
+    if (typeof matchMedia !== "function") return;
+    const list = matchMedia(query);
+    const change = () => setReduced(list.matches);
+    list.addEventListener("change", change);
+    return () => list.removeEventListener("change", change);
+  }, []);
+  return reduced;
+}
+
+export function AppearancePage() {
+  const { appearance, update } = useAppearance();
+  const reducedMotion = useReducedMotion();
+  const licensed = pieceSets.filter(set => set.licenseUrl);
+
+  return <div className="appearance-page page-width">
+    <div className="appearance-intro">
+      <h1 tabIndex={-1}>Appearance</h1>
+      <p>Make the board yours. Choices save on this device and apply to every board, game and replay.</p>
+    </div>
+    <div className="appearance-layout">
+      <figure className="appearance-preview">
+        <PreviewBoard />
+        <figcaption>Preview of your board. <Link className="text-link" to="/practice">Try a move in Practice</Link> to see pieces slide.</figcaption>
+      </figure>
+
+      <div className="appearance-settings">
+        <fieldset className="appearance-section" aria-describedby="theme-help">
+          <legend><h2>Theme</h2></legend>
+          <p id="theme-help" className="section-description">Colours for the whole app, board included.</p>
+          <div className="theme-options">
+            {themes.map(theme => <label key={theme.id} className="theme-option">
+              <input type="radio" name="theme" value={theme.id} checked={appearance.theme === theme.id}
+                aria-label={theme.name} aria-describedby={`theme-${theme.id}-help`}
+                onChange={() => update({ theme: theme.id as ThemeId })} />
+              <span className="theme-swatch" data-swatch={theme.id} aria-hidden="true" />
+              <span className="option-row">
+                <span className="option-name">{theme.name}</span>
+                <span className="radio-mark" aria-hidden="true" />
+              </span>
+              <span className="option-description" id={`theme-${theme.id}-help`}>{theme.description}</span>
+            </label>)}
+          </div>
+        </fieldset>
+
+        <fieldset className="appearance-section" aria-describedby="pieces-help">
+          <legend><h2>Pieces</h2></legend>
+          <p id="pieces-help" className="section-description">Classic follows your theme colours. The other sets keep their own art.</p>
+          <div className="piece-options">
+            {pieceSets.map(set => <label key={set.id} className="piece-option">
+              <input type="radio" name="pieces" value={set.id} checked={appearance.pieces === set.id}
+                aria-label={`${set.name} pieces`} aria-describedby={`pieces-${set.id}-help`}
+                onChange={() => update({ pieces: set.id as PieceSetId })} />
+              <span className="piece-sample" aria-hidden="true">
+                <Piece piece="N" set={set.id} /><Piece piece="q" set={set.id} />
+              </span>
+              <span className="piece-text">
+                <span className="option-name">{set.name}</span>
+                <span className="option-description" id={`pieces-${set.id}-help`}>{set.author} · {set.license}</span>
+              </span>
+              <span className="radio-mark" aria-hidden="true" />
+            </label>)}
+          </div>
+          <p className="piece-credits">
+            Piece art: {licensed.map((set, index) => <span key={set.id}>
+              {index > 0 && "; "}{set.name} by {set.author} (<a className="text-link" href={set.licenseUrl ?? undefined}
+                target="_blank" rel="noreferrer">{set.license}</a>)
+            </span>)}. Full notices are in the project&apos;s THIRD_PARTY_NOTICES.md.
+          </p>
+        </fieldset>
+
+        <fieldset className="appearance-section">
+          <legend><h2>Effects</h2></legend>
+          <label className="effects-toggle">
+            <span className="piece-text">
+              <span className="option-name">Animated effects</span>
+              <span className="option-description" id="effects-help">
+                Sliding pieces, a glowing selection, shine and moving borders in Gilded and Nitro.
+              </span>
+            </span>
+            <input type="checkbox" role="switch" checked={appearance.effects} aria-describedby="effects-help"
+              onChange={event => update({ effects: event.target.checked })} />
+          </label>
+          {reducedMotion && appearance.effects && <p className="effects-note" role="status">
+            Your device asks for reduced motion, so effects stay still until that setting changes.
+          </p>}
+        </fieldset>
+      </div>
+    </div>
+  </div>;
+}
