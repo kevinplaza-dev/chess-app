@@ -1,14 +1,13 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { App } from "../App";
 import { AuthProvider } from "../auth/AuthProvider";
 import { AuthSession } from "../auth/session";
 import { authResult, json, mockServer } from "./fixtures";
 
 beforeEach(() => { vi.stubGlobal("BroadcastChannel", undefined); });
-afterEach(() => { vi.unstubAllGlobals(); });
 
 function renderPage(path: string): void {
   render(<MemoryRouter initialEntries={[path]}>

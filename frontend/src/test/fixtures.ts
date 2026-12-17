@@ -1,3 +1,4 @@
+import { act } from "@testing-library/react";
 import { vi } from "vitest";
 import type { AuthResponse } from "../types/api";
 
@@ -43,4 +44,24 @@ export function mockServer({ rejectLogin = false }: { rejectLogin?: boolean } = 
   });
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
+}
+
+/** The 64 squares of the start position, a8 to h1 order as the server sends them. */
+export const startBoard = [..."RNBQKBNRPPPPPPPP................................pppppppprnbqkbnr"];
+
+/** WebSocket double: stub it with `vi.stubGlobal("WebSocket", FakeSocket)` and read `FakeSocket.instances`. */
+export class FakeSocket {
+  static readonly OPEN = 1;
+  static readonly instances: FakeSocket[] = [];
+  readonly sent: string[] = [];
+  readyState = FakeSocket.OPEN;
+  onopen: (() => void) | null = null;
+  onmessage: ((event: MessageEvent) => void) | null = null;
+  onclose: ((event: CloseEvent) => void) | null = null;
+  onerror: (() => void) | null = null;
+  constructor(public readonly url: string) { FakeSocket.instances.push(this); }
+  send(value: string): void { this.sent.push(value); }
+  close(): void { this.readyState = 3; }
+  receive(data: unknown): void { act(() => this.onmessage?.({ data: JSON.stringify(data) } as MessageEvent)); }
+  frames(): unknown[] { return this.sent.map(value => JSON.parse(value) as unknown); }
 }

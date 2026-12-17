@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { START_FEN } from "../api/board";
 import { GamePage } from "../pages/GamePage";
 import { gameStateSchema, resultHeading, spectatorStateSchema } from "../types/api";
+import { FakeSocket, startBoard } from "./fixtures";
 
 const gameId = "d34b8367-7ab5-4e6f-b55a-613562b9c9f1";
 const rematchId = "5f0d7a52-0c39-4c5e-9d0e-2c8a1f6f4b11";
@@ -18,24 +19,10 @@ vi.mock("../auth/AuthProvider", () => ({
   }),
 }));
 
-const sockets: FakeSocket[] = [];
-class FakeSocket {
-  static readonly OPEN = 1;
-  readonly sent: string[] = [];
-  readyState = FakeSocket.OPEN;
-  onopen: (() => void) | null = null;
-  onmessage: ((event: MessageEvent) => void) | null = null;
-  onclose: ((event: CloseEvent) => void) | null = null;
-  onerror: (() => void) | null = null;
-  constructor(public readonly url: string) { sockets.push(this); }
-  send(value: string): void { this.sent.push(value); }
-  close(): void { this.readyState = 3; }
-  receive(data: unknown): void { act(() => this.onmessage?.({ data: JSON.stringify(data) } as MessageEvent)); }
-  frames(): unknown[] { return this.sent.map(value => JSON.parse(value) as unknown); }
-}
+const sockets = FakeSocket.instances;
 const position = {
   fen: START_FEN,
-  board: [..."RNBQKBNRPPPPPPPP................................pppppppprnbqkbnr"],
+  board: startBoard,
   turn: "w" as const, legal_moves: ["e2e3", "e2e4"], check: false, ending: null,
 };
 const move = (n: number) => ({ uci: "e2e4", san: `m${n}`, request_id: `0707b229-57fa-4085-8a9e-229a8d3839${String(n).padStart(2, "0")}` });
@@ -55,7 +42,7 @@ beforeEach(() => {
   vi.stubGlobal("crypto", { randomUUID: () => "38a98108-a632-4446-816b-cc6bd08c1f86" });
   vi.spyOn(Math, "random").mockReturnValue(0);
 });
-afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => { vi.useRealTimers(); });
 
 async function renderGame(state: unknown = live): Promise<FakeSocket> {
   render(<MemoryRouter initialEntries={[`/games/${gameId}`]}><Routes>

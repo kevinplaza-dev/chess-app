@@ -1,10 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthSession } from "../auth/session";
 import { userSchema } from "../types/api";
 import { authResult, json, mockServer } from "./fixtures";
 
 beforeEach(() => { vi.stubGlobal("BroadcastChannel", undefined); });
-afterEach(() => { vi.unstubAllGlobals(); });
 
 describe("authentication session", () => {
   it("shares one refresh request among simultaneous callers", async () => {
