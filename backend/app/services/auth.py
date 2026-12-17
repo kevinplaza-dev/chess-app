@@ -15,6 +15,7 @@ from app.schemas.auth import (
     RegisterRequest,
     UserResponse,
 )
+from app.services.clocks import database_now
 from app.services.security import AuthError, Security, token_hash, utc_now
 
 
@@ -151,7 +152,8 @@ async def refresh(session: AsyncSession, security: Security, refresh_token: str)
             or root.user_id != claims.sub
             or root.family_id != claims.sid
             or root.revoked_at is not None
-            or root.expires_at <= utc_now()
+            # Same clock as access-token validation (load_session_user): the database's.
+            or root.expires_at <= await database_now(session)
         ):
             raise AuthError(401, "Please sign in again.", clear_cookie=True)
         row = await session.get(RefreshSession, claims.jti)
