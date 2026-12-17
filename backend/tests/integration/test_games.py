@@ -248,10 +248,11 @@ def test_failed_commit_does_not_poison_engine_cache(
         raise SQLAlchemyError("Simulated failure before commit")
 
     with monkeypatch.context() as scoped:
-        scoped.setattr(games, "notify_transaction", fail_notification)
         with auth_client.websocket_connect(url, headers={"Origin": ORIGIN}) as ws:
             ws.send_json({"type": "auth", "token": white})
             assert ws.receive_json()["version"] == 0
+            # Patch after joining: presence also notifies through games.touch_activity.
+            scoped.setattr(games, "notify_transaction", fail_notification)
             ws.send_json({"type": "move", "version": 0, "request_id": str(uuid4()), "uci": "e2e4"})
             with pytest.raises(WebSocketDisconnect) as closed:
                 ws.receive_json()
