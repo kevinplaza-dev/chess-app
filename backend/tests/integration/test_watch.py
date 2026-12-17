@@ -33,9 +33,11 @@ ALLOWED = {
     "white",
     "white.username",
     "white.rating",
+    "white.avatar_key",
     "black",
     "black.username",
     "black.rating",
+    "black.avatar_key",
     "clock",
     "clock.white_ms",
     "clock.black_ms",
@@ -201,8 +203,8 @@ def test_spectator_sees_moves_with_an_allowlisted_payload(auth_client: TestClien
     viewer = stranger(auth_client)
     with watcher(auth_client, game_id, viewer, key) as ws:
         first = frame(ws)
-        assert first["white"] == {"username": "whiteplayer", "rating": 1200}
-        assert first["black"] == {"username": "blackplayer", "rating": 1200}
+        assert first["white"] == {"username": "whiteplayer", "rating": 1200, "avatar_key": None}
+        assert first["black"] == {"username": "blackplayer", "rating": 1200, "avatar_key": None}
         assert (first["version"], first["moves"]) == (0, [])
         with pair(auth_client, (game_id, white, black)) as (w, b):
             w.send_json(move(0, "e2e4"))
@@ -394,3 +396,13 @@ def test_rate_limit_and_timeouts_close_as_try_again(auth_client: TestClient) -> 
     assert refused.value.code == 1013
     assert auth_client.app.state.game_connections == {}
     assert auth_client.app.state.spectator_connections == 0
+
+
+def test_spectator_seats_carry_avatar_keys(auth_client: TestClient) -> None:
+    game_id, white, _black = room(auth_client)
+    execute("UPDATE users SET avatar_key = :key WHERE username = 'blackplayer'", key="ab" * 8)
+    key = new_key(auth_client, game_id, white)
+    with watcher(auth_client, game_id, stranger(auth_client), key) as ws:
+        first = frame(ws)
+        assert first["white"]["avatar_key"] is None
+        assert first["black"]["avatar_key"] == "ab" * 8

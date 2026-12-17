@@ -51,6 +51,9 @@ export const gameStateSchema = z.object({
   opponent: z.string().nullable().optional(),
   player_rating: z.number().int().nonnegative().nullable().optional(),
   opponent_rating: z.number().int().nonnegative().nullable().optional(),
+  // Avatar versions for the player strips (null for the computer or no picture).
+  player_avatar_key: z.string().nullable().optional(),
+  opponent_avatar_key: z.string().nullable().optional(),
   rated: z.boolean().optional(),
   rating_change: z.object({
     before: z.number().int().nonnegative(), after: z.number().int().nonnegative(),
@@ -78,7 +81,10 @@ export const errorFrameSchema = z.object({
   type: z.literal("error"), code: z.string().optional(), message: z.string(),
 });
 
-const seatSchema = z.object({ username: z.string(), rating: z.number().int().nonnegative().nullable() });
+const seatSchema = z.object({
+  username: z.string(), rating: z.number().int().nonnegative().nullable(),
+  avatar_key: z.string().nullable().optional(),
+});
 export const spectatorStateSchema = z.object({
   type: z.literal("state"), id: z.uuid(), version: z.number().int().nonnegative(),
   activity_version: z.number().int().nonnegative(),

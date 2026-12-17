@@ -142,9 +142,9 @@ async def public_view(session: AsyncSession, game: Game, *, legal_moves: bool) -
     multiplayer = game.kind == GameKind.MULTIPLAYER
     player_ids = [player for player in (game.white_user_id, game.black_user_id) if player]
     players = {
-        player_id: (username, rating)
-        for player_id, username, rating in await session.execute(
-            select(User.id, User.username, UserRating.rating)
+        player_id: (username, rating, avatar_key)
+        for player_id, username, rating, avatar_key in await session.execute(
+            select(User.id, User.username, UserRating.rating, User.avatar_key)
             .outerjoin(
                 UserRating,
                 and_(UserRating.user_id == User.id, UserRating.speed == game.speed),
@@ -164,13 +164,17 @@ async def public_view(session: AsyncSession, game: Game, *, legal_moves: bool) -
     )
 
     def seat(player_id: UUID | None) -> dict[str, Any]:
-        """The vacant seat belongs to the computer; computer games show no ratings."""
+        """The vacant seat is the computer's: no avatar, and computer games show no ratings."""
         player = players.get(player_id) if player_id is not None else None
         rating = None
         if player_id is not None and multiplayer:
             change = rating_changes.get(player_id)
             rating = change.rating_after if change else player[1] if player else None
-        return {"username": player[0] if player else "Computer", "rating": rating}
+        return {
+            "username": player[0] if player else "Computer",
+            "rating": rating,
+            "avatar_key": player[2] if player else None,
+        }
 
     position, legal = await to_thread.run_sync(board)
     state = {
@@ -258,6 +262,8 @@ async def snapshot(
         "opponent": theirs["username"],
         "player_rating": mine["rating"],
         "opponent_rating": theirs["rating"],
+        "player_avatar_key": mine["avatar_key"],
+        "opponent_avatar_key": theirs["avatar_key"],
         "rated": game.rated,
         "rating_change": (
             {"before": rating_change.rating_before, "after": rating_change.rating_after}

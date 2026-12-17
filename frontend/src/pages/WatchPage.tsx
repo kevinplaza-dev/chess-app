@@ -3,6 +3,7 @@ import { Navigate, useParams } from "react-router-dom";
 import { z } from "zod";
 import { useAuth } from "../auth/AuthProvider";
 import { errorMessage } from "../auth/session";
+import { Avatar } from "../components/Avatar";
 import { Chessboard } from "../components/Chessboard";
 import { GameClock } from "../components/GameClock";
 import { resultHeading, spectatorStateSchema, type SpectatorState } from "../types/api";
@@ -121,6 +122,7 @@ function WatchRoom({ id, watchKey }: { id: string; watchKey: string | null }) {
   function seat(color: "w" | "b") {
     const player = color === "w" ? state?.white : state?.black;
     return <div className="player-strip">
+      {player && <Avatar username={player.username} avatarKey={player.avatar_key} size="sm" decorative />}
       <div className="game-player"><span>{player?.username ?? (color === "w" ? "White" : "Black")} · {color === "w" ? "White" : "Black"}</span>
         {player?.rating != null && <span className="player-rating">{player.rating}</span>}
       </div>

@@ -1,0 +1,54 @@
+/* Leaderboard page: follows history.css (divided table, quiet buttons, tokens only). */
+.leaderboard-page { padding-block: 24px 48px; }
+.leaderboard-page .button-quiet { border-color: var(--field-line); }
+.leaderboard-page .button-quiet:hover { border-color: var(--muted); }
+.leaderboard-heading { margin-bottom: 24px; }
+.leaderboard-heading h1 { font-size: 2rem; }
+.leaderboard-heading p { color: var(--muted); margin-top: 12px; max-width: 65ch; }
+
+/* Speed tabs are links; the current one is marked with aria-current and an accent underline. */
+.leaderboard-tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 24px; }
+.leaderboard-tab { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 8px 16px; color: var(--muted); font-weight: 650; font-size: .875rem; text-decoration: none; border-bottom: 3px solid transparent; margin-bottom: -1px; }
+.leaderboard-tab:hover { color: var(--text); }
+.leaderboard-tab[aria-current="page"] { color: var(--text); border-bottom-color: var(--accent); }
+
+.leaderboard-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; padding: 16px 0; margin-bottom: 8px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.leaderboard-summary a:not(.button-quiet) { text-decoration: underline; text-underline-offset: 4px; }
+
+.leaderboard-table-wrap { max-width: 100%; overflow-x: auto; }
+.leaderboard-table { width: 100%; border-collapse: collapse; font-size: .875rem; font-variant-numeric: tabular-nums; }
+.leaderboard-table th { font-size: .75rem; color: var(--muted); font-weight: 650; text-align: left; }
+.leaderboard-table td, .leaderboard-table th { padding: 14px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.leaderboard-table td:first-child, .leaderboard-table th:first-child { padding-left: 12px; width: 4.5rem; }
+.leaderboard-table td:nth-child(n+3), .leaderboard-table th:nth-child(n+3) { text-align: right; white-space: nowrap; }
+.leaderboard-player { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.leaderboard-player a { font-weight: 650; overflow-wrap: anywhere; min-width: 0; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 4px; }
+.leaderboard-player a:hover { text-decoration-color: currentColor; }
+/* The signed-in player's row: subtle fill plus an accent edge (not colour alone: there's also the "You" tag).
+   A border, not an inset shadow: Classic has no box shadows (DESIGN). */
+.leaderboard-me td { background: var(--subtle); }
+/* Every first cell reserves the marker's width so collapsed row dividers line up with the highlighted row. */
+.leaderboard-table :is(td, th):first-child { border-left: 3px solid transparent; }
+.leaderboard-me td:first-child { border-left: 3px solid var(--accent); }
+.leaderboard-you { flex-shrink: 0; padding: 2px 8px; border: 1px solid var(--accent); border-radius: 999px; color: var(--text); font-size: .7rem; font-weight: 700; }
+
+.leaderboard-pagination { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 24px; font-size: .8rem; font-variant-numeric: tabular-nums; }
+/* Unavailable or loading Previous/Next stay mounted (and focusable) so keyboard focus survives a page change. */
+.leaderboard-pagination [aria-disabled="true"] { opacity: .64; cursor: default; }
+.leaderboard-pagination [aria-disabled="true"]:hover { background: transparent; border-color: var(--field-line); }
+.leaderboard-feedback, .leaderboard-empty { display: grid; justify-items: start; gap: 16px; padding-block: 24px; }
+.leaderboard-empty p { color: var(--muted); max-width: 60ch; }
+
+@media (max-width: 767px) {
+  .leaderboard-table td, .leaderboard-table th { padding: 12px 8px; }
+  .leaderboard-table td:first-child, .leaderboard-table th:first-child { width: 3rem; }
+  .leaderboard-tab { padding-inline: 12px; }
+}
+@media (max-width: 479px) {
+  .leaderboard-record { display: none; }
+  .leaderboard-table { font-size: .8rem; }
+  .leaderboard-table td, .leaderboard-table th { padding: 12px 6px; }
+  .leaderboard-table td:first-child, .leaderboard-table th:first-child { width: 2.5rem; padding-left: 8px; }
+  .leaderboard-tab { padding-inline: 10px; gap: 6px; }
+  .leaderboard-you { padding-inline: 6px; }
+}

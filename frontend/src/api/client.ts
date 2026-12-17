@@ -21,13 +21,15 @@ export async function request<T>(
 ): Promise<T> {
   const headers = new Headers(options.headers);
   headers.set("Accept", "application/json");
-  if (options.body !== undefined) headers.set("Content-Type", "application/json");
+  // FormData (avatar uploads) needs the browser's own multipart boundary header, so leave it unset.
+  if (options.body !== undefined && !(options.body instanceof FormData)) headers.set("Content-Type", "application/json");
   let response: Response;
   try {
     response = await fetch(`/api/v1${path}`, {
       ...options,
       headers,
       credentials: "same-origin",
+      // Callers may pass their own signal (e.g. a longer timeout for uploads).
       signal: options.signal ?? AbortSignal.timeout(10_000),
     });
   } catch {

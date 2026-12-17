@@ -34,3 +34,19 @@ it("rejects a non-JSON response without leaking its body", async () => {
   vi.stubGlobal("fetch", vi.fn<typeof fetch>(async () => new Response("private gateway diagnostics", { status: 502 })));
   await expect(request("/auth/refresh", messageSchema)).rejects.toThrow("unexpected response");
 });
+
+it("lets the browser set the multipart header for FormData and keeps a caller's signal", async () => {
+  const fetchMock = vi.fn<typeof fetch>(async () => json({ message: "ok" }));
+  vi.stubGlobal("fetch", fetchMock);
+  const body = new FormData();
+  body.append("file", new Blob(["x"], { type: "image/png" }), "a.png");
+  const controller = new AbortController();
+  await request("/users/me/avatar", messageSchema, { method: "POST", body, signal: controller.signal });
+  const init = fetchMock.mock.calls[0]?.[1];
+  expect(new Headers(init?.headers).has("Content-Type")).toBe(false);
+  expect(init?.body).toBe(body);
+  expect(init?.signal).toBe(controller.signal);
+
+  await request("/auth/login", messageSchema, { method: "POST", body: "{}" });
+  expect(new Headers(fetchMock.mock.calls[1]?.[1]?.headers).get("Content-Type")).toBe("application/json");
+});

@@ -12,9 +12,11 @@ from sqlalchemy import (
     Identity,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
+    func,
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -75,6 +77,20 @@ class User(CreatedAt, Base):
     password_hash: Mapped[str] = mapped_column(String(60))
     avatar_key: Mapped[str | None] = mapped_column(String(255))
     is_active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+
+
+class UserAvatar(Base):
+    """A user's re-encoded 256x256 WebP avatar; users.avatar_key holds its version."""
+
+    __tablename__ = "user_avatars"
+    __table_args__ = (CheckConstraint("octet_length(content) <= 262144", name="content_size"),)
+
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    content: Mapped[bytes] = mapped_column(LargeBinary)
+    content_type: Mapped[str] = mapped_column(String(32), server_default=text("'image/webp'"))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class RefreshSession(CreatedAt, Base):
@@ -294,6 +310,8 @@ class RatingChange(CreatedAt, Base):
         ),
         CheckConstraint("rating_before >= 0 AND rating_after >= 0", name="ratings_nonnegative"),
         Index("ix_rating_changes_user_id", "user_id"),
+        # Rating history and peak rating per speed on public profiles.
+        Index("ix_rating_changes_user_speed_created", "user_id", "speed", "created_at"),
     )
 
     game_id: Mapped[UUID] = mapped_column(
