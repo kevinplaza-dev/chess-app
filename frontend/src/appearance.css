@@ -26,6 +26,7 @@
 .theme-swatch[data-swatch="nitro"] { --sw-light: #b9b0ea; --sw-dark: #6e62b8; position: relative; }
 .theme-swatch[data-swatch="nitro"]::after { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 3px;
   background: conic-gradient(#ff4fd8, #7a5cff, #33d6ff, #ffd84a, #ff4fd8);
+  -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
 .option-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .option-name { font-size: .95rem; font-weight: 700; }

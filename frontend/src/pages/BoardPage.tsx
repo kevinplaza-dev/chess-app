@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { loadPosition, START_FEN, type BoardState } from "../api/board";
 import { Chessboard } from "../components/Chessboard";
 import { errorMessage } from "../auth/session";
-import "../board.css";
 
 type Entry = { state: BoardState; move: string | null };
 export function BoardPage() {
@@ -61,7 +60,7 @@ export function BoardPage() {
       {error && <div className="error-banner" role="alert"><p>{error}</p><button className="button-quiet" disabled={busy} onClick={() => { void update(state?.fen ?? START_FEN); }}>Reload position</button></div>}
       <section className="practice-note"><h2>A place to explore</h2><p>This board checks every move with our chess engine. Positions are kept only in this tab; refresh starts a new board. Clocks, ratings and online opponents are on the Play page.</p><p>Repetition claims and saved game history are not tracked in this practice view.</p></section>
       <details className="position-tools"><summary>Set up a position</summary><form onSubmit={event => { event.preventDefault(); void update(fen); }}>
-        <label htmlFor="fen">FEN position</label><textarea id="fen" value={fen} onChange={event => setFen(event.target.value)} maxLength={120} required disabled={busy} spellCheck={false} />
+        <label htmlFor="fen">FEN position</label><textarea className="field" id="fen" value={fen} onChange={event => setFen(event.target.value)} maxLength={120} required disabled={busy} spellCheck={false} />
         <button className="button-quiet" disabled={busy}>Load position</button></form></details>
     </aside></div>
   </section>;

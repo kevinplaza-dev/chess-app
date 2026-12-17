@@ -3,8 +3,6 @@ import { Link } from "react-router-dom";
 import { useAppearance } from "../appearance/AppearanceProvider";
 import { pieceSets, themes, type PieceSetId, type ThemeId } from "../appearance/appearance";
 import { Piece } from "../components/Piece";
-import "../board.css";
-import "../appearance.css";
 
 // A fixed middlegame moment that shows every board state a theme has to style:
 // a selected piece, legal destinations, a capture, the last move and coordinates.

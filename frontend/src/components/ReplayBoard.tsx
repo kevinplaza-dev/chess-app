@@ -2,8 +2,6 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from
 import { replayPosition, resultLabel, type Replay } from "../api/history";
 import { Chessboard } from "./Chessboard";
 import { Avatar } from "./Avatar";
-import "../board.css";
-import "../history.css";
 
 export function ReplayBoard({ game }: { game: Replay }) {
   const [ply, setPly] = useState(0);
@@ -92,7 +90,7 @@ export function ReplayBoard({ game }: { game: Replay }) {
       })}</ol>
       <details className="replay-details"><summary>Game details</summary><dl>{Object.entries(game.headers).map(([name, value]) =>
         <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
-        <label htmlFor="replay-fen">Current FEN</label><textarea id="replay-fen" readOnly value={fen} rows={3} /></details>
+        <label htmlFor="replay-fen">Current FEN</label><textarea className="field" id="replay-fen" readOnly value={fen} rows={3} /></details>
     </aside></div>
   </section>;
 }

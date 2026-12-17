@@ -7,7 +7,6 @@ import { Avatar } from "../components/Avatar";
 import { Chessboard } from "../components/Chessboard";
 import { GameClock } from "../components/GameClock";
 import { resultHeading, spectatorStateSchema, type SpectatorState } from "../types/api";
-import "../board.css";
 
 const storageKey = (id: string) => `chess-watch-key:${id}`;
 const INVALID = "This watch link is no longer valid";

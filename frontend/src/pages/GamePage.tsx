@@ -12,7 +12,6 @@ import {
   chatFrameSchema, errorFrameSchema, gameStateSchema, levelSchema, resultHeading,
   type ChatMessage, type GameStateFrame,
 } from "../types/api";
-import "../board.css";
 
 export { gameStateSchema };
 const difficulties = { 1: "Easy", 2: "Medium", 3: "Hard" };
@@ -72,14 +71,14 @@ function GameSetup() {
         <h2 id="computer-title">Computer</h2>
         <div className="field-group">
           <label htmlFor="difficulty">Difficulty</label>
-          <select id="difficulty" value={level} disabled={busy}
+          <select className="field" id="difficulty" value={level} disabled={busy}
             onChange={event => setLevel(levelSchema.parse(Number(event.target.value)))}>
             {Object.entries(difficulties).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </div>
         <div className="field-group">
           <label htmlFor="color">Play as</label>
-          <select id="color" value={color} disabled={busy} onChange={event => setColor(colorSchema.parse(event.target.value))}>
+          <select className="field" id="color" value={color} disabled={busy} onChange={event => setColor(colorSchema.parse(event.target.value))}>
             <option value="w">White</option>
             <option value="b">Black</option>
           </select>
@@ -97,7 +96,7 @@ function GameSetup() {
         </div>
         <div className="field-group">
           <label htmlFor="time-control">Time control</label>
-          <select id="time-control" value={timeControl} disabled={busy} onChange={event => setTimeControl(event.target.value)}>
+          <select className="field" id="time-control" value={timeControl} disabled={busy} onChange={event => setTimeControl(event.target.value)}>
             <option value="1+0">Bullet · 1 minute</option>
             <option value="3+2">Blitz · 3 minutes + 2 seconds per move</option>
             <option value="5+0">Blitz · 5 minutes</option>
