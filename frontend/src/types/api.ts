@@ -35,7 +35,8 @@ export type RegisterInput = LoginInput & { username: string };
 
 const colorSchema = z.enum(["w", "b"]);
 export const levelSchema = z.literal([1, 2, 3]);
-const resultSchema = z.enum(["*", "1-0", "0-1", "1/2-1/2"]);
+export const resultSchema = z.enum(["*", "1-0", "0-1", "1/2-1/2"]);
+const gameStatusSchema = z.enum(["active", "finished", "aborted"]);
 const clockSchema = z.object({
   white_ms: z.number().nonnegative(), black_ms: z.number().nonnegative(),
   running: z.boolean(), timed: z.boolean(), first_move_ms: z.number().nonnegative().nullable().optional(),
@@ -47,7 +48,7 @@ export const gameStateSchema = z.object({
   type: z.literal("state"), id: z.uuid(), version: z.number().int().nonnegative(),
   color: colorSchema, result: resultSchema,
   ai_level: levelSchema.nullish(),
-  status: z.enum(["active", "finished", "aborted"]).optional(),
+  status: gameStatusSchema.optional(),
   opponent: z.string().nullable().optional(),
   player_rating: z.number().int().nonnegative().nullable().optional(),
   opponent_rating: z.number().int().nonnegative().nullable().optional(),
@@ -71,12 +72,21 @@ export const gameStateSchema = z.object({
 });
 export type GameStateFrame = z.infer<typeof gameStateSchema>;
 
+type Versioned = { version: number; activity_version?: number | undefined };
+/** Whether a state frame should replace the one shown: a higher move version, or the same one with equal or newer activity. */
+export function isNewer(next: Versioned, previous: Versioned | null): boolean {
+  if (!previous) return true;
+  if (next.version !== previous.version) return next.version > previous.version;
+  return (next.activity_version ?? 0) >= (previous.activity_version ?? 0);
+}
+
 export const chatMessageSchema = z.object({
   id: z.number().int().nonnegative(), color: colorSchema, text: z.string(), sent_at: z.string(),
 });
 export const chatFrameSchema = z.object({ type: z.literal("chat"), messages: z.array(chatMessageSchema).max(200) });
 export type ChatMessage = z.infer<typeof chatMessageSchema>;
 
+export const heartbeatFrameSchema = z.object({ type: z.literal("heartbeat") });
 export const errorFrameSchema = z.object({
   type: z.literal("error"), code: z.string().optional(), message: z.string(),
 });
@@ -88,7 +98,7 @@ const seatSchema = z.object({
 export const spectatorStateSchema = z.object({
   type: z.literal("state"), id: z.uuid(), version: z.number().int().nonnegative(),
   activity_version: z.number().int().nonnegative(),
-  status: z.enum(["active", "finished", "aborted"]), result: resultSchema,
+  status: gameStatusSchema, result: resultSchema,
   termination: z.string().nullable(),
   white: seatSchema, black: seatSchema,
   clock: clockSchema.nullable().optional(),
