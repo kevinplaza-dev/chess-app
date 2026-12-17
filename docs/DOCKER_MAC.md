@@ -158,6 +158,27 @@ reports, no new upgrade operations and the final helper result **OK**.
 The phase notes list additional browser checks. A working site alone
 does not verify these test containers.
 
+**Migration round trip (Phase 12, migration 0007).** The test run above
+already includes `test_migration_0007.py`. To run only that check on the
+disposable test database, expect a `passed` line and no failures:
+
+```bash
+docker compose --profile test run --build --rm test sh -c "alembic upgrade head && pytest -q tests/integration/test_migration_0007.py"
+```
+
+To round-trip your development database too, do it before uploading any
+avatar: the downgrade deletes uploaded pictures (accounts, games and ratings
+stay). Back up first as in step 3. Expect `0006` after the first `current`,
+`0007 (head)` after the second, and no new upgrade operations.
+
+```bash
+docker compose exec api alembic downgrade 0006
+docker compose exec api alembic current
+docker compose exec api alembic upgrade head
+docker compose exec api alembic current
+docker compose exec api alembic check
+```
+
 ## 6. Run the browser and delivery smokes
 
 These create disposable accounts and games in your **development** database.
@@ -190,10 +211,20 @@ node scripts/computer-smoke.mjs
 
 ```bash
 node scripts/social-smoke.mjs
+```
+
+4. Run the profile smoke (Phase 12). It opens three browsers, plays one rated
+   blitz game, checks the leaderboard and profile pages, uploads and removes
+   a generated avatar, checks that an SVG is refused, and checks the layout at
+   three widths in light and dark. Expect a final line starting with
+   **Profile smoke passed**. The second command returns to the project root.
+
+```bash
+node scripts/profile-smoke.mjs
 cd ..
 ```
 
-4. Run the computer smoke and the delivery smoke inside the API container
+5. Run the computer smoke and the delivery smoke inside the API container
    against one worker. Expect **Live move** and **Hard reply** timings, then
    **Opponent delivery: n=30** with a maximum under 100 ms.
 
@@ -202,7 +233,7 @@ docker compose exec api python scripts/computer_smoke.py
 docker compose exec api python scripts/delivery_smoke.py
 ```
 
-5. Run the delivery smoke again across two workers. The first command starts a second
+6. Run the delivery smoke again across two workers. The first command starts a second
    worker on port 8001 inside the same container. Wait five seconds before the
    second command. The third command restarts the API, which stops the extra
    worker.

@@ -9,7 +9,7 @@ Chess Room is an in-development web app for playing chess with other people. It 
 
 ![A rated 10+0 game in progress, with legal-move hints for the selected bishop, both players' clocks and ratings, and the move list](docs/images/game.png)
 
-> **Project status:** Active development — **Phase 11 completed**. The repository is a working development build, not yet a publicly deployed production service.
+> **Project status:** Active development — **Phase 12 completed**. The repository is a working development build, not yet a publicly deployed production service.
 
 ## Features
 
@@ -27,13 +27,16 @@ Chess Room is an in-development web app for playing chess with other people. It 
 - **Computer opponent:** Minimax search with alpha-beta pruning and iterative deepening at three difficulty levels. Games are private, untimed and unrated, and the search runs in a separate worker process so it never blocks the server.
 - **Social play:** In-game chat with a basic word filter, draw offers, two-step resignation, rematches with colours swapped, and opponent online/offline status.
 - **Spectators:** Players share a secret watch link; signed-in viewers follow the game live on a read-only board.
+- **Leaderboard:** Paginated bullet, blitz and rapid rankings with tied ranks, provisional marks for players with fewer than five games, and a "Your rank" shortcut to your own row.
+- **Public profiles:** Each player has a page with ratings, peak and rank per speed, a rating history chart with a text alternative, and their last ten rated games. Profiles never show email or private games.
+- **Avatars:** Upload a PNG, JPEG, WebP or GIF picture. The server checks the real file type, re-encodes it to a small WebP with all metadata removed, and stores it in PostgreSQL. Players without one get a letter avatar.
 - **Disconnect forfeit:** In rated games, a player who leaves for 60 seconds while the opponent stays loses.
 - **Themes and piece sets:** Pick Classic, Gilded or Nitro and one of five piece sets at `/appearance`, with optional animated effects (sliding pieces, glowing selection, gold sheen, spinning neon frame) that switch off for reduced-motion users. Third-party art credits are in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 - **Testing and validation:** Engine/perft tests, backend integration tests, frontend component tests, static checks, and network smoke-test scripts.
 
 ### Planned
 
-- Leaderboards and expanded user profiles
+- Broader test coverage, including browser smokes in CI
 - Further security/performance work and public deployment
 
 Planned features are **not** represented as completed functionality.
@@ -84,6 +87,7 @@ Open:
 
 - **Frontend:** http://localhost:5173
 - **Play / matchmaking:** http://localhost:5173/play
+- **Leaderboard:** http://localhost:5173/leaderboard
 - **Local practice:** http://localhost:5173/practice
 - **History and PGN:** http://localhost:5173/history (try importing [`examples/fools-mate.pgn`](examples/fools-mate.pgn))
 - **API documentation (development only):** http://localhost:8000/docs
@@ -126,13 +130,15 @@ docker compose exec api alembic check
 
 See [`docs/PHASE11.md`](docs/PHASE11.md) for exact commands, measurements and limitations.
 
+**Phase 12** adds leaderboard, profile, avatar-processing and migration 0007 tests and a profile browser smoke (`frontend/scripts/profile-smoke.mjs`). Its results are recorded in [`docs/PHASE12.md`](docs/PHASE12.md).
+
 ## Repository layout
 
 ```text
 chess-app/
 ├── backend/
 │   ├── app/
-│   │   ├── api/           # Authentication, boards, games, matchmaking
+│   │   ├── api/           # Authentication, boards, games, matchmaking, profiles
 │   │   ├── chess/         # Custom chess engine, notation, and minimax search
 │   │   ├── db/            # Models and database access
 │   │   └── services/      # Clocks, ratings, matchmaking, computer worker
@@ -141,7 +147,7 @@ chess-app/
 │   └── tests/             # API and integration tests
 ├── frontend/
 │   ├── src/components/    # Board, pieces, clocks, layouts
-│   ├── src/pages/         # Practice, matchmaking, game, auth
+│   ├── src/pages/         # Practice, matchmaking, game, auth, leaderboard, profile
 │   └── src/test/          # UI and client tests
 ├── scripts/               # Local environment setup
 ├── docs/                  # Roadmap, phase notes, and review records
@@ -152,7 +158,7 @@ chess-app/
 
 ## Current limitations
 
-This is a development-stage portfolio project. Full public deployment and some production hardening are future work. PGN import saves one standard-chess main line at a time; comments and variations are discarded, and size/work limits apply. Matchmaking currently prioritizes correctness over high-throughput queue scaling. Read [`docs/PHASE11.md`](docs/PHASE11.md) and [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md) for the current boundaries.
+This is a development-stage portfolio project. Full public deployment and some production hardening are future work. PGN import saves one standard-chess main line at a time; comments and variations are discarded, and size/work limits apply. Matchmaking currently prioritizes correctness over high-throughput queue scaling. Avatars are limited to 2 MB uploads and 10 changes per hour. Read [`docs/PHASE12.md`](docs/PHASE12.md) and [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md) for the current boundaries.
 
 ## How it was built
 
@@ -161,7 +167,8 @@ Built with AI coding assistants. I designed the phase plan, set the requirements
 ## Project documentation
 
 - [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md) — goals, milestones, and remaining phases
-- [`docs/PHASE11.md`](docs/PHASE11.md) — spectators, chat, draws, resignation, rematch, and current verification
+- [`docs/PHASE12.md`](docs/PHASE12.md) — leaderboard, public profiles, avatars, and current verification
+- [`docs/PHASE11.md`](docs/PHASE11.md) — spectators, chat, draws, resignation, and rematch
 - [`docs/PHASE10.md`](docs/PHASE10.md) — computer opponent and search design
 - [`docs/PHASE9.md`](docs/PHASE9.md) — game history, replay, and PGN
 - [`docs/PHASE8.md`](docs/PHASE8.md) — current matchmaking/rating implementation and verification
