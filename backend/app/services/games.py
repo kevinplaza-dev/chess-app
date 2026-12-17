@@ -26,6 +26,7 @@ from app.db.models import (
     UserRating,
 )
 from app.services.clocks import (
+    FIRST_MOVE_WINDOW,
     PRESENCE_WINDOW,
     PRESETS,
     database_now,
@@ -57,6 +58,13 @@ def color_of(game: Game, user_id: UUID | None) -> str:
 
 def opponent_color(color: str) -> str:
     return "b" if color == "w" else "w"
+
+
+async def game_moves(session: AsyncSession, game_id: UUID) -> Sequence[Move]:
+    """The game's moves in ply order."""
+    return (
+        await session.scalars(select(Move).where(Move.game_id == game_id).order_by(Move.ply))
+    ).all()
 
 
 def turn_user_id(game: Game) -> UUID | None:
@@ -134,9 +142,7 @@ async def public_view(session: AsyncSession, game: Game, *, legal_moves: bool) -
             "ending": game.termination,
         }, legal
 
-    moves = (
-        await session.scalars(select(Move).where(Move.game_id == game.id).order_by(Move.ply))
-    ).all()
+    moves = await game_moves(session, game.id)
     now = await database_now(session)
     white, black = remaining(game, now)
     multiplayer = game.kind == GameKind.MULTIPLAYER
@@ -286,13 +292,9 @@ async def play(
     request_id: UUID,
     uci: str,
     *,
-    cache: EngineCache | None = None,
+    cache: EngineCache,
 ) -> None:
-    moves = list(
-        (
-            await session.scalars(select(Move).where(Move.game_id == game.id).order_by(Move.ply))
-        ).all()
-    )
+    moves = await game_moves(session, game.id)
     for old in moves:
         if old.client_request_id == request_id:
             # The mover is the opposite of the side to move after this ply.
@@ -313,14 +315,9 @@ async def play(
         return
 
     def advance() -> tuple[EngineGame, str]:
-        if cache is not None:
-            engine = cache.restore(
-                game.id, game.version, game.initial_fen, tuple(move.uci for move in moves)
-            )
-        else:
-            engine = EngineGame(Position.from_fen(game.initial_fen))
-            for previous in moves:
-                engine.push(previous.uci)
+        engine = cache.restore(
+            game.id, game.version, game.initial_fen, tuple(move.uci for move in moves)
+        )
         notation = san(engine.position, uci)
         engine.push(uci)
         if engine.outcome() is None and (claims := engine.claimable_draws()):
@@ -331,7 +328,7 @@ async def play(
     if game.first_move_deadline is not None:
         game.turn_started_at = await database_now(session)
         game.first_move_deadline = (
-            game.turn_started_at + timedelta(seconds=30) if game.ply_count == 0 else None
+            game.turn_started_at + FIRST_MOVE_WINDOW if game.ply_count == 0 else None
         )
     elif game.turn_started_at is not None:
         white, black = remaining(game, now)

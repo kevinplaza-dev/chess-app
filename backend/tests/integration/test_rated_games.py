@@ -205,7 +205,15 @@ def test_move_after_flag_settles_rated_result_without_inserting_move(
             # Stage the expiry while holding the same row lock as a real move.
             game.first_move_deadline = None
             game.turn_started_at = await database_now(session) - timedelta(minutes=4)
-            await games.play(session, game, game.white_user_id, 0, uuid4(), "e2e4")
+            await games.play(
+                session,
+                game,
+                game.white_user_id,
+                0,
+                uuid4(),
+                "e2e4",
+                cache=auth_client.app.state.database.game_engines,
+            )
 
     assert auth_client.portal is not None
     auth_client.portal.call(submit_late_move)

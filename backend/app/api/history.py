@@ -14,7 +14,8 @@ from sqlalchemy.orm import aliased
 from app.api.dependencies import SecurityDep, SessionDep, UserDep
 from app.chess import ChessError
 from app.chess.pgn import MAX_PGN_BYTES, export_pgn, parse_pgn
-from app.db.models import Game, GameStatus, ImportedGame, Move, RatingChange, User
+from app.db.models import Game, GameStatus, ImportedGame, RatingChange, User
+from app.services.games import game_moves
 from app.services.profiles import time_control_label
 from app.services.rate_limit import enforce_rate_limit
 
@@ -223,15 +224,7 @@ async def load_replay(session: SessionDep, user: UserDep, source: Source, game_i
                 )
             )
         }
-        moves = (
-            await session.scalars(
-                select(Move)
-                .where(
-                    Move.game_id == game.id,
-                )
-                .order_by(Move.ply)
-            )
-        ).all()
+        moves = await game_moves(session, game.id)
         date = game.created_at.astimezone(UTC).strftime("%Y.%m.%d")
         headers = {
             "Event": "Chess Room rated game" if game.rated else "Chess Room private game",

@@ -110,7 +110,15 @@ def test_timeout_race_cannot_insert_move(auth_client: TestClient) -> None:
             assert game is not None
             if move and game.status == "active":
                 assert game.white_user_id is not None
-                await play(session, game, game.white_user_id, game.version, uuid4(), "e2e4")
+                await play(
+                    session,
+                    game,
+                    game.white_user_id,
+                    game.version,
+                    uuid4(),
+                    "e2e4",
+                    cache=auth_client.app.state.database.game_engines,
+                )
             else:
                 expire(game, await database_now(session))
 
