@@ -10,9 +10,11 @@ type Props = {
   onMove: (move: string) => void;
   readOnly?: boolean;
   busyMessage?: string;
+  /** Id of the caller's help text that describes how to use the board. */
+  describedBy?: string;
 };
 
-export function Chessboard({ state, flipped, busy, lastMove, onMove, readOnly = false, busyMessage }: Props) {
+export function Chessboard({ state, flipped, busy, lastMove, onMove, readOnly = false, busyMessage, describedBy }: Props) {
   const [selected, setSelected] = useState<string | null>(null);
   const [promotion, setPromotion] = useState<string[]>([]);
   const [focus, setFocus] = useState("e2");
@@ -103,7 +105,7 @@ export function Chessboard({ state, flipped, busy, lastMove, onMove, readOnly = 
 
   return <>
     <div className="chessboard" ref={board} role="group" aria-label="Chessboard" aria-busy={busy}
-      aria-describedby={readOnly ? "replay-help" : "board-help"}>
+      aria-describedby={describedBy}>
       {squares.map((square, index) => {
         const name = squareName(square);
         const piece = state.board[square] ?? ".";

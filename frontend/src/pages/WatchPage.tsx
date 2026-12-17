@@ -8,7 +8,6 @@ import { Chessboard } from "../components/Chessboard";
 import { GameClock } from "../components/GameClock";
 import { SessionStatus } from "../components/SessionStatus";
 import { isNewer, resultHeading, spectatorStateSchema, type SpectatorState } from "../types/api";
-import "../board.css";
 
 const storageKey = (id: string) => `chess-watch-key:${id}`;
 const INVALID = "This watch link is no longer valid";
@@ -111,7 +110,7 @@ function WatchRoom({ id, watchKey }: { id: string; watchKey: string | null }) {
     </div><span role="status">{connection}</span></div>
     <div className="practice-layout"><div className="board-column">
       {seat("b")}
-      {state && <Chessboard readOnly busy={false} flipped={false} onMove={() => {}}
+      {state && <Chessboard readOnly describedBy="replay-help" busy={false} flipped={false} onMove={() => {}}
         lastMove={state.moves.at(-1)?.uci ?? null}
         // The board shows no move hints for spectators: no legal moves and a non-null ending.
         state={{ ...state.position, legal_moves: [], ending: state.position.ending ?? "spectating" }} />}

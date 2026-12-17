@@ -11,7 +11,6 @@ import { Avatar } from "../components/Avatar";
 import { AvatarEditor } from "../components/AvatarEditor";
 import { RatingChart } from "../components/RatingChart";
 import { mostPlayedSpeed, Provisional, shortDate } from "../components/ratings";
-import "../profile.css";
 
 const OUTCOME: Record<RecentGame["outcome"], string> = { win: "Win", loss: "Loss", draw: "Draw" };
 

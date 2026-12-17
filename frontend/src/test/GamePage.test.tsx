@@ -80,6 +80,21 @@ it("authenticates, renders state and sends a versioned move", async () => {
   });
 });
 
+it("describes the board with help text that exists in a game between two people", async () => {
+  renderGame();
+  await waitFor(() => expect(sockets).toHaveLength(1));
+  const ws = sockets[0];
+  if (!ws) throw new Error("Socket missing");
+  act(() => ws.onopen?.());
+  act(() => ws.onmessage?.({ data: JSON.stringify({
+    type: "state", id: gameId, version: 0, color: "w", result: "*", position, moves: [], opponent: "black",
+  }) } as MessageEvent));
+  const board = await screen.findByRole("group", { name: "Chessboard" });
+  const id = board.getAttribute("aria-describedby");
+  expect(id).toBeTruthy();
+  expect(document.getElementById(id ?? "")).toHaveTextContent("Use the arrow keys");
+});
+
 it("requests a fresh ticket after a dropped connection", async () => {
   vi.useFakeTimers();
   renderGame();

@@ -14,7 +14,6 @@ import {
   chatFrameSchema, errorFrameSchema, gameStateSchema, isNewer, levelSchema, resultHeading,
   type ChatMessage, type GameStateFrame,
 } from "../types/api";
-import "../board.css";
 
 export { gameStateSchema };
 const difficulties = { 1: "Easy", 2: "Medium", 3: "Hard" };
@@ -74,14 +73,14 @@ function GameSetup() {
         <h2 id="computer-title">Computer</h2>
         <div className="field-group">
           <label htmlFor="difficulty">Difficulty</label>
-          <select id="difficulty" value={level} disabled={busy}
+          <select className="field" id="difficulty" value={level} disabled={busy}
             onChange={event => setLevel(levelSchema.parse(Number(event.target.value)))}>
             {Object.entries(difficulties).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </div>
         <div className="field-group">
           <label htmlFor="color">Play as</label>
-          <select id="color" value={color} disabled={busy} onChange={event => setColor(colorSchema.parse(event.target.value))}>
+          <select className="field" id="color" value={color} disabled={busy} onChange={event => setColor(colorSchema.parse(event.target.value))}>
             <option value="w">White</option>
             <option value="b">Black</option>
           </select>
@@ -99,7 +98,7 @@ function GameSetup() {
         </div>
         <div className="field-group">
           <label htmlFor="time-control">Time control</label>
-          <select id="time-control" value={timeControl} disabled={busy} onChange={event => setTimeControl(event.target.value)}>
+          <select className="field" id="time-control" value={timeControl} disabled={busy} onChange={event => setTimeControl(event.target.value)}>
             <option value="1+0">Bullet · 1 minute</option>
             <option value="3+2">Blitz · 3 minutes + 2 seconds per move</option>
             <option value="5+0">Blitz · 5 minutes</option>
@@ -473,7 +472,7 @@ function GameRoom({ id }: { id: string }) {
         </div>
         {clock(state?.color === "b" ? "w" : "b")}
       </div>
-      {state && <Chessboard state={state.position} flipped={state.color === "b"}
+      {state && <Chessboard state={state.position} flipped={state.color === "b"} describedBy="board-help"
         busy={locked} busyMessage={thinking ? "Computer is thinking…" : ""}
         lastMove={state.moves.at(-1)?.uci ?? null} onMove={uci => {
           if (locked || pending.current || socket.current?.readyState !== WebSocket.OPEN) return;
@@ -507,7 +506,7 @@ function GameRoom({ id }: { id: string }) {
       {state && <p>{level != null ? "Only you can open this game." : state.rated
         ? "Only the matched players can open this game."
         : "Share this page’s URL with your opponent. Only the two players can open this room."} Reloading restores confirmed moves.</p>}
-      {level != null && <p id="board-help">Use the arrow keys to move between squares and Enter to select. Escape clears your selection.</p>}
+      <p id="board-help">Use the arrow keys to move between squares and Enter to select. Escape clears your selection.</p>
       <h2>Moves</h2>{state?.moves.length === 0 && <p>No moves yet. White starts.</p>}<ol className="game-moves" aria-label="Move history">{state?.moves.map((move, index) => <li key={move.request_id}>{index % 2 === 0 ? "White" : "Black"}: {move.san}</li>)}</ol>
       {multiplayer && <GameChat messages={chat} color={state.color} opponent={opponentName} sentCount={chatSent}
         sending={chatBusy} error={chatError} disabledReason={disabledReason} onSend={text => {

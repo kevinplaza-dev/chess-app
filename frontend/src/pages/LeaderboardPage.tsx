@@ -6,7 +6,6 @@ import { useAuth } from "../auth/AuthProvider";
 import { errorMessage } from "../auth/session";
 import { Avatar } from "../components/Avatar";
 import { mostPlayedSpeed, Provisional, SPEED_ICONS } from "../components/ratings";
-import "../leaderboard.css";
 
 const isSpeed = (value: string | null): value is Speed => SPEEDS.some((speed) => speed === value);
 

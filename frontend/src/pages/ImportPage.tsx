@@ -4,7 +4,6 @@ import { replaySchema } from "../api/history";
 import { useAuth } from "../auth/AuthProvider";
 import { errorMessage } from "../auth/session";
 import { SessionStatus } from "../components/SessionStatus";
-import "../history.css";
 
 const LIMIT = 65_536;
 
@@ -58,7 +57,7 @@ export function ImportPage() {
       <label htmlFor="pgn-file">Choose a PGN file</label>
       <input id="pgn-file" type="file" accept=".pgn,.txt,application/x-chess-pgn,text/plain" disabled={busy} onChange={event => { void choose(event); }} />
       <label htmlFor="pgn-text">Or paste PGN</label>
-      <textarea id="pgn-text" value={text} rows={12} disabled={busy} maxLength={LIMIT}
+      <textarea className="field" id="pgn-text" value={text} rows={12} disabled={busy} maxLength={LIMIT}
         aria-describedby="pgn-help" spellCheck={false} onChange={event => { fileVersion.current++; setText(event.target.value); }} />
       <p id="pgn-help">One standard-chess game, up to 64 KiB and 1,000 plies. Custom FEN starts are supported. Only the main line is saved; comments and variations are discarded.</p>
       {error && <p ref={alert} className="error-banner" role="alert" tabIndex={-1}>{error}</p>}

@@ -1,7 +1,5 @@
 /* Player profile (/players/:username): header, ratings, rating chart, recent games, avatar editor. */
 .profile-page { padding-block: 24px 48px; }
-.profile-page .button-quiet:not(:disabled) { border-color: var(--field-line); }
-.profile-page .button-quiet:hover:not(:disabled) { border-color: var(--muted); }
 .profile-page h1 { font-size: 2rem; overflow-wrap: anywhere; }
 .profile-page h2 { font-size: 1.25rem; }
 .profile-muted { color: var(--muted); }

@@ -5,7 +5,6 @@ import { historySchema, resultLabel } from "../api/history";
 import { useAuth } from "../auth/AuthProvider";
 import { errorMessage } from "../auth/session";
 import { SessionStatus } from "../components/SessionStatus";
-import "../history.css";
 
 type Loaded = { owner: string; query: string; data: z.infer<typeof historySchema> };
 
@@ -43,7 +42,7 @@ export function HistoryPage() {
       <Link className="button-primary" to="/history/import">Import PGN</Link>
     </div>
     <div className="history-filter"><label htmlFor="history-source">Show</label>
-      <select id="history-source" value={source} onChange={event => setParams({ source: event.target.value, page: "1" })}>
+      <select className="field" id="history-source" value={source} onChange={event => setParams({ source: event.target.value, page: "1" })}>
         <option value="all">All games</option><option value="online">Played online</option><option value="import">PGN imports</option>
       </select><p>Only you can see your imports. Online history includes your completed and aborted games.</p>
     </div>
@@ -54,7 +53,7 @@ export function HistoryPage() {
         <p>{page > 1 ? "Return to an earlier page to see your games." : "Finish an online game or import a PGN to start your collection."}</p>
         <Link className="button-quiet" to="/play">Find a game</Link>
       </div> : <div className="history-table-wrap"><table className="history-table">
-        <caption className="sr-only">Your game history, page {page}</caption>
+        <caption className="visually-hidden">Your game history, page {page}</caption>
         <thead><tr><th scope="col">Players</th><th scope="col">Result</th><th scope="col">Details</th><th scope="col">Date</th><th scope="col">Replay</th></tr></thead>
         <tbody>{data.items.map(game => <tr key={`${game.source}-${game.id}`}>
           <td><span className="history-player">{game.white}</span><span className="history-opponent">vs {game.black}</span></td>
