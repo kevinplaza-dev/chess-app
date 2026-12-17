@@ -14,6 +14,7 @@ idna==3.20
 mako==1.4.3
 markupsafe==3.0.4
 opentelemetry-api==1.45.1
+pillow==13.0.0
 psycopg==3.3.6
 psycopg-binary==3.3.6 ; implementation_name != 'pypy'
 pydantic==2.14.1
@@ -21,6 +22,7 @@ pydantic-core==2.50.1
 pydantic-settings==2.16.2
 pyjwt==2.15.1
 python-dotenv==1.2.4
+python-multipart==0.0.34
 pyyaml==6.0.3
 sqlalchemy==2.0.55
 starlette==1.10.0
