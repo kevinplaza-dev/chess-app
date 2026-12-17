@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { replaySchema } from "../api/history";
 import { useAuth } from "../auth/AuthProvider";
 import { errorMessage } from "../auth/session";
+import { SessionStatus } from "../components/SessionStatus";
 import "../history.css";
 
 const LIMIT = 65_536;
@@ -47,7 +48,7 @@ export function ImportPage() {
       if (active.current && identity.current === owner) setError(errorMessage(failure));
     } finally { if (active.current && identity.current === owner) setBusy(false); }
   }
-  if (status === "loading") return <p className="page-width" role="status">Restoring session…</p>;
+  if (status === "loading" || status === "error") return <SessionStatus />;
   if (!user) return <section className="history-page page-width"><h1>Import PGN</h1><Link to="/login">Sign in to import a game</Link></section>;
   return <section className="history-page page-width">
     <Link className="history-back" to="/history">Back to your games</Link>
