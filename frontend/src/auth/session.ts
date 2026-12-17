@@ -9,6 +9,9 @@ export type AuthState =
   | { status: "loading" | "anonymous"; user: null; error: null }
   | { status: "error"; user: null; error: string };
 
+/** Refresh an access token this long before it expires. */
+const REFRESH_SKEW_MS = 15_000;
+
 export class AuthSession {
   private state: AuthState = { status: "loading", user: null, error: null };
   private accessToken: string | null = null;
@@ -118,12 +121,17 @@ export class AuthSession {
   async accessTokenNow(): Promise<string> {
     const revision = this.revision;
     try {
-      if (!this.accessToken || this.expiresAt - Date.now() < 15_000) await this.refresh();
+      if (!this.accessToken || this.expiresAt - Date.now() < REFRESH_SKEW_MS) await this.refresh();
     } catch (error: unknown) {
       if (revision === this.revision && error instanceof ApiError && error.status === 401) this.clear();
       throw error;
     }
     this.ensureCurrent(revision);
+    return this.currentToken();
+  }
+
+  /** The token as it stands now. A concurrent request may have cleared it: fail here, never send an empty Bearer. */
+  private currentToken(): string {
     if (!this.accessToken) throw new ApiError(401, "Please sign in again.");
     return this.accessToken;
   }
@@ -137,9 +145,7 @@ export class AuthSession {
       return request(path, schema, { ...options, headers });
     };
     try {
-      if (!this.accessToken || this.expiresAt - Date.now() < 15_000) await this.refresh();
-      this.ensureCurrent(revision);
-      const sentToken = this.accessToken ?? "";
+      const sentToken = await this.accessTokenNow();
       let result: T;
       try {
         result = await send(sentToken);
@@ -148,7 +154,7 @@ export class AuthSession {
         if (!(error instanceof ApiError) || error.status !== 401) throw error;
         // A late 401 may refer to a token another request has already replaced.
         if (this.accessToken === sentToken) await this.refresh();
-        result = await send(this.accessToken ?? "");
+        result = await send(this.currentToken());
       }
       this.ensureCurrent(revision);
       return result;

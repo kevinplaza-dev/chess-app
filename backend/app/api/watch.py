@@ -3,12 +3,10 @@ except the players' own link management."""
 
 import asyncio
 import hashlib
-import json
 import logging
 import secrets
 import time
 from hmac import compare_digest
-from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
@@ -17,8 +15,16 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.types import Message
 
-from app.api.dependencies import SecurityDep, SessionDep, UserDep, session_user
-from app.api.games import _cancel_tasks
+from app.api.dependencies import SecurityDep, SessionDep, UserDep, client_address, session_user
+from app.api.sockets import (
+    TOTAL_SOCKETS,
+    USER_SOCKETS,
+    cancel_tasks,
+    claim_slot,
+    read_auth_frame,
+    release_slot,
+    send_json,
+)
 from app.db.models import Game, GameStatus
 from app.db.session import Database
 from app.services.clocks import database_now
@@ -30,9 +36,7 @@ from app.services.security import AuthError, Security
 router = APIRouter(prefix="/api/v1/games", tags=["watch"])
 logger = logging.getLogger(__name__)
 
-TOTAL_SOCKETS = 128
 SPECTATOR_SOCKETS = 64
-USER_SOCKETS = 4
 # Spectators stay to see the result, then make room for others.
 ENDED_GRACE_SECONDS = 60
 # Unknown games and disabled links compare against this so every refusal costs the same.
@@ -99,10 +103,6 @@ async def watch_socket(ws: WebSocket, game_id: UUID) -> None:
     receive_task: asyncio.Task[Message] | None = None
     wake_task: asyncio.Task[bool] | None = None
 
-    async def send(data: dict[str, Any]) -> None:
-        async with asyncio.timeout(5):
-            await ws.send_json(data)
-
     try:
         if ws.headers.get("origin") not in security.settings.cors_origins:
             await ws.close(code=1008)
@@ -114,30 +114,15 @@ async def watch_socket(ws: WebSocket, game_id: UUID) -> None:
             await ws.close(code=1013)
             return
         key = "pending"
-        slots[key] = slots.get(key, 0) + 1
+        claim_slot(slots, key)
         ws.app.state.spectator_connections += 1
         counted = True
         async with database.sessions() as session:
-            address = ws.client.host if ws.client else "unknown"
+            address = client_address(ws)
             await enforce_rate_limit(session, security.throttle_key("ws-open", address), 60, 60)
         await ws.accept()
         accepted = True
-        async with asyncio.timeout(5):
-            first = await ws.receive()
-        if first["type"] == "websocket.disconnect":
-            raise WebSocketDisconnect(first.get("code", 1000))
-        raw = first.get("text")
-        if not isinstance(raw, str) or len(raw) > 5000:
-            raise ValueError("Invalid authentication frame")
-        auth = json.loads(raw)
-        if (
-            not isinstance(auth, dict)
-            or set(auth) != {"type", "token", "watch_key"}
-            or auth["type"] != "auth"
-            or not isinstance(auth["token"], str)
-            or not isinstance(auth["watch_key"], str)
-        ):
-            raise ValueError("Invalid authentication frame")
+        auth = await read_auth_frame(ws, {"token", "watch_key"})
         claims = security.decode(auth["token"], "access")
         async with database.sessions() as session:
             await session_user(session, claims)
@@ -152,11 +137,9 @@ async def watch_socket(ws: WebSocket, game_id: UUID) -> None:
         if slots.get(user_key, 0) >= USER_SOCKETS:
             await ws.close(code=1013)
             return
-        slots[key] -= 1
-        if slots[key] == 0:
-            del slots[key]
+        release_slot(slots, key)
         key = user_key
-        slots[key] = slots.get(key, 0) + 1
+        claim_slot(slots, key)
 
         sent: tuple[int, int] = (-1, -1)
         heartbeat = time.monotonic()
@@ -193,10 +176,10 @@ async def watch_socket(ws: WebSocket, game_id: UUID) -> None:
                 await ws.close(code=4403)
                 return
             if state is not None:
-                await send(state)
+                await send_json(ws, state)
                 sent = counters
             if due:
-                await send({"type": "heartbeat"})
+                await send_json(ws, {"type": "heartbeat"})
                 heartbeat = time.monotonic()
             if closes_in is not None and closes_in <= 0:
                 await ws.close(code=1000)
@@ -206,7 +189,7 @@ async def watch_socket(ws: WebSocket, game_id: UUID) -> None:
             done, _ = await asyncio.wait(
                 {receive_task, wake_task}, timeout=timeout, return_when=asyncio.FIRST_COMPLETED
             )
-            await _cancel_tasks(wake_task)
+            await cancel_tasks(wake_task)
             wake_task = None
             if receive_task in done:
                 message = receive_task.result()
@@ -232,9 +215,7 @@ async def watch_socket(ws: WebSocket, game_id: UUID) -> None:
         if changed is not None:
             notifications.unsubscribe(game_id, changed)
         if key is not None:
-            slots[key] -= 1
-            if slots[key] == 0:
-                del slots[key]
+            release_slot(slots, key)
         if counted:
             ws.app.state.spectator_connections -= 1
-        await _cancel_tasks(*(task for task in (receive_task, wake_task) if task is not None))
+        await cancel_tasks(*(task for task in (receive_task, wake_task) if task is not None))

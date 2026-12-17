@@ -39,8 +39,7 @@ def reference(position: Position, depth: int, ply: int = 0) -> int:
 def test_fixed_depth_matches_exhaustive_minimax(fen: str, depth: int) -> None:
     position = Position.from_fen(fen)
     expected = reference(position, depth)
-    assert search_value(position, depth, prune=False) == expected
-    assert search_value(position, depth, prune=True) == expected
+    assert search_value(position, depth) == expected
     assert position.fen() == fen
 
 
@@ -53,9 +52,7 @@ def test_pruning_reduces_leaf_evaluations(monkeypatch: pytest.MonkeyPatch) -> No
         return evaluate(position)
 
     monkeypatch.setattr(search, "evaluate", counted)
-    expected = search_value(Position.start(), 2, prune=False)
-    assert leaves == 400
-    leaves = 0
+    expected = reference(Position.start(), 2)  # Exhaustive: 20 x 20 = 400 leaves.
     assert search_value(Position.start(), 2) == expected
     assert 0 < leaves < 400
 

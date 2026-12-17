@@ -3,9 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { Chessboard } from "../components/Chessboard";
 import { START_FEN, type BoardState } from "../api/board";
+import { startBoard } from "./fixtures";
 
 const state: BoardState = {
-  fen: START_FEN, board: [..."RNBQKBNRPPPPPPPP................................pppppppprnbqkbnr"],
+  fen: START_FEN, board: startBoard,
   turn: "w", legal_moves: ["e2e3", "e2e4", "g1f3", "g1h3"], check: false, ending: null,
 };
 function setup(overrides: Partial<BoardState> = {}, busy = false, flipped = false) {
@@ -20,6 +21,12 @@ beforeAll(() => {
   HTMLDialogElement.prototype.close = function () { this.removeAttribute("open"); };
 });
 describe("Chessboard", () => {
+  it("only points aria-describedby at help text the caller names", () => {
+    const { rerender } = render(<Chessboard state={state} busy={false} flipped={false} lastMove={null} onMove={vi.fn()} />);
+    expect(screen.getByRole("group", { name: "Chessboard" })).not.toHaveAttribute("aria-describedby");
+    rerender(<Chessboard state={state} busy={false} flipped={false} lastMove={null} onMove={vi.fn()} describedBy="my-help" />);
+    expect(screen.getByRole("group", { name: "Chessboard" })).toHaveAttribute("aria-describedby", "my-help");
+  });
   it.each(["e4", "e5", "outside", "cancel"])("handles pointer drop at %s", target => {
     const move = setup();
     const source = screen.getByRole("button", { name: "e2, White pawn" });

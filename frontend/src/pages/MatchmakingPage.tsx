@@ -5,7 +5,6 @@ import { useAuth } from "../auth/AuthProvider";
 import { errorMessage, type AuthSession } from "../auth/session";
 import { SessionStatus } from "../components/SessionStatus";
 import type { User } from "../types/api";
-import "../board.css";
 
 const timeControlSchema = z.enum(["1+0", "3+2", "5+0", "10+0", "15+10"]);
 type TimeControl = z.infer<typeof timeControlSchema>;
@@ -176,7 +175,7 @@ function Lobby({ session, user }: { session: AuthSession; user: User }) {
     </> : <form className="room-form" onSubmit={join}>
       {notice && <p role="status">{notice}</p>}
       <label htmlFor="rated-time-control">Time control</label>
-      <select id="rated-time-control" value={control} disabled={action !== null}
+      <select className="field" id="rated-time-control" value={control} disabled={action !== null}
         aria-describedby={ratingText ? "lobby-rating" : undefined}
         onChange={event => setControl(timeControlSchema.parse(event.target.value))}>
         {Object.entries(timeControls).map(([value, { label }]) =>

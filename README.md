@@ -1,6 +1,6 @@
 # Chess Room
 
-[![CI](https://github.com/kplaza1009-create/chess-app/actions/workflows/ci.yml/badge.svg)](https://github.com/kplaza1009-create/chess-app/actions/workflows/ci.yml)
+[![CI](https://github.com/kevinplaza-dev/chess-app/actions/workflows/ci.yml/badge.svg)](https://github.com/kevinplaza-dev/chess-app/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 **A full-stack, real-time multiplayer chess application built with React, TypeScript, Python, FastAPI, and PostgreSQL.**
@@ -45,7 +45,7 @@ Planned features are **not** represented as completed functionality.
 
 | Layer | Tools |
 | --- | --- |
-| Frontend | React 19, TypeScript, Vite, Tailwind CSS, React Router |
+| Frontend | React 19, TypeScript, Vite, React Router, hand-written CSS (no Tailwind) |
 | Backend | Python 3.12, FastAPI, WebSockets |
 | Database | PostgreSQL, SQLAlchemy 2.0, Alembic |
 | Authentication | JWT access/refresh tokens, bcrypt |
@@ -119,16 +119,7 @@ docker compose --profile test run --build --rm frontend_test
 docker compose exec api alembic check
 ```
 
-**Phase 12 verification** (Linux, in Docker, Dec 17 2026; the macOS run is still to do):
-
-- 772 backend tests passed; nine optional deep-perft cases skipped (run them with `--runslow`)
-- 204 frontend tests passed
-- Production frontend build, Ruff, mypy, and Alembic checks passed
-- Migration 0007 round trip, leaderboard, profile and avatar-processing tests passed (including the JPEG scan limit)
-- Board, game, history, computer, contrast, social and profile browser smoke tests pass in Chromium
-- Opponent move delivery stays under 100 ms across one and two workers
-
-See [`docs/PHASE12.md`](docs/PHASE12.md) for exact commands, measurements and limitations.
+**Verification:** CI runs the backend tests (pytest, including engine/perft and PostgreSQL integration tests), Ruff, mypy and an Alembic migration check, plus the frontend type check, Vitest suite and production build on every push. Browser smoke scripts in `frontend/scripts/` and network smokes in `backend/scripts/` cover the board, games, history, computer play, contrast, social features and profiles. Exact commands, test counts and measurements for each phase are in the phase records; the latest is [`docs/PHASE12.md`](docs/PHASE12.md).
 
 ## Repository layout
 
@@ -172,6 +163,7 @@ Built with AI coding assistants. I designed the phase plan, set the requirements
 - [`docs/PHASE8.md`](docs/PHASE8.md) — current matchmaking/rating implementation and verification
 - [`docs/PHASE7.md`](docs/PHASE7.md) — persistent clocks and opening deadlines
 - [`docs/DOCKER_MAC.md`](docs/DOCKER_MAC.md) — step-by-step Docker setup on macOS
+- [`docs/SIMPLIFY.md`](docs/SIMPLIFY.md) — post-Phase 12 cleanup: bugs fixed and simplifications
 - [`DESIGN.md`](DESIGN.md) — design system: Manrope, palette, themes, and components
 - [`docs/THEMES.md`](docs/THEMES.md) — how themes, piece sets, and effects work, and how to add one
 

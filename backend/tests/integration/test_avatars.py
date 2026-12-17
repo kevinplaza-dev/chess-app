@@ -4,7 +4,7 @@ import io
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from tests.integration.test_matchmaking import bearer, execute, player
+from tests.integration.helpers import bearer, execute, player
 
 UPLOAD = "/api/v1/users/me/avatar"
 

@@ -16,6 +16,19 @@ from app.services.games import play, turn_user_id
 from app.services.notifications import GameNotifications
 
 logger = logging.getLogger(__name__)
+# Far above the Hard search budget (1.5 s) plus process start; a slower wait means a stuck worker.
+SEARCH_TIMEOUT = 15.0
+
+
+def _discard_pool(pool: ProcessPoolExecutor) -> None:
+    """Shut a pool down without waiting on its workers, and reap them."""
+    # Python 3.12 has no public terminate_workers(), so read the worker table.
+    processes = list((pool._processes or {}).values())
+    for process in processes:
+        process.kill()
+    pool.shutdown(wait=False, cancel_futures=True)
+    for process in processes:
+        process.join(5)
 
 
 @dataclass(frozen=True)
@@ -39,15 +52,19 @@ def computer_turn(game: Game) -> ComputerTurn | None:
 
 class ComputerPlayer:
     def __init__(
-        self, database: Database, notifications: GameNotifications, max_pending: int = 8
+        self,
+        database: Database,
+        notifications: GameNotifications,
+        max_pending: int = 8,
+        search_timeout: float = SEARCH_TIMEOUT,
     ) -> None:
         self._database = database
         self._notifications = notifications
         self._max_pending = max_pending
+        self._search_timeout = search_timeout
         self._pending: dict[UUID, asyncio.Task[None]] = {}
         self._closed = False
         self._pool: ProcessPoolExecutor | None = None
-        self._pool_lock = asyncio.Lock()
 
     def schedule(self, turn: ComputerTurn) -> bool:
         # All admissions run synchronously on this API process's event loop.
@@ -68,22 +85,20 @@ class ComputerPlayer:
             del self._pending[turn.game_id]
 
     async def search(self, turn: ComputerTurn) -> str | None:
-        # Pool construction and submit (which may spawn a process) can block.
-        # Release the lock before awaiting the result so both workers can run.
-        async with self._pool_lock:
-            if self._pool is None:
-                self._pool = await asyncio.to_thread(
-                    ProcessPoolExecutor, max_workers=2, mp_context=get_context("spawn")
-                )
-            pool = self._pool
+        # Construction only builds queues; workers start on submit, which may block.
+        if self._pool is None:
+            self._pool = ProcessPoolExecutor(max_workers=2, mp_context=get_context("spawn"))
+        pool = self._pool
         try:
-            future = await asyncio.to_thread(pool.submit, choose_move, turn.fen, turn.level)
-            return await asyncio.wrap_future(future)
-        except BrokenProcessPool:
-            async with self._pool_lock:
-                if self._pool is pool:
-                    self._pool = None
-                    await asyncio.to_thread(pool.shutdown)
+            async with asyncio.timeout(self._search_timeout):
+                future = await asyncio.to_thread(pool.submit, choose_move, turn.fen, turn.level)
+                return await asyncio.wrap_future(future)
+        except (BrokenProcessPool, TimeoutError):
+            # A stuck worker would keep its process forever, so replace the
+            # whole pool. Any late result is never read.
+            if self._pool is pool:
+                self._pool = None
+                await asyncio.to_thread(_discard_pool, pool)
             raise
 
     async def commit(self, turn: ComputerTurn, uci: str) -> bool:
@@ -110,7 +125,12 @@ class ComputerPlayer:
 
     async def close(self) -> None:
         self._closed = True
-        await asyncio.gather(*self._pending.values(), return_exceptions=True)
+        if self._pending:
+            # Each search is bounded, so this wait only ends early on a stuck commit.
+            _, stuck = await asyncio.wait(self._pending.values(), timeout=self._search_timeout)
+            for task in stuck:
+                task.cancel()
+            await asyncio.gather(*stuck, return_exceptions=True)
         if self._pool is not None:
-            await asyncio.to_thread(self._pool.shutdown)
-            self._pool = None
+            pool, self._pool = self._pool, None
+            await asyncio.to_thread(_discard_pool, pool)

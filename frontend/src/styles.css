@@ -1,11 +1,6 @@
-@import "tailwindcss";
-
-@theme {
-  --font-sans: "Manrope Variable", "Manrope", sans-serif;
-}
-
 :root {
   color-scheme: light;
+  --font-sans: "Manrope Variable", "Manrope", sans-serif;
   --page: #f4f6f2;
   --surface: #fcfdfb;
   --subtle: #e9eee7;
@@ -65,10 +60,17 @@
 }
 
 @layer base {
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--page); color: var(--text); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
-  button, input { font: inherit; }
-  a, button, input { -webkit-tap-highlight-color: transparent; }
+  /* Reset: components style every margin, border, list and control themselves. */
+  *, ::before, ::after, ::backdrop, ::file-selector-button { box-sizing: border-box; margin: 0; padding: 0; border: 0 solid; }
+  html { line-height: 1.5; font-family: var(--font-sans); tab-size: 4; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
+  h1, h2, h3 { font-size: inherit; font-weight: inherit; }
+  ol, ul { list-style: none; }
+  img, svg { display: block; vertical-align: middle; }
+  img { max-width: 100%; height: auto; }
+  button, input, select, textarea, ::file-selector-button { font: inherit; letter-spacing: inherit; color: inherit; border-radius: 0; background-color: transparent; opacity: 1; }
+  button, ::file-selector-button { appearance: button; }
+  textarea { resize: vertical; }
+  body { background: var(--page); color: var(--text); -webkit-font-smoothing: antialiased; }
   a { text-decoration: none; color: inherit; }
   button:not(:disabled), a { cursor: pointer; }
   button:disabled { cursor: wait; opacity: .64; }
@@ -77,7 +79,6 @@
   :focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; }
   h1:focus, main:focus { outline: none; }
   ::selection { background: var(--accent); color: var(--on-accent); }
-  h1, h2, h3, p, figure, dl, dd { margin: 0; }
   h1, h2, h3 { text-wrap: balance; }
   h1 { font-size: 2.5rem; font-weight: 650; line-height: 1.14; letter-spacing: -.035em; }
   h2 { font-size: 1.25rem; font-weight: 650; letter-spacing: -.025em; }
@@ -239,5 +240,5 @@ main { flex: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition: none !important; scroll-behavior: auto !important; }
+  *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }

@@ -11,7 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Game, GameKind, GameMessage, GameStatus
-from app.services.notifications import notify_transaction
+from app.services.games import color_of, touch_activity
 
 MAX_LENGTH = 200
 MAX_COMBINING = 3
@@ -91,9 +91,7 @@ async def post_message(
             game_id=game.id, user_id=user_id, request_id=request_id, body=body, created_at=now
         )
     )
-    game.activity_version += 1
-    await session.flush()
-    await notify_transaction(session, game.id)
+    await touch_activity(session, game)
 
 
 async def messages_after(session: AsyncSession, game: Game, after_id: int) -> list[dict[str, Any]]:
@@ -109,7 +107,7 @@ async def messages_after(session: AsyncSession, game: Game, after_id: int) -> li
     return [
         {
             "id": row.id,
-            "color": "w" if row.user_id == game.white_user_id else "b",
+            "color": color_of(game, row.user_id),
             "text": row.body,
             "sent_at": row.created_at.isoformat(),
         }

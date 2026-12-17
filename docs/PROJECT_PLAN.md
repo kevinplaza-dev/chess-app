@@ -2,11 +2,10 @@
 
 ## Goal and stack
 
-Build a complete, production-quality multiplayer chess application while
-mentoring a CS junior. This is the target for the finished project, not a claim
+Build a complete, production-quality multiplayer chess application. This is the target for the finished project, not a claim
 that the current snapshot is ready for production deployment.
 
-- Frontend: React, TypeScript in strict mode, Vite, Tailwind CSS.
+- Frontend: React, TypeScript in strict mode, Vite, hand-written CSS (no Tailwind).
 - Backend: Python FastAPI with WebSockets.
 - Database: PostgreSQL, SQLAlchemy 2.0, Alembic migrations.
 - Authentication: JWT access and refresh tokens, bcrypt password hashing.
@@ -33,34 +32,34 @@ that the current snapshot is ready for production deployment.
 
 ## Phase sequence
 
-| Phase | Scope | Transfer status |
+| Phase | Scope | Status |
 | --- | --- | --- |
-| 1 | Project structure, Docker Compose, database models, Alembic setup | Complete; included |
-| 2 | Authentication backend and frontend login/register pages | Complete; included |
-| 3 | Chess engine: board representation, move generation, all rules | Complete; included |
-| 4 | Full engine pytest suite, including perft tests | Complete; included |
-| 5 | Chessboard UI, drag-and-drop, legal move highlights | Implemented; browser smoke independently verified |
-| 6 | WebSocket game server, state synchronization, reconnect | Implemented; browser smoke independently verified |
-| 7 | Time controls and server-side clocks | Implemented; review fixes in REVIEW_FIXES.md |
-| 8 | Matchmaking queue and ELO system | Implemented; checks in PHASE8.md |
-| 9 | Game history, replay viewer, PGN import/export | Native checks and contrast passed, Docker deferred (PHASE9.md) |
-| 10 | Minimax AI with alpha-beta pruning | Implemented, see PHASE10.md |
-| 11 | Spectators, chat, draw/resign/rematch | Implemented, see PHASE11.md |
-| 12 | Leaderboard and profile pages | Implemented, see PHASE12.md |
+| 1 | Project structure, Docker Compose, database models, Alembic setup | Done |
+| 2 | Authentication backend and frontend login/register pages | Done — PHASE2.md |
+| 3 | Chess engine: board representation, move generation, all rules | Done — PHASE3.md |
+| 4 | Full engine pytest suite, including perft tests | Done — PHASE4.md |
+| 5 | Chessboard UI, drag-and-drop, legal move highlights | Done — PHASE5.md |
+| 6 | WebSocket game server, state synchronization, reconnect | Done — PHASE6.md |
+| 7 | Time controls and server-side clocks | Done — PHASE7.md |
+| 8 | Matchmaking queue and ELO system | Done — PHASE8.md |
+| 9 | Game history, replay viewer, PGN import/export | Done — PHASE9.md |
+| 10 | Minimax AI with alpha-beta pruning | Done — PHASE10.md |
+| 11 | Spectators, chat, draw/resign/rematch | Done — PHASE11.md |
+| — | Themes, piece sets and animated effects (after Phase 11) | Done — THEMES.md |
+| 12 | Leaderboard and profile pages | Done — PHASE12.md |
 | 13 | Frontend tests and backend integration tests | Pending |
 | 14 | Security review and fixes | Pending |
 | 15 | Performance review and refactoring | Pending |
 | 16 | README, Mermaid architecture diagram, setup and Render deployment guides | Pending |
 
-Work on one phase per response and wait for "next phase". Earlier phases may
-include necessary focused tests; Phase 4 adds the comprehensive engine/perft
-suite, and Phase 13 adds broader frontend and integration coverage.
+Earlier phases may include necessary focused tests; Phase 4 adds the
+comprehensive engine/perft suite, and Phase 13 adds broader frontend and
+integration coverage.
 
 ## Original Phase 3 implementation brief (completed)
 
-When the user authorizes Phase 3, inspect the existing backend layout and
-implement an independent Python chess engine that can later support the
-WebSocket server, replay, PGN, and AI. Explain the selected board representation,
+Implement an independent Python chess engine that can later support the
+WebSocket server, replay, PGN, and AI. Document the selected board representation,
 pseudo-legal versus legal moves, and king-safety filtering. Cover every required
 rule, including edge cases involving castling and en passant. Keep the engine
 independent of FastAPI and SQLAlchemy so it can be tested and searched directly.
@@ -68,8 +67,7 @@ independent of FastAPI and SQLAlchemy so it can be tested and searched directly.
 Do not silently redefine draw rules. Document which outcomes are automatic and
 which require a player claim, and how the API exposes that distinction.
 Use appropriate correctness checks during implementation; the comprehensive
-pytest/perft suite remains Phase 4. Do not implement later-phase UI or services
-in the Phase 3 response.
+pytest/perft suite remains Phase 4.
 
 ## Accepted requirements from the independent Phase 4 review
 

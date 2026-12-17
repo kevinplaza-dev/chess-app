@@ -6,7 +6,13 @@ import { AuthProvider } from "./auth/AuthProvider";
 import { AppearanceProvider } from "./appearance/AppearanceProvider";
 import { applyAppearance, loadAppearance } from "./appearance/appearance";
 import "@fontsource-variable/manrope";
+// Every stylesheet, once, in cascade order: base, then pages, then theme overrides.
 import "./styles.css";
+import "./board.css";
+import "./history.css";
+import "./appearance.css";
+import "./leaderboard.css";
+import "./profile.css";
 import "./themes.css";
 
 // Apply saved colours before the first paint so there is no flash of the default theme.

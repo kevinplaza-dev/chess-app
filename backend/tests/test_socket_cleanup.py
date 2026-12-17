@@ -3,7 +3,7 @@ import asyncio
 import pytest
 from anyio import CancelScope, sleep
 
-from app.api.games import _cancel_tasks
+from app.api.sockets import cancel_tasks
 
 
 async def test_cancellation_during_mixed_task_cleanup_keeps_scope_identity() -> None:
@@ -18,7 +18,7 @@ async def test_cancellation_during_mixed_task_cleanup_keeps_scope_identity() -> 
         # Match TestClient: cancel the handler while it drains a pending receiver
         # and an already-cancelled wakeup. No timing sleeps or retries are needed.
         asyncio.get_running_loop().call_soon(scope.cancel)
-        await _cancel_tasks(receiver, wakeup)
+        await cancel_tasks(receiver, wakeup)
         assert receiver.done() and wakeup.done()
         await sleep(0)
         pytest.fail("The caller's cancellation must still be delivered")
@@ -42,7 +42,7 @@ async def test_cleanup_completes_inside_already_cancelled_scope() -> None:
         try:
             await sleep(0)
         finally:
-            await _cancel_tasks(task)
+            await cancel_tasks(task)
             assert cleaned.is_set()
     assert scope.cancelled_caught and task.cancelled()
 
@@ -58,7 +58,7 @@ async def test_plain_asyncio_handler_cancellation_is_not_swallowed() -> None:
             ready.set()
             await asyncio.sleep(60)
         finally:
-            await _cancel_tasks(*children)
+            await cancel_tasks(*children)
             cleaned.set()
 
     task = asyncio.create_task(handler())

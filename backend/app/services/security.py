@@ -123,26 +123,27 @@ class Security:
         except (jwt.InvalidTokenError, ValidationError, ValueError) as exc:
             raise AuthError(401, "Authentication required") from exc
 
+    def _csrf_signature(self, refresh_token: str, timestamp: str, nonce: str) -> str:
+        message = f"{token_hash(refresh_token)}:{timestamp}:{nonce}"
+        return hmac.new(self.csrf_key, message.encode(), hashlib.sha256).hexdigest()
+
     def csrf_token(self, refresh_token: str) -> str:
         timestamp = str(int(time.time()))
         nonce = secrets.token_hex(16)
-        message = f"{token_hash(refresh_token)}:{timestamp}:{nonce}"
-        signature = hmac.new(self.csrf_key, message.encode(), hashlib.sha256).hexdigest()
-        return f"{timestamp}.{nonce}.{signature}"
+        return f"{timestamp}.{nonce}.{self._csrf_signature(refresh_token, timestamp, nonce)}"
 
     def verify_csrf(self, value: str, refresh_token: str) -> None:
         try:
+            # The pattern also bounds the length, so an oversized header is a plain 403.
             if re.fullmatch(r"[0-9]{1,12}\.[0-9a-f]{32}\.[0-9a-f]{64}", value) is None:
                 raise ValueError("Invalid CSRF format")
             timestamp, nonce, signature = value.split(".")
-            age = int(time.time()) - int(timestamp)
-            if not 0 <= age <= 3600 or len(nonce) != 32 or len(signature) != 64:
-                raise ValueError("Invalid CSRF format")
-            message = f"{token_hash(refresh_token)}:{timestamp}:{nonce}"
-            expected = hmac.new(self.csrf_key, message.encode(), hashlib.sha256).hexdigest()
+            if not 0 <= int(time.time()) - int(timestamp) <= 3600:
+                raise ValueError("Expired CSRF token")
+            expected = self._csrf_signature(refresh_token, timestamp, nonce)
             if not hmac.compare_digest(signature, expected):
                 raise ValueError("Invalid CSRF signature")
-        except (ValueError, UnicodeError) as exc:
+        except ValueError as exc:
             raise AuthError(403, "Security check failed. Refresh the page and try again.") from exc
 
     def throttle_key(self, scope: str, identifier: str) -> str:

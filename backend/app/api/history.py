@@ -11,10 +11,11 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import String, cast, func, literal, or_, select, union_all
 from sqlalchemy.orm import aliased
 
-from app.api.dependencies import SecurityDep, SessionDep, UserDep
+from app.api.dependencies import SecurityDep, SessionDep, UserDep, client_address
 from app.chess import ChessError
 from app.chess.pgn import MAX_PGN_BYTES, export_pgn, parse_pgn
-from app.db.models import Game, GameStatus, ImportedGame, Move, RatingChange, User
+from app.db.models import Game, GameStatus, ImportedGame, RatingChange, User
+from app.services.games import game_moves
 from app.services.profiles import time_control_label
 from app.services.rate_limit import enforce_rate_limit
 
@@ -153,9 +154,9 @@ async def import_game(
     session: SessionDep,
     security: SecurityDep,
 ) -> Replay:
-    address = request.client.host if request.client else "unknown"
     await enforce_rate_limit(session, security.throttle_key("pgn-user", str(user.id)), 5, 60)
-    await enforce_rate_limit(session, security.throttle_key("pgn-ip", address), 20, 60)
+    ip_key = security.throttle_key("pgn-ip", client_address(request))
+    await enforce_rate_limit(session, ip_key, 20, 60)
     # Do not hold a DB transaction/connection while parsing untrusted chess text.
     # Bounded worker concurrency keeps import work off the ASGI event loop.
     limiter: CapacityLimiter = request.app.state.pgn_limiter
@@ -223,15 +224,7 @@ async def load_replay(session: SessionDep, user: UserDep, source: Source, game_i
                 )
             )
         }
-        moves = (
-            await session.scalars(
-                select(Move)
-                .where(
-                    Move.game_id == game.id,
-                )
-                .order_by(Move.ply)
-            )
-        ).all()
+        moves = await game_moves(session, game.id)
         date = game.created_at.astimezone(UTC).strftime("%Y.%m.%d")
         headers = {
             "Event": "Chess Room rated game" if game.rated else "Chess Room private game",

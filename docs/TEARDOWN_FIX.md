@@ -24,8 +24,8 @@ wall-clock sleeps, retries, or more permissive test assertions.
 
 ## Change
 
-backend/app/api/games.py now uses one small _cancel_tasks helper for both wakeup
-cleanup and final socket cleanup. An AnyIO CancelScope(shield=True) covers only
+backend/app/api/sockets.py holds one small cancel_tasks helper that the player and
+spectator sockets use for both wakeup cleanup and final socket cleanup. An AnyIO CancelScope(shield=True) covers only
 cancelling and draining those child tasks. Normal work remains cancellable, and
 the caller's original cancellation still propagates outside the shield. No
 CancelledError is broadly caught or suppressed in the handler or tests.

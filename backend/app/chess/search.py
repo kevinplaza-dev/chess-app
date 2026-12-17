@@ -98,7 +98,6 @@ def _minimax(
     ply: int,
     alpha: int,
     beta: int,
-    prune: bool,
     budget: _Budget | None,
     moves: list[Move] | None = None,
 ) -> tuple[int, Move | None]:
@@ -119,7 +118,7 @@ def _minimax(
     best = -_MATE if white else _MATE
     choice = None
     for move in moves:
-        score, _ = _minimax(position._apply(move), depth - 1, ply + 1, alpha, beta, prune, budget)
+        score, _ = _minimax(position._apply(move), depth - 1, ply + 1, alpha, beta, budget)
         if (white and score > best) or (not white and score < best):
             best, choice = score, move
         if white:
@@ -127,16 +126,16 @@ def _minimax(
         else:
             beta = min(beta, best)
         # Either player can already force an outcome at least as good elsewhere.
-        if prune and alpha >= beta:
+        if alpha >= beta:
             break
     return best, choice
 
 
-def search_value(position: Position, depth: int, *, prune: bool = True) -> int:
+def search_value(position: Position, depth: int) -> int:
     """Exact fixed-depth minimax for offline analysis, without a time or node limit."""
     if type(depth) is not int or depth < 0:
         raise ChessError("Depth must be a nonnegative integer.")
-    score, _ = _minimax(position, depth, 0, -_MATE, _MATE, prune, None)
+    score, _ = _minimax(position, depth, 0, -_MATE, _MATE, None)
     return score
 
 
@@ -154,7 +153,7 @@ def choose_move(fen: str, level: int) -> str | None:
     choice = moves[0]
     for depth in range(1, plies + 1):
         try:
-            score, move = _minimax(position, depth, 0, -_MATE, _MATE, True, budget, moves)
+            score, move = _minimax(position, depth, 0, -_MATE, _MATE, budget, moves)
         except _LimitReached:
             break
         assert move is not None  # The root is nonterminal and depth is positive.

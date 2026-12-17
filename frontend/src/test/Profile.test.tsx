@@ -1,7 +1,7 @@
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import type { z } from "zod";
 import { profileSchema, ratingHistorySchema } from "../api/players";
 import { Layout } from "../components/Layout";
@@ -60,7 +60,6 @@ beforeEach(() => {
   authorized.mockReset(); reloadUser.mockReset().mockResolvedValue(undefined);
   auth.user = authResult.user;
 });
-afterEach(() => { vi.unstubAllGlobals(); });
 
 function page(path: string, withLayout = false) {
   const profileRoute = <Route path="/players/:username" element={<ProfilePage />} />;

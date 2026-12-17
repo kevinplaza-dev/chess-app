@@ -65,12 +65,11 @@ read-only replays never slide. Animate only `transform`, `opacity`, `filter` or 
 ## Checking contrast
 
 `frontend/scripts/history-contrast.mjs` measures text, coordinates, pieces and square indicators in
-light and dark schemes. It runs with the default (Classic) appearance. To check another theme, seed
-the choice before the page loads, for example in Playwright:
+light and dark schemes. It runs with the default (Classic) appearance. To check another theme, pass
+the saved appearance JSON in `APPEARANCE`; the script seeds it before the page loads. From `frontend`:
 
-```js
-await context.addInitScript(() => localStorage.setItem("chess-room-appearance",
-  JSON.stringify({ theme: "nitro", pieces: "classic", effects: false })));
+```bash
+APPEARANCE='{"theme":"nitro","pieces":"classic","effects":false}' node scripts/history-contrast.mjs
 ```
 
 Targets: text and coordinates 4.5:1, pieces and square indicators 3:1.

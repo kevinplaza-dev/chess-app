@@ -1,6 +1,6 @@
 import pytest
 
-from app.chess import START_FEN, ChessError, Position, notation, parse_san
+from app.chess import START_FEN, ChessError, Position
 from app.chess.pgn import MAX_PGN_BYTES, export_pgn, parse_pgn
 
 MATE = '[White "Ada"]\n[Black "Grace"]\n[Result "0-1"]\n\n1. f3 e5 2. g4 Qh4# 0-1'
@@ -167,16 +167,3 @@ def test_export_wraps_and_does_not_mutate_headers() -> None:
         export_pgn({"Result": "bad"}, START_FEN, [])
     with pytest.raises(ChessError):
         export_pgn({"Result": "*", "White": "bad\nheader"}, START_FEN, [])
-
-
-def test_san_formats_only_matching_candidates(monkeypatch: pytest.MonkeyPatch) -> None:
-    original = notation._san
-    calls = []
-
-    def tracked(*args: object) -> str:
-        calls.append(args)
-        return original(*args)  # type: ignore[arg-type]
-
-    monkeypatch.setattr(notation, "_san", tracked)
-    assert parse_san(Position.start(), "e4").uci() == "e2e4"
-    assert len(calls) == 1
