@@ -1,4 +1,5 @@
 import asyncio
+import time
 from dataclasses import FrozenInstanceError, replace
 from unittest.mock import AsyncMock, Mock, call
 from uuid import uuid4
@@ -7,6 +8,7 @@ import pytest
 
 from app.chess import Position
 from app.db.models import START_FEN, Game, GameKind, GameStatus
+from app.services import computer
 from app.services.computer import ComputerPlayer, ComputerTurn, computer_turn
 
 
@@ -102,3 +104,62 @@ async def test_failed_job_frees_slot_and_game_for_retry(
         await asyncio.wait_for(worker.close(), 3)
     assert search.await_count == 2
     commit.assert_awaited_once_with(turn, "d2d4")
+
+
+def stuck_search(fen: str, level: int) -> str:
+    # Module level so the spawn worker can unpickle it.
+    time.sleep(60)
+    return "e2e4"
+
+
+async def test_stuck_search_frees_slot_and_replaces_pool(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    worker = ComputerPlayer(Mock(), Mock(), max_pending=1, search_timeout=3)
+    turn = ComputerTurn(uuid4(), 0, START_FEN, 1)
+    commit = AsyncMock(return_value=True)
+    monkeypatch.setattr(worker, "commit", commit)
+    monkeypatch.setattr(computer, "choose_move", stuck_search)
+    try:
+        assert worker.schedule(turn)
+        await asyncio.sleep(0)
+        stuck_pool = worker._pool
+        assert stuck_pool is not None
+        async with asyncio.timeout(10):
+            while turn.game_id in worker._pending:
+                await asyncio.sleep(0.05)
+        # The slot is free, the late result is discarded and no worker survives.
+        commit.assert_not_awaited()
+        assert worker._pool is None
+        assert stuck_pool._processes is None or not any(
+            process.is_alive() for process in stuck_pool._processes.values()
+        )
+        # The next attempt gets a fresh pool and a real move.
+        monkeypatch.undo()
+        monkeypatch.setattr(worker, "commit", commit)
+        assert worker.schedule(turn)
+        async with asyncio.timeout(20):
+            while turn.game_id in worker._pending:
+                await asyncio.sleep(0.05)
+        assert worker._pool is not None and worker._pool is not stuck_pool
+        (_, uci), _ = commit.await_args
+        assert uci in {move.uci() for move in Position.start().legal_moves()}
+    finally:
+        await asyncio.wait_for(worker.close(), 5)
+    assert worker._pool is None
+
+
+async def test_close_is_bounded_when_a_search_hangs(monkeypatch: pytest.MonkeyPatch) -> None:
+    worker = ComputerPlayer(Mock(), Mock(), search_timeout=0.2)
+    hung = asyncio.Event()
+
+    async def forever(turn: ComputerTurn) -> str:
+        await hung.wait()  # Never set: ignores the search bound like a stuck commit would.
+        return "e2e4"
+
+    monkeypatch.setattr(worker, "search", forever)
+    turn = ComputerTurn(uuid4(), 0, START_FEN, 1)
+    assert worker.schedule(turn)
+    await asyncio.sleep(0)
+    await asyncio.wait_for(worker.close(), 2)
+    assert not worker._pending
