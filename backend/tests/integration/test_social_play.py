@@ -1,0 +1,558 @@
+"""Resignation, draw offers, chat and rematches over the player socket."""
+
+import asyncio
+import json
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
+from typing import Any
+from uuid import UUID, uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+from starlette.testclient import WebSocketTestSession
+from starlette.websockets import WebSocketDisconnect
+
+from app.db.models import Game
+from app.services.chat import post_message
+from app.services.clocks import database_now, sweep_once
+from app.services.games import locked_game, rematch
+from tests.integration.test_computer import create
+from tests.integration.test_games import ORIGIN, register, room
+from tests.integration.test_matchmaking import bearer, execute, player
+from tests.integration.test_rated_games import (
+    moves,
+    present,
+    ranked_room,
+    rating_rows,
+    sockets,
+)
+
+HISTORY = "/api/v1/history"
+
+
+def frame(ws: WebSocketTestSession, kind: str = "state") -> dict[str, Any]:
+    message = ws.receive_json()
+    assert message["type"] == kind, message
+    return dict(message)
+
+
+def error(ws: WebSocketTestSession, code: str) -> dict[str, Any]:
+    message = frame(ws, "error")
+    assert message["code"] == code, message
+    assert message["message"]
+    return frame(ws)
+
+
+@contextmanager
+def connect(client: TestClient, game_id: str, token: str) -> Iterator[WebSocketTestSession]:
+    with client.websocket_connect(f"/api/v1/games/{game_id}/ws", headers={"Origin": ORIGIN}) as ws:
+        ws.send_json({"type": "auth", "token": token})
+        yield ws
+
+
+@contextmanager
+def pair(
+    client: TestClient, game: tuple[str, str, str]
+) -> Iterator[tuple[WebSocketTestSession, WebSocketTestSession]]:
+    game_id, white, black = game
+    with connect(client, game_id, white) as w, connect(client, game_id, black) as b:
+        assert present(w, frame(w))["color"] == "w"
+        assert present(b, frame(b))["color"] == "b"
+        yield w, b
+
+
+def move(version: int, uci: str) -> dict[str, Any]:
+    return {"type": "move", "version": version, "request_id": str(uuid4()), "uci": uci}
+
+
+def both(w: WebSocketTestSession, b: WebSocketTestSession) -> tuple[dict[str, Any], ...]:
+    return frame(w), frame(b)
+
+
+def user_id(name: str) -> UUID:
+    return UUID(str(execute("SELECT id FROM users WHERE username=:name", name=name)[0][0]))
+
+
+def game_row(game_id: str, columns: str) -> tuple[Any, ...]:
+    return execute(f"SELECT {columns} FROM games WHERE id=:id", id=game_id)[0]
+
+
+def finished_room(client: TestClient) -> tuple[str, str, str]:
+    game = room(client)
+    with pair(client, game) as (w, b):
+        w.send_json({"type": "resign"})
+        a, _ = both(w, b)
+        assert a["termination"] == "aborted"
+        assert a["rematch"] == {"offer_from": None, "game_id": None}
+    return game
+
+
+def test_state_has_social_fields(auth_client: TestClient) -> None:
+    with pair(auth_client, room(auth_client)) as (w, _):
+        w.send_json({"type": "draw", "action": "decline"})
+        state = error(w, "conflict")
+        # Each player coming online bumped it once.
+        assert state["activity_version"] == 2
+        assert state["termination"] is None and state["draw_offer"] is None
+        assert state["presence"] == {"white": True, "black": True}
+        assert state["forfeit"] is None and state["rematch"] is None
+        assert state["watchable"] is False
+
+
+@pytest.mark.parametrize("resigner", ["w", "b"])
+def test_rated_resignation_settles_once(auth_client: TestClient, resigner: str) -> None:
+    room_ = ranked_room(auth_client)
+    with sockets(auth_client, room_) as (white, black):
+        moves(white, black, ["e2e4", "e7e5"])
+        actor = white if resigner == "w" else black
+        actor.send_json({"type": "resign"})
+        a, b = both(white, black)
+        expected = "0-1" if resigner == "w" else "1-0"
+        for state in (a, b):
+            assert state["result"] == expected and state["termination"] == "resignation"
+            assert state["status"] == "finished" and state["version"] == 3
+            assert state["rating_change"] is not None
+        actor.send_json({"type": "resign"})
+        assert error(actor, "ended")["result"] == expected
+    assert rating_rows() == [(1184, 0, 1, 0), (1216, 1, 0, 0)]
+    assert execute("SELECT count(*) FROM rating_changes") == [(2,)]
+
+
+@pytest.mark.parametrize("plies", [0, 1])
+def test_resign_in_first_move_phase_aborts_unrated(auth_client: TestClient, plies: int) -> None:
+    room_ = ranked_room(auth_client)
+    with sockets(auth_client, room_) as (white, black):
+        moves(white, black, ["e2e4", "e7e5"][:plies])
+        white.send_json({"type": "resign"})
+        a, _ = both(white, black)
+        assert (a["status"], a["result"], a["termination"], a["rated"]) == (
+            "aborted",
+            "*",
+            "aborted",
+            False,
+        )
+    assert execute("SELECT count(*) FROM rating_changes") == [(0,)]
+    assert rating_rows() == [(1200, 0, 0, 0)] * 2
+
+
+def test_computer_game_can_resign(auth_client: TestClient) -> None:
+    token = player(auth_client, "alice")
+    game_id = create(auth_client, token, 1, color="w")
+    with connect(auth_client, game_id, token) as ws:
+        assert frame(ws)["version"] == 0
+        ws.send_json({"type": "resign"})
+        state = frame(ws)
+        assert (state["result"], state["termination"]) == ("0-1", "resignation")
+        assert state["rematch"] is None
+        for message in (
+            {"type": "draw", "action": "offer"},
+            {"type": "chat", "request_id": str(uuid4()), "text": "hi"},
+            {"type": "rematch", "action": "offer"},
+        ):
+            ws.send_json(message)
+            error(ws, "forbidden")
+
+
+def test_draw_needs_two_plies_and_bad_frames_are_invalid(auth_client: TestClient) -> None:
+    with pair(auth_client, room(auth_client)) as (w, b):
+        w.send_json({"type": "draw", "action": "offer"})
+        error(w, "conflict")
+        w.send_json(move(0, "e2e4"))
+        both(w, b)
+        b.send_json({"type": "draw", "action": "offer"})
+        error(b, "conflict")
+        for bad in (
+            {"type": "draw", "action": "maybe"},
+            {"type": "resign", "extra": 1},
+            {"type": "shout"},
+            {"type": "chat", "request_id": "nope", "text": "x"},
+        ):
+            b.send_json(bad)
+            error(b, "invalid")
+
+
+def test_rated_draw_by_agreement(auth_client: TestClient) -> None:
+    room_ = ranked_room(auth_client)
+    with sockets(auth_client, room_) as (white, black):
+        moves(white, black, ["e2e4", "e7e5"])
+        white.send_json({"type": "draw", "action": "offer"})
+        a, b = both(white, black)
+        assert a["draw_offer"] == b["draw_offer"] == "w"
+        assert (a["version"], a["activity_version"]) == (2, 3)
+        white.send_json({"type": "draw", "action": "accept"})
+        assert error(white, "conflict")["status"] == "active"
+        black.send_json({"type": "draw", "action": "accept"})
+        a, b = both(white, black)
+        for state in (a, b):
+            assert (state["result"], state["termination"]) == ("1/2-1/2", "agreement")
+            assert state["draw_offer"] is None
+            assert state["rating_change"] == {"before": 1200, "after": 1200}
+    assert rating_rows() == [(1200, 0, 0, 1)] * 2
+
+
+def test_moves_clear_only_the_opponents_offer(auth_client: TestClient) -> None:
+    with pair(auth_client, room(auth_client)) as (w, b):
+        w.send_json(move(0, "e2e4"))
+        both(w, b)
+        b.send_json(move(1, "e7e5"))
+        both(w, b)
+        w.send_json({"type": "draw", "action": "offer"})
+        both(w, b)
+        # The version did not change, so a move prepared before the offer still applies.
+        w.send_json(move(2, "g1f3"))
+        a, _ = both(w, b)
+        assert a["draw_offer"] == "w" and a["version"] == 3
+        b.send_json(move(3, "b8c6"))
+        a, _ = both(w, b)
+        assert a["draw_offer"] is None and a["activity_version"] == 4
+        b.send_json({"type": "draw", "action": "accept"})
+        error(b, "conflict")
+        w.send_json({"type": "draw", "action": "offer"})
+        both(w, b)
+        b.send_json({"type": "draw", "action": "decline"})
+        a, _ = both(w, b)
+        assert a["draw_offer"] is None and a["status"] == "active"
+        w.send_json({"type": "draw", "action": "offer"})
+        both(w, b)
+        b.send_json({"type": "draw", "action": "offer"})
+        a, _ = both(w, b)
+        assert (a["result"], a["termination"]) == ("1/2-1/2", "agreement")
+
+
+def test_flag_beats_draw_accept_and_sweep_clears_offer(auth_client: TestClient) -> None:
+    for accept in (True, False):
+        auth_client.cookies.clear()
+        execute("TRUNCATE TABLE users CASCADE")
+        game = room(auth_client)
+        with pair(auth_client, game) as (w, b):
+            w.send_json(move(0, "e2e4"))
+            both(w, b)
+            b.send_json(move(1, "e7e5"))
+            both(w, b)
+            w.send_json({"type": "draw", "action": "offer"})
+            both(w, b)
+            execute(
+                "UPDATE games SET turn_started_at=clock_timestamp()-interval '11 minutes' "
+                "WHERE id=:id",
+                id=game[0],
+            )
+            if accept:
+                b.send_json({"type": "draw", "action": "accept"})
+                # The clock worker may finish the game first; either way the flag wins.
+                while (message := b.receive_json())["type"] == "state":
+                    pass
+                assert message["code"] == "ended"
+                state = frame(b)
+            else:
+                assert auth_client.portal is not None
+                auth_client.portal.call(sweep_once, auth_client.app.state.database)
+                state = frame(b)
+            assert (state["termination"], state["draw_offer"]) == ("timeout", None)
+        assert game_row(game[0], "status, result, draw_offer_from") == ("finished", "0-1", None)
+
+
+def test_chat_is_masked_idempotent_and_replayed(auth_client: TestClient) -> None:
+    game = room(auth_client)
+    request_id = str(uuid4())
+    with pair(auth_client, game) as (w, b):
+        w.send_json({"type": "chat", "request_id": request_id, "text": " good game, shit "})
+        for ws in (w, b):
+            state = frame(ws)
+            assert (state["version"], state["activity_version"]) == (0, 3)
+            [message] = frame(ws, "chat")["messages"]
+            assert message["color"] == "w" and message["text"] == "good game, ****"
+            assert isinstance(message["id"], int) and message["sent_at"]
+        w.send_json({"type": "chat", "request_id": request_id, "text": "good game, shit"})
+        assert frame(w)["activity_version"] == 3
+        w.send_json({"type": "chat", "request_id": request_id, "text": "different"})
+        error(w, "conflict")
+        b.send_json({"type": "chat", "request_id": request_id, "text": "good game, shit"})
+        error(b, "conflict")
+        b.send_json({"type": "chat", "request_id": str(uuid4()), "text": "<img onerror=x>"})
+        both(w, b)
+        assert frame(w, "chat")["messages"][0]["text"] == "<img onerror=x>"
+        assert frame(b, "chat")["messages"][0]["color"] == "b"
+        b.send_json({"type": "chat", "request_id": str(uuid4()), "text": "\u200b"})
+        error(b, "invalid")
+        # A move with the version from before the chat still applies.
+        w.send_json(move(0, "e2e4"))
+        assert both(w, b)[0]["version"] == 1
+    assert execute("SELECT body FROM game_messages ORDER BY id") == [
+        ("good game, ****",),
+        ("<img onerror=x>",),
+    ]
+    with connect(auth_client, game[0], game[2]) as again:
+        frame(again)
+        replay = frame(again, "chat")["messages"]
+        assert [m["text"] for m in replay] == ["good game, ****", "<img onerror=x>"]
+        assert replay[0]["id"] < replay[1]["id"]
+
+
+def test_chat_limits_keep_the_socket_open(auth_client: TestClient) -> None:
+    game_id, white, _ = room(auth_client)
+    with connect(auth_client, game_id, white) as w:
+        frame(w)
+        for _ in range(5):
+            w.send_json({"type": "chat", "request_id": str(uuid4()), "text": "hello"})
+            frame(w)
+            frame(w, "chat")
+        w.send_json({"type": "chat", "request_id": str(uuid4()), "text": "hello"})
+        error(w, "rate_limited")
+        w.send_json(move(0, "e2e4"))
+        assert frame(w)["version"] == 1
+    execute("TRUNCATE TABLE auth_throttles")
+    execute(
+        "INSERT INTO game_messages (game_id, user_id, request_id, body) "
+        "SELECT :id, (SELECT id FROM users WHERE username='whiteplayer'), gen_random_uuid(), 'x' "
+        "FROM generate_series(1, 55)",
+        id=game_id,
+    )
+    with connect(auth_client, game_id, white) as w:
+        frame(w)
+        assert len(frame(w, "chat")["messages"]) == 50
+        w.send_json({"type": "chat", "request_id": str(uuid4()), "text": "hello"})
+        error(w, "rate_limited")
+        w.send_json({"type": "resign"})
+        assert frame(w)["status"] == "aborted"
+
+
+def test_chat_window_and_strangers(auth_client: TestClient) -> None:
+    game_id, white, _ = finished_room(auth_client)
+    with connect(auth_client, game_id, white) as w:
+        frame(w)
+        w.send_json({"type": "chat", "request_id": str(uuid4()), "text": "gg"})
+        frame(w)
+        frame(w, "chat")
+        execute(
+            "UPDATE games SET created_at=created_at-interval '1 hour', "
+            "ended_at=clock_timestamp()-interval '11 minutes' WHERE id=:id",
+            id=game_id,
+        )
+        w.send_json({"type": "chat", "request_id": str(uuid4()), "text": "late"})
+        error(w, "conflict")
+    auth_client.cookies.clear()
+    stranger = register(auth_client, "stranger")
+    with connect(auth_client, game_id, stranger) as ws:
+        assert frame(ws, "error")["code"] == "not_found"
+        with pytest.raises(WebSocketDisconnect) as closed:
+            ws.receive_json()
+        assert closed.value.code == 1008
+    ticket = auth_client.get(f"/api/v1/games/{game_id}/ticket", headers=bearer(stranger))
+    assert ticket.status_code == 404
+
+
+def test_chat_arrives_through_notify(auth_client: TestClient) -> None:
+    game_id, _, black = room(auth_client)
+    white_id = user_id("whiteplayer")
+    assert auth_client.portal is not None
+
+    async def post() -> None:
+        async with auth_client.app.state.database.sessions() as session, session.begin():
+            game = await session.get(Game, UUID(game_id), with_for_update=True)
+            assert game is not None
+            await post_message(
+                session, game, white_id, uuid4(), "from elsewhere", await database_now(session)
+            )
+
+    with connect(auth_client, game_id, black) as b:
+        frame(b)
+        started = time.monotonic()
+        auth_client.portal.call(post)
+        assert frame(b)["activity_version"] == 2
+        assert frame(b, "chat")["messages"][0]["text"] == "from elsewhere"
+        assert time.monotonic() - started < 1
+
+
+def test_rematch_offer_accept_swaps_colours(auth_client: TestClient) -> None:
+    game = room(auth_client)
+    with pair(auth_client, game) as (w, b):
+        for action in ("offer", "accept", "decline", "cancel"):
+            w.send_json({"type": "rematch", "action": action})
+            error(w, "conflict")
+        w.send_json({"type": "resign"})
+        both(w, b)
+        b.send_json({"type": "rematch", "action": "offer"})
+        a, _ = both(w, b)
+        assert a["rematch"] == {"offer_from": "b", "game_id": None}
+        b.send_json({"type": "rematch", "action": "accept"})
+        error(b, "conflict")
+        w.send_json({"type": "rematch", "action": "accept"})
+        a, c = both(w, b)
+        new_id = a["rematch"]["game_id"]
+        assert new_id and c["rematch"]["game_id"] == new_id
+        w.send_json({"type": "rematch", "action": "accept"})
+        assert frame(w)["rematch"]["game_id"] == new_id
+    assert game_row(new_id, "white_user_id, black_user_id, rated, status, initial_time_ms") == (
+        user_id("blackplayer"),
+        user_id("whiteplayer"),
+        False,
+        "active",
+        600000,
+    )
+    assert execute("SELECT count(*) FROM games") == [(2,)]
+    with connect(auth_client, new_id, game[2]) as ws:
+        assert frame(ws)["color"] == "w"
+
+
+def test_rematch_decline_cancel_and_crossing_offers(auth_client: TestClient) -> None:
+    game = finished_room(auth_client)
+    with pair(auth_client, game) as (w, b):
+        w.send_json({"type": "rematch", "action": "offer"})
+        both(w, b)
+        b.send_json({"type": "rematch", "action": "cancel"})
+        error(b, "conflict")
+        w.send_json({"type": "rematch", "action": "cancel"})
+        assert both(w, b)[0]["rematch"]["offer_from"] is None
+        w.send_json({"type": "rematch", "action": "offer"})
+        both(w, b)
+        b.send_json({"type": "rematch", "action": "decline"})
+        assert both(w, b)[1]["rematch"] == {"offer_from": None, "game_id": None}
+        b.send_json({"type": "rematch", "action": "decline"})
+        error(b, "conflict")
+        w.send_json({"type": "rematch", "action": "offer"})
+        both(w, b)
+        b.send_json({"type": "rematch", "action": "offer"})
+        assert both(w, b)[0]["rematch"]["game_id"] is not None
+    assert execute("SELECT count(*) FROM games WHERE NOT rated") == [(2,)]
+
+
+def test_concurrent_rematch_accepts_create_one_game(auth_client: TestClient) -> None:
+    game_id, _, _ = finished_room(auth_client)
+    execute("UPDATE games SET rematch_offer_from='w' WHERE id=:id", id=game_id)
+    black_id = user_id("blackplayer")
+    database = auth_client.app.state.database
+
+    async def accept() -> None:
+        async with database.sessions() as session, session.begin():
+            game = await locked_game(session, UUID(game_id), black_id, write=True)
+            await rematch(session, game, black_id, "accept", await database_now(session))
+
+    async def race() -> None:
+        await asyncio.gather(accept(), accept())
+
+    assert auth_client.portal is not None
+    auth_client.portal.call(race)
+    assert execute("SELECT count(*) FROM games") == [(2,)]
+    [(rematch_id,)] = execute("SELECT rematch_game_id FROM games WHERE id=:id", id=game_id)
+    assert rematch_id is not None
+
+
+@pytest.mark.parametrize(
+    ("finish", "result", "termination", "pgn"),
+    [
+        ("resign", "0-1", "resignation", "normal"),
+        ("agree", "1/2-1/2", "agreement", "normal"),
+        ("abandon", "1-0", "abandoned", "abandoned"),
+        ("abandon", "1/2-1/2", "abandoned", "abandoned"),
+    ],
+)
+def test_pgn_exports_new_terminations(
+    auth_client: TestClient, finish: str, result: str, termination: str, pgn: str
+) -> None:
+    room_ = ranked_room(auth_client)
+    game_id, first, _ = room_
+    with sockets(auth_client, room_) as (white, black):
+        moves(white, black, ["e2e4", "e7e5"])
+        if finish == "resign":
+            white.send_json({"type": "resign"})
+            both(white, black)
+        elif finish == "agree":
+            white.send_json({"type": "draw", "action": "offer"})
+            both(white, black)
+            black.send_json({"type": "draw", "action": "accept"})
+            both(white, black)
+    if finish == "abandon":
+        execute(
+            "UPDATE games SET status='finished', result=:result, termination='abandoned', "
+            "ended_at=clock_timestamp() WHERE id=:id",
+            id=game_id,
+            result=result,
+        )
+    item = auth_client.get(HISTORY, headers=bearer(first)).json()["items"][0]
+    assert (item["status"], item["result"]) == ("finished", result)
+    detail = auth_client.get(f"{HISTORY}/online/{game_id}", headers=bearer(first)).json()
+    assert detail["termination"] == termination
+    assert detail["headers"]["Termination"] == pgn
+    assert f'[Termination "{pgn}"]' in detail["pgn"]
+    assert detail["pgn"].rstrip().endswith(result)
+
+
+def create_game_charges(client: TestClient) -> tuple[int, int]:
+    """create-game attempts recorded for (whiteplayer, blackplayer)."""
+    security = client.app.state.security  # type: ignore[attr-defined]
+    counts = []
+    for name in ("whiteplayer", "blackplayer"):
+        key = security.throttle_key("create-game", str(user_id(name)))
+        found = execute("SELECT attempts FROM auth_throttles WHERE key=:key", key=key)
+        counts.append(found[0][0] if found else 0)
+    return counts[0], counts[1]
+
+
+def test_rematch_charges_create_game_only_when_it_creates(auth_client: TestClient) -> None:
+    game = room(auth_client)
+    with pair(auth_client, game) as (w, b):
+        # The room itself cost White one create-game; refused accepts cost nothing.
+        for _ in range(10):
+            b.send_json({"type": "rematch", "action": "accept"})
+            error(b, "conflict")
+        assert create_game_charges(auth_client) == (1, 0)
+        w.send_json({"type": "resign"})
+        both(w, b)
+        w.send_json({"type": "rematch", "action": "offer"})
+        both(w, b)
+        w.send_json({"type": "rematch", "action": "accept"})
+        error(w, "conflict")
+        assert create_game_charges(auth_client) == (1, 0)
+        b.send_json({"type": "rematch", "action": "accept"})
+        new_id = both(w, b)[0]["rematch"]["game_id"]
+        assert new_id and create_game_charges(auth_client) == (2, 1)
+        # Once the rematch exists, repeated accepts and offers are free no-ops.
+        for ws in (w, b) * 5:
+            ws.send_json({"type": "rematch", "action": "accept"})
+            assert frame(ws)["rematch"]["game_id"] == new_id
+        b.send_json({"type": "rematch", "action": "offer"})
+        assert frame(b)["rematch"]["game_id"] == new_id
+    assert create_game_charges(auth_client) == (2, 1)
+    assert execute("SELECT count(*) FROM games") == [(2,)]
+
+
+def test_crossing_rematch_offer_charges_both_players(auth_client: TestClient) -> None:
+    game = finished_room(auth_client)
+    with pair(auth_client, game) as (w, b):
+        w.send_json({"type": "rematch", "action": "offer"})
+        both(w, b)
+        assert create_game_charges(auth_client) == (1, 0)
+        b.send_json({"type": "rematch", "action": "offer"})
+        assert both(w, b)[0]["rematch"]["game_id"] is not None
+    assert create_game_charges(auth_client) == (2, 1)
+    # A player with no create-game budget left cannot be pulled into a new game.
+    execute("UPDATE auth_throttles SET attempts=10")
+    game_id = game[0]
+    execute(
+        "UPDATE games SET rematch_game_id=NULL, rematch_offer_from='w' WHERE id=:id", id=game_id
+    )
+    with pair(auth_client, game) as (w, b):
+        b.send_json({"type": "rematch", "action": "offer"})
+        error(b, "rate_limited")
+    assert execute("SELECT count(*) FROM games") == [(2,)]
+
+
+def test_frame_cap_counts_bytes(auth_client: TestClient) -> None:
+    game_id, white, _ = room(auth_client)
+    with connect(auth_client, game_id, white) as w:
+        frame(w)
+        # 200 four-byte characters: about 890 bytes, within the cap.
+        near = {"type": "chat", "request_id": str(uuid4()), "text": "😀" * 200}
+        raw = json.dumps(near, ensure_ascii=False)
+        assert 850 < len(raw.encode()) <= 1024
+        w.send_text(raw)
+        frame(w)
+        assert frame(w, "chat")["messages"][0]["text"] == "😀" * 200
+        over = {"type": "chat", "request_id": str(uuid4()), "text": "😀" * 240}
+        raw = json.dumps(over, ensure_ascii=False)
+        assert len(raw) < 1024 < len(raw.encode())
+        w.send_text(raw)
+        with pytest.raises(WebSocketDisconnect) as closed:
+            w.receive_json()
+        assert closed.value.code == 1008

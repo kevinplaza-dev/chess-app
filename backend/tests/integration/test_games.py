@@ -46,6 +46,8 @@ def test_socket_moves_reconnect_and_duplicate(auth_client: TestClient) -> None:
         with auth_client.websocket_connect(url, headers={"Origin": ORIGIN}) as b:
             b.send_json({"type": "auth", "token": black})
             assert b.receive_json()["color"] == "b"
+            # Black coming online reaches White at once.
+            assert w.receive_json()["presence"] == {"white": True, "black": True}
             b.send_json({"type": "move", "version": 0, "request_id": str(uuid4()), "uci": "e7e5"})
             assert b.receive_json()["type"] == "error"
             assert b.receive_json()["version"] == 0
@@ -106,6 +108,7 @@ def test_auto_repetition_persisted(auth_client: TestClient) -> None:
         ) as b:
             b.send_json({"type": "auth", "token": black})
             b.receive_json()
+            assert w.receive_json()["presence"]["black"] is True
             for version, uci in enumerate(["g1f3", "g8f6", "f3g1", "f6g8"] * 2):
                 (w if version % 2 == 0 else b).send_json(
                     {"type": "move", "version": version, "request_id": str(uuid4()), "uci": uci}

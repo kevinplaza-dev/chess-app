@@ -1,22 +1,44 @@
 """Durable game operations. Lock the game row before reading or writing its moves."""
 
-from datetime import timedelta
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
 from anyio import to_thread
 from fastapi import HTTPException
-from sqlalchemy import and_, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.chess import Game as EngineGame
 from app.chess import Position
 from app.chess.notation import san
-from app.db.models import Game, GameKind, GameStatus, Move, RatingChange, User, UserRating
-from app.services.clocks import database_now, expire, remaining
+from app.db.models import (
+    Game,
+    GameKind,
+    GamePresence,
+    GameStatus,
+    Move,
+    RatingChange,
+    TimeControl,
+    User,
+    UserRating,
+)
+from app.services.clocks import (
+    PRESENCE_WINDOW,
+    PRESETS,
+    database_now,
+    expire,
+    finish_game,
+    new_timed_game,
+    remaining,
+)
 from app.services.engine_cache import EngineCache
 from app.services.notifications import notify_transaction
 from app.services.ratings import settle_ratings
+
+GAME_ENDED = "Game has ended"
 
 TERMINATIONS = {
     "checkmate": "checkmate",
@@ -27,6 +49,14 @@ TERMINATIONS = {
     "fifty_moves": "fifty_move",
     "seventy_five_moves": "seventy_five_move",
 }
+
+
+def color_of(game: Game, user_id: UUID | None) -> str:
+    return "w" if user_id == game.white_user_id else "b"
+
+
+def opponent_color(color: str) -> str:
+    return "b" if color == "w" else "w"
 
 
 def turn_user_id(game: Game) -> UUID | None:
@@ -46,42 +76,82 @@ async def locked_game(
     return game
 
 
-async def snapshot(session: AsyncSession, game: Game, user_id: UUID) -> dict[str, Any]:
-    def board() -> dict[str, Any]:
+def forfeit(
+    game: Game,
+    now: datetime,
+    grace_seconds: int,
+    last_seen: dict[UUID, datetime],
+    started_at: datetime | None,
+) -> dict[str, Any] | None:
+    """Time left before an absent rated player forfeits; clocks.forfeit_due() is the
+    sweep's twin. `last_seen` maps each player to their latest presence refresh."""
+    if not game.rated or game.status != GameStatus.ACTIVE or game.first_move_deadline is not None:
+        return None
+
+    def live(user_id: UUID | None) -> bool:
+        seen = last_seen.get(user_id) if user_id is not None else None
+        return seen is not None and seen > now - PRESENCE_WINDOW
+
+    seats = (
+        ("w", game.white_user_id, game.white_gone_at, game.black_user_id),
+        ("b", game.black_user_id, game.black_gone_at, game.white_user_id),
+    )
+    for color, user_id, gone_at, opponent_id in seats:
+        if live(user_id) or not live(opponent_id):
+            continue
+        since = [t for t in (gone_at, last_seen.get(user_id) if user_id else None, started_at) if t]
+        if not since:
+            return None
+        deadline = max(since) + timedelta(seconds=grace_seconds)
+        return {"color": color, "ms": max(0, int((deadline - now).total_seconds() * 1000))}
+    return None
+
+
+@dataclass
+class PublicView:
+    """What anyone allowed to see the board may see, plus what snapshot() builds on."""
+
+    state: dict[str, Any]
+    now: datetime
+    moves: Sequence[Move]
+    rating_changes: dict[UUID, RatingChange]
+    legal_moves: list[str]
+
+
+async def public_view(session: AsyncSession, game: Game, *, legal_moves: bool) -> PublicView:
+    def board() -> tuple[dict[str, Any], list[str]]:
         position = Position.from_fen(game.current_fen)
+        legal = (
+            [m.uci() for m in position.legal_moves()]
+            if legal_moves and game.status == GameStatus.ACTIVE
+            else []
+        )
         return {
             "fen": game.current_fen,
             "board": list(position.board),
             "turn": position.turn,
             "check": position.is_check(),
             "ending": game.termination,
-            "legal_moves": [m.uci() for m in position.legal_moves()]
-            if game.status == GameStatus.ACTIVE
-            else [],
-        }
+        }, legal
 
     moves = (
         await session.scalars(select(Move).where(Move.game_id == game.id).order_by(Move.ply))
     ).all()
     now = await database_now(session)
     white, black = remaining(game, now)
-    opponent_id = game.black_user_id if user_id == game.white_user_id else game.white_user_id
+    multiplayer = game.kind == GameKind.MULTIPLAYER
     player_ids = [player for player in (game.white_user_id, game.black_user_id) if player]
-    players = (
-        {
-            player_id: (username, rating)
-            for player_id, username, rating in await session.execute(
-                select(User.id, User.username, UserRating.rating)
-                .outerjoin(
-                    UserRating,
-                    and_(UserRating.user_id == User.id, UserRating.speed == game.speed),
-                )
-                .where(User.id.in_(player_ids))
+    players = {
+        player_id: (username, rating)
+        for player_id, username, rating in await session.execute(
+            select(User.id, User.username, UserRating.rating)
+            .outerjoin(
+                UserRating,
+                and_(UserRating.user_id == User.id, UserRating.speed == game.speed),
             )
-        }
-        if game.kind == GameKind.MULTIPLAYER
-        else {}
-    )
+            .where(User.id.in_(player_ids))
+        )
+    }
     rating_changes = (
         {
             change.user_id: change
@@ -93,33 +163,26 @@ async def snapshot(session: AsyncSession, game: Game, user_id: UUID) -> dict[str
         else {}
     )
 
-    def rating_for(player_id: UUID | None) -> int | None:
-        if player_id is None:
-            return None
-        if change := rating_changes.get(player_id):
-            return change.rating_after
-        player = players.get(player_id)
-        return player[1] if player else None
+    def seat(player_id: UUID | None) -> dict[str, Any]:
+        """The vacant seat belongs to the computer; computer games show no ratings."""
+        player = players.get(player_id) if player_id is not None else None
+        rating = None
+        if player_id is not None and multiplayer:
+            change = rating_changes.get(player_id)
+            rating = change.rating_after if change else player[1] if player else None
+        return {"username": player[0] if player else "Computer", "rating": rating}
 
-    opponent = players.get(opponent_id) if opponent_id is not None else None
-    rating_change = rating_changes.get(user_id)
-    return {
+    position, legal = await to_thread.run_sync(board)
+    state = {
         "type": "state",
         "id": str(game.id),
         "version": game.version,
-        "color": "w" if user_id == game.white_user_id else "b",
-        "result": game.result,
+        "activity_version": game.activity_version,
         "status": game.status.value,
-        "ai_level": game.ai_level,
-        "opponent": opponent[0] if opponent else "Computer",
-        "player_rating": rating_for(user_id),
-        "opponent_rating": rating_for(opponent_id),
-        "rated": game.rated,
-        "rating_change": (
-            {"before": rating_change.rating_before, "after": rating_change.rating_after}
-            if rating_change is not None
-            else None
-        ),
+        "result": game.result,
+        "termination": game.termination,
+        "white": seat(game.white_user_id),
+        "black": seat(game.black_user_id),
         "clock": {
             "white_ms": white,
             "black_ms": black,
@@ -133,9 +196,78 @@ async def snapshot(session: AsyncSession, game: Game, user_id: UUID) -> dict[str
             "initial_ms": game.initial_time_ms,
             "increment_ms": game.increment_ms,
         },
-        "position": await to_thread.run_sync(board),
+        "position": position,
+        "moves": [{"uci": m.uci, "san": m.san} for m in moves],
+    }
+    return PublicView(state, now, moves, rating_changes, legal)
+
+
+async def public_state(session: AsyncSession, game: Game) -> dict[str, Any]:
+    """Spectator state: no legal moves, chat, rating changes, request IDs or user IDs."""
+    return (await public_view(session, game, legal_moves=False)).state
+
+
+async def snapshot(
+    session: AsyncSession,
+    game: Game,
+    user_id: UUID,
+    *,
+    forfeit_grace_seconds: int,
+    clock_started_at: datetime | None = None,
+) -> dict[str, Any]:
+    view = await public_view(session, game, legal_moves=True)
+    public, now = view.state, view.now
+    color = color_of(game, user_id)
+    mine, theirs = (
+        (public["white"], public["black"]) if color == "w" else (public["black"], public["white"])
+    )
+    last_seen: dict[UUID, datetime] = {
+        player_id: seen
+        for player_id, seen in await session.execute(
+            select(GamePresence.user_id, func.max(GamePresence.last_seen))
+            .where(GamePresence.game_id == game.id)
+            .group_by(GamePresence.user_id)
+        )
+    }
+    live = {player_id for player_id, seen in last_seen.items() if seen > now - PRESENCE_WINDOW}
+    rating_change = view.rating_changes.get(user_id)
+    multiplayer = game.kind == GameKind.MULTIPLAYER
+    return {
+        "type": "state",
+        "id": public["id"],
+        "version": game.version,
+        "activity_version": game.activity_version,
+        "color": color,
+        "result": game.result,
+        "status": public["status"],
+        "termination": game.termination,
+        "draw_offer": game.draw_offer_from,
+        "presence": {
+            "white": game.white_user_id is not None and game.white_user_id in live,
+            "black": game.black_user_id is not None and game.black_user_id in live,
+        },
+        "forfeit": forfeit(game, now, forfeit_grace_seconds, last_seen, clock_started_at),
+        "rematch": {
+            "offer_from": game.rematch_offer_from,
+            "game_id": str(game.rematch_game_id) if game.rematch_game_id else None,
+        }
+        if multiplayer and game.status != GameStatus.ACTIVE
+        else None,
+        "watchable": game.watch_key_hash is not None,
+        "ai_level": game.ai_level,
+        "opponent": theirs["username"],
+        "player_rating": mine["rating"],
+        "opponent_rating": theirs["rating"],
+        "rated": game.rated,
+        "rating_change": (
+            {"before": rating_change.rating_before, "after": rating_change.rating_after}
+            if rating_change is not None
+            else None
+        ),
+        "clock": public["clock"],
+        "position": {**public["position"], "legal_moves": view.legal_moves},
         "moves": [
-            {"uci": m.uci, "san": m.san, "request_id": str(m.client_request_id)} for m in moves
+            {"uci": m.uci, "san": m.san, "request_id": str(m.client_request_id)} for m in view.moves
         ],
     }
 
@@ -163,7 +295,7 @@ async def play(
                 raise HTTPException(409, "Request ID already used")
             return
     if game.status != GameStatus.ACTIVE:
-        raise HTTPException(409, "Game has ended")
+        raise HTTPException(409, GAME_ENDED)
     if version != game.version:
         raise HTTPException(409, "Position changed; synchronized current state")
     if turn_user_id(game) != user_id:
@@ -171,10 +303,7 @@ async def play(
     if len(moves) >= 20000:
         raise HTTPException(409, "Game move limit reached")
     now = await database_now(session)
-    if expire(game, now):
-        await settle_ratings(session, game)
-        await session.flush()
-        await notify_transaction(session, game.id)
+    if await settle_due_flag(session, game, now):
         return
 
     def advance() -> tuple[EngineGame, str]:
@@ -207,15 +336,19 @@ async def play(
         game.white_remaining_ms, game.black_remaining_ms = white, black
         # Validation time is not charged to the opponent.
         game.turn_started_at = await database_now(session)
+    if game.draw_offer_from not in (None, game.current_fen.split()[1]):
+        # Moving declines the opponent's offer; the offerer's own move keeps it.
+        game.draw_offer_from = None
+        game.activity_version += 1
     game.current_fen = engine.position.fen()
     game.ply_count += 1
-    game.version += 1
     outcome = engine.outcome()
     if outcome:
-        game.status = GameStatus.FINISHED
-        game.result = outcome.result
-        game.termination = TERMINATIONS[outcome.reason]
-        game.ended_at = await database_now(session)
+        finish_game(
+            game, outcome.result, TERMINATIONS[outcome.reason], await database_now(session)
+        )
+    else:
+        game.version += 1
     session.add(
         Move(
             game_id=game.id,
@@ -232,3 +365,126 @@ async def play(
         await settle_ratings(session, game)
     await session.flush()
     await notify_transaction(session, game.id)
+
+
+async def settle_due_flag(session: AsyncSession, game: Game, now: datetime) -> bool:
+    """Finish a game whose flag or first-move deadline is due. Caller holds the write lock."""
+    if not expire(game, now):
+        return False
+    await settle_ratings(session, game)
+    await session.flush()
+    await notify_transaction(session, game.id)
+    return True
+
+
+async def end_game(
+    session: AsyncSession, game: Game, result: str, termination: str, now: datetime
+) -> None:
+    finish_game(game, result, termination, now)
+    await settle_ratings(session, game)
+    await session.flush()
+    await notify_transaction(session, game.id)
+
+
+async def touch_activity(session: AsyncSession, game: Game) -> None:
+    game.activity_version += 1
+    await session.flush()
+    await notify_transaction(session, game.id)
+
+
+async def resign(session: AsyncSession, game: Game, user_id: UUID, now: datetime) -> None:
+    """Caller holds the write lock and has already settled any due flag."""
+    if game.status != GameStatus.ACTIVE:
+        raise HTTPException(409, GAME_ENDED)
+    if game.first_move_deadline is not None:
+        await end_game(session, game, "*", "aborted", now)
+        return
+    result = "0-1" if color_of(game, user_id) == "w" else "1-0"
+    await end_game(session, game, result, "resignation", now)
+
+
+async def draw(
+    session: AsyncSession, game: Game, user_id: UUID, action: str, now: datetime
+) -> None:
+    """Caller holds the write lock and has already settled any due flag."""
+    if game.kind != GameKind.MULTIPLAYER:
+        raise HTTPException(403, "Draw offers need another player")
+    if game.status != GameStatus.ACTIVE:
+        raise HTTPException(409, GAME_ENDED)
+    color = color_of(game, user_id)
+    theirs = game.draw_offer_from == opponent_color(color)
+    if action == "offer":
+        if game.ply_count < 2:
+            raise HTTPException(409, "Both players must move before a draw offer")
+        if theirs:
+            # Crossing offers agree.
+            await end_game(session, game, "1/2-1/2", "agreement", now)
+        elif game.draw_offer_from is None:
+            game.draw_offer_from = color
+            await touch_activity(session, game)
+        return
+    if not theirs:
+        raise HTTPException(409, "There is no draw offer from your opponent")
+    if action == "accept":
+        await end_game(session, game, "1/2-1/2", "agreement", now)
+    else:
+        game.draw_offer_from = None
+        await touch_activity(session, game)
+
+
+def time_control(game: Game) -> TimeControl:
+    for control, (initial, increment, _) in PRESETS.items():
+        if (initial, increment) == (game.initial_time_ms, game.increment_ms):
+            return control
+    raise HTTPException(409, "This time control cannot be replayed")
+
+
+def rematch_creates(game: Game, user_id: UUID) -> bool:
+    """Whether this player's rematch offer or accept would start a new game now."""
+    return (
+        game.kind == GameKind.MULTIPLAYER
+        and game.status != GameStatus.ACTIVE
+        and game.rematch_game_id is None
+        and user_id in (game.white_user_id, game.black_user_id)
+        and game.rematch_offer_from == opponent_color(color_of(game, user_id))
+    )
+
+
+async def rematch(
+    session: AsyncSession, game: Game, user_id: UUID, action: str, now: datetime
+) -> None:
+    """Caller holds the write lock, so concurrent accepts create one game."""
+    if game.kind != GameKind.MULTIPLAYER:
+        raise HTTPException(403, "Rematches need another player")
+    if game.status == GameStatus.ACTIVE:
+        raise HTTPException(409, "The game is still in progress")
+    if game.rematch_game_id is not None:
+        if action in ("offer", "accept"):
+            return
+        raise HTTPException(409, "The rematch has already started")
+    color = color_of(game, user_id)
+    theirs = game.rematch_offer_from == opponent_color(color)
+    if action == "offer" and not theirs:
+        if game.rematch_offer_from is None:
+            game.rematch_offer_from = color
+            await touch_activity(session, game)
+        return
+    if action in ("accept", "offer"):
+        if not theirs:
+            raise HTTPException(409, "There is no rematch offer from your opponent")
+        if game.white_user_id is None or game.black_user_id is None:
+            raise HTTPException(409, "Rematches need another player")
+        new = new_timed_game(
+            game.black_user_id, game.white_user_id, time_control(game), now, rated=False
+        )
+        session.add(new)
+        await session.flush()
+        game.rematch_game_id = new.id
+        game.rematch_offer_from = None
+    elif (action == "decline" and theirs) or (
+        action == "cancel" and game.rematch_offer_from == color
+    ):
+        game.rematch_offer_from = None
+    else:
+        raise HTTPException(409, "There is no matching rematch offer")
+    await touch_activity(session, game)

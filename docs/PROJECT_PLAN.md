@@ -45,7 +45,7 @@ that the current snapshot is ready for production deployment.
 | 8 | Matchmaking queue and ELO system | Implemented; checks in PHASE8.md |
 | 9 | Game history, replay viewer, PGN import/export | Native checks and contrast passed, Docker deferred (PHASE9.md) |
 | 10 | Minimax AI with alpha-beta pruning | Implemented, see PHASE10.md |
-| 11 | Spectators, chat, draw/resign/rematch | Pending |
+| 11 | Spectators, chat, draw/resign/rematch | Implemented, see PHASE11.md |
 | 12 | Leaderboard and profile pages | Pending |
 | 13 | Frontend tests and backend integration tests | Pending |
 | 14 | Security review and fixes | Pending |

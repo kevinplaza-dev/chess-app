@@ -27,6 +27,14 @@ def ranked_room(client: TestClient, control: str = "3+2") -> tuple[str, str, str
     return match["game_id"], first, second
 
 
+def present(ws: WebSocketTestSession, state: dict[str, Any]) -> dict[str, Any]:
+    """Skip states sent before the other player's join reached this socket."""
+    while not all(state["presence"].values()):
+        state = ws.receive_json()
+        assert state["type"] == "state", state
+    return state
+
+
 @contextmanager
 def sockets(
     client: TestClient, room: tuple[str, str, str], *, ratings: tuple[int, int] = (1200, 1200)
@@ -39,7 +47,7 @@ def sockets(
     ):
         a.send_json({"type": "auth", "token": first})
         b.send_json({"type": "auth", "token": second})
-        a_state, b_state = a.receive_json(), b.receive_json()
+        a_state, b_state = present(a, a.receive_json()), present(b, b.receive_json())
         assert a_state["rated"] and b_state["rated"]
         assert a_state["color"] != b_state["color"]
         assert (a_state["player_rating"], a_state["opponent_rating"]) == ratings

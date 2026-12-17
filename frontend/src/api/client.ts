@@ -35,7 +35,8 @@ export async function request<T>(
   }
   let body: unknown;
   try {
-    body = await response.json();
+    // 204 No Content has no body; callers pass z.undefined() for it.
+    body = response.status === 204 ? undefined : await response.json();
   } catch {
     throw new ApiError(response.status, "The server returned an unexpected response.");
   }

@@ -25,6 +25,8 @@ class Settings(BaseSettings):
     refresh_token_days: int = Field(default=30, ge=1, le=90)
     bcrypt_rounds: int = Field(default=12, ge=4, le=14)
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:5173"], min_length=1)
+    # A rated player absent this long while the opponent stays loses by abandonment.
+    forfeit_grace_seconds: int = Field(default=60, ge=1, le=3600)
 
     @property
     def secure_cookies(self) -> bool:

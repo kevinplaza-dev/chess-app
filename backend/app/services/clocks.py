@@ -5,15 +5,19 @@ import logging
 from datetime import datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import select, text
+from sqlalchemy import TextClause, delete, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.chess import Position
-from app.db.models import Game, GameKind, GameStatus, Speed, TimeControl
+from app.db.models import Game, GameKind, GamePresence, GameStatus, Speed, TimeControl
 from app.db.session import Database
 from app.services.notifications import GameNotifications, notify_transaction
 from app.services.ratings import settle_ratings
+
+# A player socket counts as live while its row was refreshed this recently.
+PRESENCE_WINDOW = timedelta(seconds=20)
+logger = logging.getLogger(__name__)
 
 PRESETS = {
     TimeControl.BULLET_1: (60000, 0, Speed.BULLET),
@@ -94,35 +98,60 @@ def has_mating_material(position: Position, color: str) -> bool:
     )
 
 
+def finish_game(game: Game, result: str, termination: str, now: datetime) -> None:
+    """End an active game. Exported from services.games; lives here so expire() can use it."""
+    game.status = GameStatus.ABORTED if termination == "aborted" else GameStatus.FINISHED
+    if termination == "aborted":
+        game.rated = False
+    game.result = result
+    game.termination = termination
+    game.ended_at = now
+    game.draw_offer_from = None
+    game.version += 1
+
+
 def expire(game: Game, now: datetime) -> bool:
     if game.turn_started_at is None or game.status != GameStatus.ACTIVE:
         return False
     if game.first_move_deadline is not None:
         if now < game.first_move_deadline:
             return False
-        game.status = GameStatus.ABORTED
-        game.result = "*"
-        game.termination = "aborted"
-        game.rated = False
-        game.ended_at = now
-        game.version += 1
+        finish_game(game, "*", "aborted", now)
         return True
     white, black = remaining(game, now)
     turn = game.current_fen.split()[1]
     if (white if turn == "w" else black) > 0:
         return False
-    winner = "b" if turn == "w" else "w"
     game.white_remaining_ms, game.black_remaining_ms = white, black
-    game.result = (
-        ("0-1" if winner == "b" else "1-0")
-        if has_mating_material(Position.from_fen(game.current_fen), winner)
-        else "1/2-1/2"
-    )
-    game.status = GameStatus.FINISHED
-    game.termination = "timeout"
-    game.ended_at = now
-    game.version += 1
+    finish_game(game, win_or_draw(game, "b" if turn == "w" else "w"), "timeout", now)
     return True
+
+
+def win_or_draw(game: Game, winner: str) -> str:
+    """The timeout rule: a winner without mating material only draws."""
+    if not has_mating_material(Position.from_fen(game.current_fen), winner):
+        return "1/2-1/2"
+    return "1-0" if winner == "w" else "0-1"
+
+
+def abandon(game: Game, color: str, now: datetime) -> None:
+    """`color` left a rated game for the whole grace period while the opponent stayed."""
+    game.white_remaining_ms, game.black_remaining_ms = remaining(game, now)
+    finish_game(game, win_or_draw(game, "b" if color == "w" else "w"), "abandoned", now)
+
+
+def forfeit_due(color: str, started_at: datetime, grace: timedelta) -> TextClause:
+    """SQL twin of services.games.forfeit(): `color` has no live row, the opponent has
+    one, and the grace period has run from the latest of leaving, the last refresh of
+    a stale row and this worker's start (so a crash restart gives a fresh window)."""
+    seat, other = ("white", "black") if color == "w" else ("black", "white")
+    rows = "FROM game_presence p WHERE p.game_id = games.id AND p.user_id = games.{}_user_id"
+    live = "EXISTS (SELECT 1 " + rows + " AND p.last_seen > clock_timestamp() - :window)"
+    return text(
+        f"NOT {live.format(seat)} AND {live.format(other)} AND GREATEST({seat}_gone_at, "
+        f"(SELECT max(p.last_seen) {rows.format(seat)}), :started) + :grace "
+        "<= clock_timestamp()"
+    ).bindparams(window=PRESENCE_WINDOW, started=started_at, grace=grace)
 
 
 async def sweep_once(database: Database, notifications: GameNotifications | None = None) -> None:
@@ -148,14 +177,67 @@ async def sweep_once(database: Database, notifications: GameNotifications | None
             )
         ).all()
         now = await database_now(session)
+        if database.clock_started_at is None:
+            database.clock_started_at = now
         for game in games:
             if expire(game, now):
                 await settle_ratings(session, game)
                 await notify_transaction(session, game.id)
                 changed.append(game.id)
+        await session.flush()
+        changed += await sweep_forfeits(
+            session, database.clock_started_at, timedelta(seconds=database.forfeit_grace_seconds)
+        )
+        # Rows left behind by a crashed process; live sockets refresh every few seconds.
+        stale = (
+            select(GamePresence.connection_id)
+            .where(GamePresence.last_seen < text("clock_timestamp() - interval '1 day'"))
+            .limit(100)
+            .with_for_update(skip_locked=True)
+        )
+        await session.execute(delete(GamePresence).where(GamePresence.connection_id.in_(stale)))
     if notifications is not None:
         for game_id in changed:
             notifications.notify(game_id)
+
+
+async def sweep_forfeits(
+    session: AsyncSession, started_at: datetime, grace: timedelta
+) -> list[UUID]:
+    """Forfeit rated players who left; run after the flag sweep so a due flag wins."""
+    due = [
+        (game, color)
+        for color in ("w", "b")
+        for game in await session.scalars(
+            select(Game)
+            .where(
+                Game.status == GameStatus.ACTIVE,
+                Game.rated.is_(True),
+                Game.kind == GameKind.MULTIPLAYER,
+                Game.first_move_deadline.is_(None),
+                forfeit_due(color, started_at, grace),
+            )
+            .limit(100)
+            .with_for_update(skip_locked=True)
+        )
+    ]
+    now = await database_now(session)
+    changed = []
+    for game, color in due:
+        game_id = game.id
+        try:
+            # One savepoint each: a failure leaves the other results intact.
+            async with session.begin_nested():
+                if not expire(game, now):
+                    abandon(game, color, now)
+                await settle_ratings(session, game)
+                await notify_transaction(session, game.id)
+        except Exception:
+            # Leaving the savepoint rolled it back; the other results stay intact.
+            logger.exception("Forfeit deferred: game %s failed", game_id)
+            continue
+        changed.append(game_id)
+    return changed
 
 
 async def clock_worker(database: Database, notifications: GameNotifications | None = None) -> None:
@@ -163,5 +245,5 @@ async def clock_worker(database: Database, notifications: GameNotifications | No
         try:
             await sweep_once(database, notifications)
         except SQLAlchemyError:
-            logging.getLogger(__name__).warning("Clock sweep deferred: database unavailable")
+            logger.warning("Clock sweep deferred: database unavailable")
         await asyncio.sleep(0.5)

@@ -9,7 +9,7 @@ Chess Room is an in-development web app for playing chess with other people. It 
 
 ![A rated 10+0 game in progress, with legal-move hints for the selected bishop, both players' clocks and ratings, and the move list](docs/images/game.png)
 
-> **Project status:** Active development — **Phase 10 completed**. The repository is a working development build, not yet a publicly deployed production service.
+> **Project status:** Active development — **Phase 11 completed**. The repository is a working development build, not yet a publicly deployed production service.
 
 ## Features
 
@@ -25,11 +25,13 @@ Chess Room is an in-development web app for playing chess with other people. It 
 - **Game history and replay:** Private game history, forward/back controls, direct move selection, and board flipping.
 - **PGN import/export:** Download completed games or import a validated main line into a separate personal, unrated archive.
 - **Computer opponent:** Minimax search with alpha-beta pruning and iterative deepening at three difficulty levels. Games are private, untimed and unrated, and the search runs in a separate worker process so it never blocks the server.
+- **Social play:** In-game chat with a basic word filter, draw offers, two-step resignation, rematches with colours swapped, and opponent online/offline status.
+- **Spectators:** Players share a secret watch link; signed-in viewers follow the game live on a read-only board.
+- **Disconnect forfeit:** In rated games, a player who leaves for 60 seconds while the opponent stays loses.
 - **Testing and validation:** Engine/perft tests, backend integration tests, frontend component tests, static checks, and network smoke-test scripts.
 
 ### Planned
 
-- Spectator mode, chat, draw offers, resignation, and rematches
 - Leaderboards and expanded user profiles
 - Further security/performance work and public deployment
 
@@ -112,15 +114,16 @@ docker compose --profile test run --build --rm frontend_test
 docker compose exec api alembic check
 ```
 
-**Phase 10 verification:**
+**Phase 11 verification:**
 
-- 587 backend tests passed; nine optional deep-perft cases skipped (run them with `--runslow`)
-- 80 frontend tests passed
+- 673 backend tests passed; nine optional deep-perft cases skipped (run them with `--runslow`)
+- 128 frontend tests passed
 - Production frontend build, Ruff, mypy, and Alembic checks passed
-- Real-server tests covered matchmaking, rated play, PGN round trips, archive privacy, move delivery, and computer replies
-- Board, game, history, computer, and contrast browser smoke tests pass in Chromium
+- Migration 0006 round trip, chat, draw, resign, rematch, spectator and forfeit integration tests passed
+- Board, game, history, computer, contrast, and social (players plus spectator) browser smoke tests pass in Chromium
+- Opponent move delivery stays under 100 ms across one and two workers
 
-See [`docs/PHASE10.md`](docs/PHASE10.md) for exact commands, measurements and limitations.
+See [`docs/PHASE11.md`](docs/PHASE11.md) for exact commands, measurements and limitations.
 
 ## Repository layout
 
@@ -148,7 +151,7 @@ chess-app/
 
 ## Current limitations
 
-This is a development-stage portfolio project. Spectator/chat features, draw offers and resignation, full public deployment, and some production hardening are future work. PGN import saves one standard-chess main line at a time; comments and variations are discarded, and size/work limits apply. Matchmaking currently prioritizes correctness over high-throughput queue scaling. Read [`docs/PHASE10.md`](docs/PHASE10.md) and [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md) for the current boundaries.
+This is a development-stage portfolio project. Full public deployment and some production hardening are future work. PGN import saves one standard-chess main line at a time; comments and variations are discarded, and size/work limits apply. Matchmaking currently prioritizes correctness over high-throughput queue scaling. Read [`docs/PHASE11.md`](docs/PHASE11.md) and [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md) for the current boundaries.
 
 ## How it was built
 
@@ -157,7 +160,8 @@ Built with AI coding assistants. I designed the phase plan, set the requirements
 ## Project documentation
 
 - [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md) — goals, milestones, and remaining phases
-- [`docs/PHASE10.md`](docs/PHASE10.md) — computer opponent, search design, and current verification
+- [`docs/PHASE11.md`](docs/PHASE11.md) — spectators, chat, draws, resignation, rematch, and current verification
+- [`docs/PHASE10.md`](docs/PHASE10.md) — computer opponent and search design
 - [`docs/PHASE9.md`](docs/PHASE9.md) — game history, replay, and PGN
 - [`docs/PHASE8.md`](docs/PHASE8.md) — current matchmaking/rating implementation and verification
 - [`docs/PHASE7.md`](docs/PHASE7.md) — persistent clocks and opening deadlines

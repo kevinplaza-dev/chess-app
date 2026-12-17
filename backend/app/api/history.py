@@ -19,6 +19,8 @@ from app.services.rate_limit import enforce_rate_limit
 
 router = APIRouter(prefix="/api/v1/history", tags=["history and PGN"])
 Source = Literal["online", "import"]
+# Resignation, agreement and board endings are "normal".
+PGN_TERMINATIONS = {"aborted": "abandoned", "abandoned": "abandoned", "timeout": "time forfeit"}
 
 
 class HistoryItem(BaseModel):
@@ -248,11 +250,7 @@ async def load_replay(session: SessionDep, user: UserDep, source: Source, game_i
             "TimeControl": f"{game.initial_time_ms // 1000}+{game.increment_ms // 1000}"
             if game.turn_started_at is not None
             else "-",
-            "Termination": "abandoned"
-            if game.status == GameStatus.ABORTED
-            else "time forfeit"
-            if game.termination == "timeout"
-            else "normal",
+            "Termination": PGN_TERMINATIONS.get(game.termination or "", "normal"),
         }
         changes = (
             await session.scalars(

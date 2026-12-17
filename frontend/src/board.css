@@ -61,6 +61,39 @@
 .board-loading { aspect-ratio: 1; background: var(--subtle); display: grid; place-items: center; }
 .promotion-dialog { margin: auto; max-width: min(440px, calc(100% - 32px)); border: 1px solid var(--line); border-radius: 16px; padding: 24px; background: var(--surface); color: var(--text); }
 .promotion-dialog::backdrop { background: #102018aa; }.promotion-dialog p { margin-top: 12px; }.promotion-options { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 24px; }
+/* Phase 11: actions, banners, chat and spectators. Colours come from the shared semantic tokens. */
+/* Actions, banners and notes lead the sidebar so they sit above the fold on desktop and follow the board on phones. */
+.game-controls { display: grid; gap: 12px; margin-bottom: 20px; }
+.game-controls:empty { display: none; }
+.game-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.game-actions .button-primary { min-height: 42px; padding: 10px 17px; }
+.actions-reason { flex-basis: 100%; }
+.game-banners { display: grid; gap: 6px; font-size: .875rem; }
+.board-sidebar .game-banners p { font-size: .875rem; line-height: 1.6; }
+.board-sidebar .game-banner { color: var(--accent); font-weight: 650; }
+.game-notes { display: grid; gap: 4px; }
+.board-sidebar .game-notes p, .board-sidebar .actions-reason { font-size: .75rem; line-height: 1.6; }
+.presence-line, .forfeit-timer { color: var(--muted); }
+.forfeit-timer { font-weight: 650; font-variant-numeric: tabular-nums; }
+.watch-result { color: var(--muted); font-size: .9rem; margin-top: 2px; }
+.watch-page .practice-heading h1 { overflow-wrap: anywhere; min-width: 0; }
+.game-chat, .spectator-panel { border-top: 1px solid var(--line); margin-top: 24px; padding-top: 16px; display: grid; gap: 8px; min-width: 0; }
+.board-sidebar .game-chat h2, .board-sidebar .spectator-panel h2 { font-size: 1rem; }
+.chat-log { max-height: 30dvh; min-height: 48px; overflow-y: auto; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); font-size: .875rem; line-height: 1.6; overflow-wrap: anywhere; }
+.chat-list { margin: 0; padding: 0; list-style: none; }
+.board-sidebar .chat-empty { color: var(--muted); font-size: .8rem; line-height: 1.6; }
+.chat-author { font-weight: 650; }
+.chat-form { display: grid; gap: 6px; }
+.chat-form label, .spectator-panel label { font-size: .85rem; font-weight: 650; }
+.chat-entry, .watch-link-row { display: flex; gap: 8px; min-width: 0; }
+.chat-entry .field, .watch-link-row .field { flex: 1 1 auto; min-width: 0; }
+.chat-entry .button-quiet, .watch-link-row .button-quiet { flex: none; }
+/* Quiet buttons beside a field share its resting boundary, as on the history page. */
+.chat-entry .button-quiet:not(:disabled), .watch-link-row .button-quiet:not(:disabled) { border-color: var(--field-line); }
+.chat-entry .button-quiet:hover:not(:disabled), .watch-link-row .button-quiet:hover:not(:disabled) { border-color: var(--muted); }
+.chat-mute { display: inline-flex; align-items: center; gap: 8px; font-size: .85rem; }
+.chat-mute input { width: 18px; height: 18px; accent-color: var(--accent); }
+.spectator-panel .field-error, .chat-form .field-error { font-size: .8rem; }
 @media (max-width: 900px) { .practice-layout { gap: 24px; } }
 @media (max-width: 767px) {
   .room-options { grid-template-columns: minmax(0, 440px); gap: 32px; }
@@ -70,6 +103,7 @@
   .board-toolbar { position: sticky; top: 0; z-index: 5; background: var(--page); flex-wrap: wrap; padding-block: 8px; gap: 8px; }
   .board-actions { gap: 6px; }
   .board-actions button { padding-inline: 12px; }
+  .game-actions .button-primary, .game-actions .button-quiet { padding-inline: 12px; }
   .practice-heading { flex-wrap: wrap; gap: 8px; }
   .board-shell .header-inner { flex-wrap: wrap; gap: 12px; padding-block: 8px; }
   .board-shell .main-nav { gap: 12px; }

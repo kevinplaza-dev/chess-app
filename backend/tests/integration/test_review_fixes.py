@@ -30,6 +30,7 @@ def test_first_moves_start_clocks_and_names(auth_client: TestClient) -> None:
         assert 0 < state["clock"]["first_move_ms"] <= 30000
         b.send_json({"type": "auth", "token": black})
         assert b.receive_json()["opponent"] == "whiteplayer"
+        assert w.receive_json()["presence"]["black"] is True
         for version, uci in enumerate(["e2e4", "e7e5"]):
             (w if version == 0 else b).send_json(
                 {"type": "move", "version": version, "request_id": str(uuid4()), "uci": uci}
