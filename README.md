@@ -1,6 +1,6 @@
 # Chess Room
 
-[![CI](https://github.com/kplaza1009-create/chess-app/actions/workflows/ci.yml/badge.svg)](https://github.com/kplaza1009-create/chess-app/actions/workflows/ci.yml)
+[![CI](https://github.com/kevinplaza-dev/chess-app/actions/workflows/ci.yml/badge.svg)](https://github.com/kevinplaza-dev/chess-app/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 **A full-stack, real-time multiplayer chess application built with React, TypeScript, Python, FastAPI, and PostgreSQL.**
