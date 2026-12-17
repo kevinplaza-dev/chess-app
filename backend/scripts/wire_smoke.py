@@ -2,6 +2,8 @@
 
 Creates two test accounts and one unrated game. Use only a development database.
 Run from backend: python scripts/wire_smoke.py
+
+The other *_smoke.py scripts import their HTTP and WebSocket helpers from here.
 """
 
 import json
@@ -11,7 +13,7 @@ from typing import Any
 from urllib.request import HTTPCookieProcessor, Request, build_opener
 from uuid import uuid4
 
-from websockets.sync.client import connect
+from websockets.sync.client import ClientConnection, connect
 
 BASE = os.getenv("SMOKE_API_URL", "http://127.0.0.1:8000")
 ORIGIN = "http://localhost:5173"
@@ -37,43 +39,66 @@ def account(name: str) -> str:
         return str(json.load(response)["access_token"])
 
 
+def api(
+    path: str,
+    token: str,
+    data: dict[str, Any] | None = None,
+    *,
+    base: str = BASE,
+    method: str | None = None,
+) -> Any:
+    """Call /api/v1{path} with a bearer token; POST when data is given, else GET."""
+    request = Request(
+        f"{base}/api/v1{path}",
+        data=json.dumps(data).encode() if data is not None else None,
+        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+        method=method,
+    )
+    with build_opener().open(request, timeout=15) as response:
+        return json.load(response)
+
+
+def ws_url(game_id: str, base: str = BASE) -> str:
+    return base.replace("http", "ws", 1) + f"/api/v1/games/{game_id}/ws"
+
+
+def send_move(ws: ClientConnection, version: int, uci: str) -> dict[str, Any]:
+    """Send a versioned move with a fresh request id and return the frame sent."""
+    frame = {"type": "move", "version": version, "request_id": str(uuid4()), "uci": uci}
+    ws.send(json.dumps(frame))
+    return frame
+
+
+def state(ws: ClientConnection, min_version: int | None = None) -> dict[str, Any]:
+    """Return the next state frame, skipping heartbeats.
+
+    Without min_version any other frame fails the check. With it, error frames fail
+    and other frames and states below that version are skipped.
+    """
+    while True:
+        message = json.loads(ws.recv(timeout=10))
+        if message["type"] == "heartbeat":
+            continue
+        if min_version is None:
+            assert message["type"] == "state", message
+        else:
+            assert message["type"] != "error", message
+            if message["type"] != "state" or message["version"] < min_version:
+                continue
+        return dict(message)
+
+
 def main() -> None:
     suffix = uuid4().hex[:12]
     white, black = account("w_" + suffix), account("b_" + suffix)
-    request = Request(
-        BASE + "/api/v1/games",
-        data=json.dumps({"opponent": "b_" + suffix}).encode(),
-        headers={"Content-Type": "application/json", "Authorization": f"Bearer {white}"},
-    )
-    with build_opener().open(request, timeout=10) as response:
-        game_id = json.load(response)["id"]
-    url = (
-        BASE.replace("http://", "ws://").replace("https://", "wss://")
-        + f"/api/v1/games/{game_id}/ws"
-    )
-
-    def state(ws: Any) -> dict[str, Any]:
-        while True:
-            result = json.loads(ws.recv(timeout=10))
-            if result["type"] != "heartbeat":
-                assert result["type"] == "state", result
-                return dict(result)
-
+    game_id = api("/games", white, {"opponent": "b_" + suffix})["id"]
+    url = ws_url(game_id)
     with connect(url, origin=ORIGIN, proxy=None) as w, connect(url, origin=ORIGIN, proxy=None) as b:
         w.send(json.dumps({"type": "auth", "token": white}))
         b.send(json.dumps({"type": "auth", "token": black}))
         assert state(w)["version"] == state(b)["version"] == 0
         for version, uci in enumerate(["f2f3", "e7e5", "g2g4", "d8h4"]):
-            (w if version % 2 == 0 else b).send(
-                json.dumps(
-                    {
-                        "type": "move",
-                        "version": version,
-                        "request_id": str(uuid4()),
-                        "uci": uci,
-                    }
-                )
-            )
+            send_move(w if version % 2 == 0 else b, version, uci)
             latest = state(w)
             assert latest["version"] == state(b)["version"] == version + 1
         assert latest["result"] == "0-1"
