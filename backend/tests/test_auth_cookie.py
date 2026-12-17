@@ -8,7 +8,7 @@ import pytest
 from fastapi import Response
 from pydantic import SecretStr
 
-from app.api.auth import set_refresh_cookie
+from app.api.dependencies import set_refresh_cookie
 from app.config import Settings
 from app.schemas.auth import AuthResponse, UserResponse
 from app.services.auth import IssuedSession
@@ -22,7 +22,7 @@ def test_cookie_expiration_preserves_instant(
 ) -> None:
     now = datetime(2026, month, 15, 12, tzinfo=UTC)
     expires = (now + timedelta(days=1)).astimezone(ZoneInfo(zone))
-    monkeypatch.setattr("app.api.auth.utc_now", lambda: now)
+    monkeypatch.setattr("app.api.dependencies.utc_now", lambda: now)
     security = Security(
         Settings(
             database_url=SecretStr("postgresql+psycopg://test:test@localhost/chess_test"),

@@ -14,10 +14,10 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.auth import clear_refresh_cookie
 from app.api.auth import router as auth_router
 from app.api.avatars import router as avatars_router
 from app.api.board import router as board_router
+from app.api.dependencies import clear_refresh_cookie
 from app.api.games import router as games_router
 from app.api.history import router as history_router
 from app.api.leaderboard import router as leaderboard_router

@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.dependencies import SecurityDep, SessionDep, UserDep, session_user
+from app.api.dependencies import SecurityDep, SessionDep, UserDep, client_address, session_user
 from app.api.sockets import (
     TOTAL_SOCKETS,
     USER_SOCKETS,
@@ -258,7 +258,7 @@ async def game_socket(ws: WebSocket, game_id: UUID) -> None:
         key = "pending"
         claim_slot(slots, key)
         async with database.sessions() as session:
-            address = ws.client.host if ws.client else "unknown"
+            address = client_address(ws)
             await enforce_rate_limit(session, security.throttle_key("ws-open", address), 60, 60)
         await ws.accept()
         accepted = True

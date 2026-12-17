@@ -109,6 +109,16 @@ def test_csrf_missing_forged_and_wrong_origin(auth_client: TestClient) -> None:
         )
 
 
+def test_oversized_csrf_header_is_forbidden(auth_client: TestClient) -> None:
+    csrf = auth_client.get("/api/v1/auth/csrf").json()["csrf_token"]
+    for header in [csrf + "0" * 200, "0" * 4000]:
+        response = auth_client.post(
+            "/api/v1/auth/register", json=ACCOUNT, headers={"X-CSRF-Token": header}
+        )
+        assert response.status_code == 403
+        assert response.json()["detail"] == "Security check failed. Refresh the page and try again."
+
+
 def test_refresh_rotation_and_reuse_revokes_family(auth_client: TestClient) -> None:
     first = register(auth_client)
     original_cookie = auth_client.cookies["chess_refresh"]
@@ -274,6 +284,27 @@ def test_disabled_user_cannot_access_or_refresh(auth_client: TestClient) -> None
     engine.dispose()
     assert me(auth_client, result["access_token"]).status_code == 401
     assert mutation(auth_client, "refresh").status_code == 401
+
+
+def test_refresh_expiry_uses_database_clock(
+    auth_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    result = register(auth_client)
+    engine = create_engine(os.environ["TEST_DATABASE_URL"])
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE refresh_sessions SET created_at = created_at - interval '1 day',"
+                " expires_at = clock_timestamp() - interval '1 second'"
+            )
+        )
+    engine.dispose()
+    # An application clock running behind the database must not revive an expired family.
+    monkeypatch.setattr(
+        "app.services.auth.utc_now", lambda: datetime.now(UTC) - timedelta(hours=1)
+    )
+    assert mutation(auth_client, "refresh").status_code == 401
+    assert me(auth_client, result["access_token"]).status_code == 401
 
 
 @pytest.mark.parametrize("auth_client", ["production"], indirect=True)

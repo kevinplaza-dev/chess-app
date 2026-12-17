@@ -15,7 +15,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.types import Message
 
-from app.api.dependencies import SecurityDep, SessionDep, UserDep, session_user
+from app.api.dependencies import SecurityDep, SessionDep, UserDep, client_address, session_user
 from app.api.sockets import (
     TOTAL_SOCKETS,
     USER_SOCKETS,
@@ -118,7 +118,7 @@ async def watch_socket(ws: WebSocket, game_id: UUID) -> None:
         ws.app.state.spectator_connections += 1
         counted = True
         async with database.sessions() as session:
-            address = ws.client.host if ws.client else "unknown"
+            address = client_address(ws)
             await enforce_rate_limit(session, security.throttle_key("ws-open", address), 60, 60)
         await ws.accept()
         accepted = True
