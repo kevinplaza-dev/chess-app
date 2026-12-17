@@ -149,6 +149,30 @@ describe("authentication session", () => {
     expect(fetchMock.mock.calls.filter(([path]) => String(path).endsWith("/refresh"))).toHaveLength(1);
   });
 
+  it("fails locally instead of sending an empty token after another request signed the user out", async () => {
+    let finishSecond = (_response: Response): void => { throw new Error("Not initialized"); };
+    const delayed = new Promise<Response>((resolve) => { finishSecond = resolve; });
+    const fetchMock = vi.fn<typeof fetch>(async (input) => {
+      const path = String(input);
+      if (path.endsWith("/csrf")) return json({ csrf_token: "test-csrf" });
+      if (path.endsWith("/login")) return json(authResult);
+      if (path.endsWith("/second")) return delayed;
+      return json({ detail: "Expired" }, 401);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const session = new AuthSession();
+    await session.login({ email: "kevin@example.com", password: "a safe passphrase" });
+    const second = session.authorized("/second", userSchema);
+    // The first request's 401 and failed refresh clear the token while the second is still in flight.
+    await expect(session.authorized("/first", userSchema)).rejects.toMatchObject({ status: 401 });
+    expect(session.getSnapshot().status).toBe("anonymous");
+    finishSecond(json({ detail: "Expired" }, 401));
+    await expect(second).rejects.toMatchObject({ status: 401, message: "Please sign in again." });
+    const authHeaders = fetchMock.mock.calls.map(([, options]) => new Headers(options?.headers).get("Authorization"));
+    expect(authHeaders).not.toContain("Bearer ");
+    expect(fetchMock.mock.calls.filter(([path]) => String(path).endsWith("/second"))).toHaveLength(1);
+  });
+
   it("synchronizes login and logout between tabs without broadcasting tokens", async () => {
     const messages: unknown[] = [];
     class Channel {
