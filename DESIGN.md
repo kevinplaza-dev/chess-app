@@ -1,6 +1,6 @@
 ---
 name: Chess Room
-description: 'The implemented account interface: green-tinted surfaces, clear forms, and quiet chess imagery.'
+description: 'Chess Room look: green-tinted surfaces, clear forms, board and themes, and optional animated effects.'
 colors:
   page: '#f4f6f2'
   surface: '#fcfdfb'
@@ -113,7 +113,7 @@ colors:
   nitro-board-coord-light: '#2a1a66'
   nitro-board-coord-dark: '#ffffff'
   nitro-board-coord-strong: '#ffffff'
-  nitro-board-last: '#f0abfc66'
+  nitro-board-last: '#c026d366'
   nitro-board-last-outline: '#1e1147'
   nitro-board-selected: '#67e8f9'
   nitro-board-check: '#ff4d6d'
@@ -254,7 +254,7 @@ components:
 
 **Creative North Star: "A focused chess club"**
 
-The focused chess club is the working implementation assumption behind the current account interface. It was stated after an optional preference question received no answer; it is not a user-selected identity or a saved personal Taste preference. This document records the account interface; the board, game, history, and computer screens follow the same tokens and are styled in `frontend/src/board.css` and `frontend/src/history.css` (see docs/PHASE5.md, PHASE9.md, and PHASE10.md).
+The focused chess club is the working implementation assumption behind the current account interface. It was stated after an optional preference question received no answer; it is not a user-selected identity or a saved personal Taste preference. This document records the account interface, the board and game screens, the themes, and the animated effects. All styling is hand-written CSS (no Tailwind) built on the tokens below; the board, game, history, and computer screens are styled in `frontend/src/board.css` and `frontend/src/history.css` (see docs/PHASE5.md, PHASE9.md, and PHASE10.md).
 
 By default (the Classic theme), Chess Room pairs a single green accent with green-tinted neutral surfaces, self-hosted Manrope, and a small set of flat controls. Two optional themes, Gilded and Nitro, swap the same semantic tokens for gold and neon-violet values; they are chosen on `/appearance` and described in Themes below. Spacing gives headings and forms room to breathe while rating rows remain compact. A generated knight photograph is decorative context. No visual anti-reference was confirmed.
 
@@ -262,7 +262,7 @@ By default (the Classic theme), Chess Room pairs a single green accent with gree
 
 - One type family, with weight and scale carrying hierarchy.
 - System light and dark schemes using the same semantic color roles; Nitro is the one theme that is always dark.
-- Flat, still surfaces in Classic, visible field boundaries, and restrained control feedback. Decorative motion exists only as an opt-in for Gilded and Nitro.
+- Flat, still surfaces in Classic, visible field boundaries, and restrained control feedback. All motion is opt-in through the Animated effects switch: with it on, pieces lift and slide in every theme, including Classic, while decorative motion (sheen, glow, spinning frame) belongs only to Gilded and Nitro.
 - Rounded controls and containers, with a circular initial avatar.
 - Semantic forms, useful focus movement, and truthful account states.
 
@@ -398,7 +398,7 @@ One set of values for both system schemes:
 
 Nitro also defines `--fx-neon`, a conic gradient (pink, violet, cyan, yellow) driven by the registered `--fx-angle` property, and gives the primary button a violet-to-pink gradient fill.
 
-**The Contrast Rule.** Every theme, in every scheme it supports, must keep text and coordinates at 4.5:1 or better against their background (3:1 for large headings), and pieces, square indicators (last move, selection, focus) and other non-text controls at 3:1 or better. These are the thresholds `frontend/scripts/history-contrast.mjs` applies. That script emulates the system light and dark schemes and does not choose a theme, so as written it measures Classic; a new or changed theme needs its own run with the theme saved first (see `docs/THEMES.md`).
+**The Contrast Rule.** Every theme, in every scheme it supports, must keep text and coordinates at 4.5:1 or better against their background (3:1 for large headings), and pieces, square indicators (last move, selection, focus) and other non-text controls at 3:1 or better. These are the thresholds `frontend/scripts/history-contrast.mjs` applies. That script emulates the system light and dark schemes and measures Classic by default; check another theme by passing it in the `APPEARANCE` environment variable, for example `APPEARANCE='{"theme":"nitro","pieces":"classic","effects":false}' node scripts/history-contrast.mjs` (see `docs/THEMES.md`).
 
 ## Typography
 

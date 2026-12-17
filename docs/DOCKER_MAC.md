@@ -40,13 +40,17 @@ A version number means the engine answered. Continue to step 2.
 
 ## 2. Open the right folder
 
-1. In Finder open **Downloads**. Double-click the latest phase ZIP once.
-   Look inside the extracted folder for **compose.yaml**, **backend**,
-   **frontend**, **docs** and **scripts** together. That is the project root.
-2. Keep the previous project folder intact. Open Terminal. Type `cd` then
-   **one space**. Drag the new project root folder from Finder into Terminal.
-   Press Return. Terminal now runs commands inside that folder.
-3. Check the folder and tools.
+1. Open Terminal and clone the repository, then move into it:
+
+   ```bash
+   git clone https://github.com/kevinplaza-dev/chess-app.git
+   cd chess-app
+   ```
+
+   The `chess-app` folder holds **compose.yaml**, **backend**, **frontend**,
+   **docs** and **scripts** together. That is the project root. If you already
+   have a clone, run `git pull` inside it instead.
+2. Check the folder and tools.
 
 ```bash
 ls compose.yaml backend/Dockerfile frontend/Dockerfile
@@ -54,10 +58,10 @@ docker compose version
 python3 --version
 ```
 
-If the first command says **No such file or directory**, repeat the drag step
-with the folder containing `compose.yaml`. If Python is missing, install
+If the first command says **No such file or directory**, `cd` into the folder
+containing `compose.yaml`. If Python is missing, install
 [Python 3.12 for macOS](https://www.python.org/downloads/macos/), reopen
-Terminal and repeat the drag step.
+Terminal and `cd` back into the project folder.
 
 ## 3. Choose how to handle your database
 
@@ -75,7 +79,7 @@ empty. If an old copy is running, stop its services before step 4 to free
 the ports. Use Docker Desktop's **Containers** tab to stop just that project.
 
 **Upgrading an existing local database** — back up the existing database
-before upgrading. In a separate Terminal tab, use the drag step on the old
+before upgrading. In a separate Terminal tab, `cd` into the old project
 folder and run `docker compose ls -a`. Note the old project name in the
 NAME column. If you used `-p`, use that original name. With the old database
 running, use the correct project name in place of `chess-app` below.

@@ -42,7 +42,7 @@ const clockSchema = z.object({
   initial_ms: z.number().positive(), increment_ms: z.number().nonnegative(),
 });
 
-// Phase 11 fields are optional so an older server's state frames still parse.
+// These fields are optional so state frames that omit them still parse.
 export const gameStateSchema = z.object({
   type: z.literal("state"), id: z.uuid(), version: z.number().int().nonnegative(),
   color: colorSchema, result: resultSchema,

@@ -1,4 +1,4 @@
-"""Phase 3 acceptance checks. The comprehensive perft suite follows in Phase 4."""
+"""Core engine rule checks; perft lives in test_perft.py."""
 
 import pytest
 
