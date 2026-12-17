@@ -9,11 +9,18 @@ from fastapi.testclient import TestClient
 from app.db.models import Game
 from app.services import clocks
 from app.services.clocks import sweep_once
-from tests.integration.test_computer import create
-from tests.integration.test_games import room
-from tests.integration.test_matchmaking import bearer, execute, player
-from tests.integration.test_rated_games import ranked_room, rating_rows
-from tests.integration.test_social_play import HISTORY, connect, frame, game_row
+from tests.integration.helpers import (
+    bearer,
+    connect,
+    create,
+    execute,
+    frame,
+    game_row,
+    player,
+    ranked_room,
+    rating_rows,
+    room,
+)
 
 AGO = "clock_timestamp() - make_interval(secs => :seconds)"
 
@@ -141,7 +148,7 @@ def test_forfeit_after_grace_settles_once(auth_client: TestClient) -> None:
         assert final["forfeit"] is None and final["rating_change"] is not None
     assert execute("SELECT count(*) FROM rating_changes WHERE game_id=:id", id=game_id) == [(2,)]
     assert rating_rows() == [(1184, 0, 1, 0), (1216, 1, 0, 0)]
-    detail = auth_client.get(f"{HISTORY}/online/{game_id}", headers=bearer(white)).json()
+    detail = auth_client.get(f"/api/v1/history/online/{game_id}", headers=bearer(white)).json()
     assert detail["termination"] == "abandoned"
     assert detail["headers"]["Termination"] == "abandoned"
     assert detail["pgn"].rstrip().endswith("1-0")

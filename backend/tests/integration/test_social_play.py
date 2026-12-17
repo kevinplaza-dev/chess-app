@@ -3,79 +3,38 @@
 import asyncio
 import json
 import time
-from collections.abc import Iterator
-from contextlib import contextmanager
-from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from starlette.testclient import WebSocketTestSession
 from starlette.websockets import WebSocketDisconnect
 
 from app.db.models import Game
 from app.services.chat import post_message
 from app.services.clocks import database_now, sweep_once
 from app.services.games import locked_game, rematch
-from tests.integration.test_computer import create
-from tests.integration.test_games import ORIGIN, register, room
-from tests.integration.test_matchmaking import bearer, execute, player
-from tests.integration.test_rated_games import (
+from tests.integration.helpers import (
+    bearer,
+    both,
+    connect,
+    create,
+    error,
+    execute,
+    frame,
+    game_row,
+    move,
     moves,
-    present,
+    pair,
+    player,
     ranked_room,
     rating_rows,
+    register,
+    room,
     sockets,
+    user_id,
 )
 
 HISTORY = "/api/v1/history"
-
-
-def frame(ws: WebSocketTestSession, kind: str = "state") -> dict[str, Any]:
-    message = ws.receive_json()
-    assert message["type"] == kind, message
-    return dict(message)
-
-
-def error(ws: WebSocketTestSession, code: str) -> dict[str, Any]:
-    message = frame(ws, "error")
-    assert message["code"] == code, message
-    assert message["message"]
-    return frame(ws)
-
-
-@contextmanager
-def connect(client: TestClient, game_id: str, token: str) -> Iterator[WebSocketTestSession]:
-    with client.websocket_connect(f"/api/v1/games/{game_id}/ws", headers={"Origin": ORIGIN}) as ws:
-        ws.send_json({"type": "auth", "token": token})
-        yield ws
-
-
-@contextmanager
-def pair(
-    client: TestClient, game: tuple[str, str, str]
-) -> Iterator[tuple[WebSocketTestSession, WebSocketTestSession]]:
-    game_id, white, black = game
-    with connect(client, game_id, white) as w, connect(client, game_id, black) as b:
-        assert present(w, frame(w))["color"] == "w"
-        assert present(b, frame(b))["color"] == "b"
-        yield w, b
-
-
-def move(version: int, uci: str) -> dict[str, Any]:
-    return {"type": "move", "version": version, "request_id": str(uuid4()), "uci": uci}
-
-
-def both(w: WebSocketTestSession, b: WebSocketTestSession) -> tuple[dict[str, Any], ...]:
-    return frame(w), frame(b)
-
-
-def user_id(name: str) -> UUID:
-    return UUID(str(execute("SELECT id FROM users WHERE username=:name", name=name)[0][0]))
-
-
-def game_row(game_id: str, columns: str) -> tuple[Any, ...]:
-    return execute(f"SELECT {columns} FROM games WHERE id=:id", id=game_id)[0]
 
 
 def finished_room(client: TestClient) -> tuple[str, str, str]:

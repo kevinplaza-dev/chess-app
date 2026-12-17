@@ -9,21 +9,12 @@ import jwt
 import pytest
 from fastapi.testclient import TestClient
 from httpx2 import Response
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
 
 from app.services.security import utc_now
+from tests.integration.helpers import execute, mutation
 
 ACCOUNT = {"username": "Kevin", "email": "Kevin@example.com", "password": "a safe passphrase 2026"}
-
-
-def mutation(client: TestClient, action: str, data: dict[str, str] | None = None) -> Response:
-    csrf = client.get("/api/v1/auth/csrf")
-    assert csrf.status_code == 200
-    return client.post(
-        f"/api/v1/auth/{action}",
-        json=data,
-        headers={"X-CSRF-Token": csrf.json()["csrf_token"]},
-    )
 
 
 def register(client: TestClient) -> dict[str, Any]:
@@ -246,11 +237,8 @@ def test_cookie_flags_and_secret_storage(auth_client: TestClient) -> None:
     )
     cookie = response.headers["set-cookie"]
     assert "HttpOnly" in cookie and "SameSite=lax" in cookie and "Path=/" in cookie
-    engine = create_engine(os.environ["TEST_DATABASE_URL"])
-    with engine.connect() as connection:
-        password_hash = connection.scalar(text("SELECT password_hash FROM users"))
-        stored_token = connection.scalar(text("SELECT token_hash FROM refresh_sessions"))
-    engine.dispose()
+    password_hash = execute("SELECT password_hash FROM users")[0][0]
+    stored_token = execute("SELECT token_hash FROM refresh_sessions")[0][0]
     assert password_hash.startswith("$2b$") and password_hash != ACCOUNT["password"]
     assert len(stored_token) == 64 and stored_token != auth_client.cookies["chess_refresh"]
 
@@ -268,10 +256,7 @@ def test_new_login_replaces_current_cookie_session(auth_client: TestClient) -> N
 
 def test_disabled_user_cannot_access_or_refresh(auth_client: TestClient) -> None:
     result = register(auth_client)
-    engine = create_engine(os.environ["TEST_DATABASE_URL"])
-    with engine.begin() as connection:
-        connection.execute(text("UPDATE users SET is_active = false"))
-    engine.dispose()
+    execute("UPDATE users SET is_active = false")
     assert me(auth_client, result["access_token"]).status_code == 401
     assert mutation(auth_client, "refresh").status_code == 401
 

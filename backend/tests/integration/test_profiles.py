@@ -6,9 +6,17 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.db.models import START_FEN
-from tests.integration.test_leaderboard import board, seed_player, set_rating
-from tests.integration.test_matchmaking import bearer, execute, player
-from tests.integration.test_rated_games import moves, ranked_room, sockets
+from tests.integration.helpers import (
+    bearer,
+    board,
+    execute,
+    moves,
+    player,
+    ranked_room,
+    seed_player,
+    set_rating,
+    sockets,
+)
 
 PATH = "/api/v1/users"
 

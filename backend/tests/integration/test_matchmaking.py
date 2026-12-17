@@ -1,48 +1,13 @@
-import os
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, text
 from sqlalchemy.exc import IntegrityError
 
 from app.main import create_app
-from tests.integration.test_games import ORIGIN, register
+from tests.integration.helpers import bearer, execute, mutation, player, queue
 
 PATH = "/api/v1/matchmaking"
-
-
-def bearer(token: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {token}"}
-
-
-def player(client: TestClient, name: str) -> str:
-    client.cookies.clear()
-    return register(client, name)
-
-
-def queue(
-    client: TestClient, token: str, control: str = "3+2", *, method: str = "POST", ticket: str = ""
-) -> dict[str, Any]:
-    response = client.request(
-        method,
-        PATH + (f"/{ticket}" if ticket else ""),
-        headers=bearer(token),
-        json={"time_control": control} if method == "POST" else None,
-    )
-    assert response.status_code == 200, response.text
-    return dict(response.json())
-
-
-def execute(sql: str, **parameters: object) -> list[tuple[Any, ...]]:
-    engine = create_engine(os.environ["TEST_DATABASE_URL"])
-    try:
-        with engine.begin() as connection:
-            result = connection.execute(text(sql), parameters)
-            return [tuple(row) for row in result] if result.returns_rows else []
-    finally:
-        engine.dispose()
 
 
 def test_queue_requires_auth_and_accepts_only_presets(auth_client: TestClient) -> None:
@@ -57,7 +22,8 @@ def test_queue_requires_auth_and_accepts_only_presets(auth_client: TestClient) -
 def test_queue_pairing_is_atomic_across_two_apps(auth_client: TestClient) -> None:
     alice, bob = (player(auth_client, name) for name in ("alice", "bobby"))
     settings = auth_client.app.state.security.settings
-    with TestClient(create_app(settings), headers={"Origin": ORIGIN}) as other:
+    origin = {"Origin": auth_client.headers["Origin"]}
+    with TestClient(create_app(settings), headers=origin) as other:
         with ThreadPoolExecutor(4) as pool:
             results = list(
                 pool.map(
@@ -157,10 +123,7 @@ def test_expired_search_is_not_renewed_or_paired(auth_client: TestClient) -> Non
 def test_logout_makes_a_ticket_ineligible(auth_client: TestClient) -> None:
     bob, alice = (player(auth_client, name) for name in ("bobby", "alice"))
     queue(auth_client, alice)
-    csrf = auth_client.get("/api/v1/auth/csrf").json()["csrf_token"]
-    assert (
-        auth_client.post("/api/v1/auth/logout", headers={"X-CSRF-Token": csrf}).status_code == 200
-    )
+    assert mutation(auth_client, "logout").status_code == 200
     assert auth_client.get(PATH, headers=bearer(alice)).status_code == 401
     assert queue(auth_client, bob)["state"] == "queued"
 
