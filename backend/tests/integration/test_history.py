@@ -5,8 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.chess.pgn import parse_pgn
-from tests.integration.test_matchmaking import bearer, execute, player
-from tests.integration.test_rated_games import moves, ranked_room, sockets
+from tests.integration.helpers import bearer, execute, moves, player, ranked_room, sockets
 
 PATH = "/api/v1/history"
 PGN = '[White "Outside White"] [Black "Outside Black"]\n1. f3 e5 2. g4 Qh4 0-1'

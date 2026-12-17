@@ -1,11 +1,9 @@
 .history-page { padding-block: 24px 48px; }
-.history-page .button-quiet:not(:disabled) { border-color: var(--field-line); }
-.history-page .button-quiet:hover:not(:disabled) { border-color: var(--muted); }
 .history-heading { display: flex; justify-content: space-between; align-items: center; gap: 24px; margin-bottom: 32px; }
 .history-heading h1, .history-page > h1 { font-size: 2rem; }
 .history-heading p, .history-intro { color: var(--muted); margin-top: 12px; max-width: 65ch; }
 .history-filter { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 24px; }
-.history-filter select { width: auto; min-height: 44px; padding: 8px 12px; color: var(--text); background: var(--surface); border: 1px solid var(--field-line); border-radius: 12px; font: inherit; }
+.history-filter .field { width: auto; min-height: 44px; padding: 8px 12px; }
 .history-filter p { color: var(--muted); font-size: .8rem; }
 .history-table-wrap { overflow-x: auto; }
 .history-table { width: 100%; border-collapse: collapse; font-size: .85rem; font-variant-numeric: tabular-nums; }
@@ -20,7 +18,6 @@
 .history-empty p { color: var(--muted); max-width: 60ch; }
 .history-back { display: inline-block; margin-bottom: 16px; text-decoration: underline; text-underline-offset: 4px; font-size: .85rem; }
 .pgn-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; max-width: 760px; margin-top: 32px; }
-.pgn-form textarea, .replay-details textarea { width: 100%; resize: vertical; background: var(--surface); color: var(--text); border: 1px solid var(--field-line); border-radius: 12px; padding: 12px; font: inherit; font-size: 1rem; }
 .pgn-form p { color: var(--muted); font-size: .8rem; max-width: 70ch; }
 .pgn-form .error-banner { color: var(--error); overflow-wrap: anywhere; }
 .pgn-form button { justify-self: start; margin-top: 8px; }
@@ -36,8 +33,6 @@
 .replay .player-strip { padding-block: 8px; }
 .replay .player-strip > span:last-child { max-width: 42%; }
 .replay .player-strip > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.replay .square.dark { color: var(--board-coord-strong); }
-.replay .square.last:not(:focus-visible) { outline: 2px solid var(--board-last-outline); outline-offset: -2px; }
 /* Short desktop windows can show the same 240px board as phones. */
 .replay .chessboard { container-type: inline-size; }
 @container (max-width: 360px) {
@@ -64,7 +59,7 @@
 .replay-details dl { display: grid; gap: 8px; margin-bottom: 16px; }
 .replay-details dl > div { display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: 12px; }
 .replay-details dt { color: var(--muted); overflow-wrap: anywhere; }.replay-details dd { overflow-wrap: anywhere; margin: 0; }
-.replay-details textarea { margin-top: 8px; font-size: .8rem; }
+.replay-details .field { margin-top: 8px; font-size: .8rem; }
 @media (max-width: 767px) {
   .history-heading { align-items: flex-start; gap: 16px; flex-wrap: wrap; }
   .history-table th:nth-child(4), .history-table td:nth-child(4) { display: none; }

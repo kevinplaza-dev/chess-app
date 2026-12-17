@@ -17,9 +17,18 @@ from starlette.testclient import WebSocketTestSession
 from starlette.websockets import WebSocketDisconnect
 
 from app.api import watch
-from tests.integration.test_games import ORIGIN, register, room
-from tests.integration.test_matchmaking import bearer, execute
-from tests.integration.test_social_play import both, connect, frame, move, pair, user_id
+from tests.integration.helpers import (
+    bearer,
+    both,
+    connect,
+    execute,
+    frame,
+    move,
+    pair,
+    player,
+    room,
+    user_id,
+)
 
 # Every key path a spectator may ever see; anything else is a leak.
 ALLOWED = {
@@ -82,18 +91,11 @@ def new_key(client: TestClient, game_id: str, token: str) -> str:
     return str(response.json()["key"])
 
 
-def stranger(client: TestClient, name: str = "spectator") -> str:
-    client.cookies.clear()
-    return register(client, name)
-
-
 @contextmanager
 def watcher(
     client: TestClient, game_id: str, token: str, key: str
 ) -> Iterator[WebSocketTestSession]:
-    with client.websocket_connect(
-        f"/api/v1/games/{game_id}/watch", headers={"Origin": ORIGIN}
-    ) as ws:
+    with client.websocket_connect(f"/api/v1/games/{game_id}/watch") as ws:
         ws.send_json({"type": "auth", "token": token, "watch_key": key})
         yield ws
 
@@ -116,7 +118,7 @@ def closed_with(ws: WebSocketTestSession, code: int) -> None:
 
 def test_only_players_manage_the_link(auth_client: TestClient) -> None:
     game_id, white, black = room(auth_client)
-    outsider = stranger(auth_client)
+    outsider = player(auth_client, "spectator")
     assert auth_client.post(f"/api/v1/games/{game_id}/watch-link").status_code == 401
     for method in ("POST", "DELETE"):
         assert link(auth_client, game_id, outsider, method).status_code == 404
@@ -159,7 +161,7 @@ def test_wrong_missing_and_unknown_close_alike(
     auth_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     game_id, white, _ = room(auth_client)
-    viewer = stranger(auth_client)
+    viewer = player(auth_client, "spectator")
     calls: list[int] = []
     compare = watch.compare_digest
 
@@ -180,9 +182,7 @@ def test_wrong_missing_and_unknown_close_alike(
         {"type": "auth", "token": viewer, "watch_key": 1},
         {"type": "auth", "token": viewer, "watch_key": "x", "extra": 1},
     ):
-        with auth_client.websocket_connect(
-            f"/api/v1/games/{game_id}/watch", headers={"Origin": ORIGIN}
-        ) as ws:
+        with auth_client.websocket_connect(f"/api/v1/games/{game_id}/watch") as ws:
             ws.send_json(bad)
             closed_with(ws, 1008)
     key = new_key(auth_client, game_id, white)
@@ -200,7 +200,7 @@ def test_wrong_missing_and_unknown_close_alike(
 def test_spectator_sees_moves_with_an_allowlisted_payload(auth_client: TestClient) -> None:
     game_id, white, black = room(auth_client)
     key = new_key(auth_client, game_id, white)
-    viewer = stranger(auth_client)
+    viewer = player(auth_client, "spectator")
     with watcher(auth_client, game_id, viewer, key) as ws:
         first = frame(ws)
         assert first["white"] == {"username": "whiteplayer", "rating": 1200, "avatar_key": None}
@@ -236,7 +236,7 @@ def test_spectator_sees_moves_with_an_allowlisted_payload(auth_client: TestClien
 
 def test_rotation_and_delete_drop_watchers_at_once(auth_client: TestClient) -> None:
     game_id, white, black = room(auth_client)
-    viewer = stranger(auth_client)
+    viewer = player(auth_client, "spectator")
     for change in ("rotate", "delete"):
         key = new_key(auth_client, game_id, white)
         with watcher(auth_client, game_id, viewer, key) as ws:
@@ -262,7 +262,7 @@ def test_key_never_reaches_logs_or_urls(
         caplog.set_level(logging.DEBUG, logger=name)
     game_id, white, black = room(auth_client)
     keys = [new_key(auth_client, game_id, white)]
-    viewer = stranger(auth_client)
+    viewer = player(auth_client, "spectator")
     url = f"/api/v1/games/{game_id}/watch"
     with watcher(auth_client, game_id, viewer, keys[0]) as ws:
         frame(ws)
@@ -285,7 +285,7 @@ def test_key_never_reaches_logs_or_urls(
 def test_spectator_and_per_user_caps(auth_client: TestClient) -> None:
     game_id, white, _ = room(auth_client)
     key = new_key(auth_client, game_id, white)
-    viewer = stranger(auth_client)
+    viewer = player(auth_client, "spectator")
     state = auth_client.app.state
     # Two player sockets and two spectator sockets fill the player's four slots.
     with connect(auth_client, game_id, white) as p1, connect(auth_client, game_id, white) as p2:
@@ -330,7 +330,7 @@ def test_spectator_and_per_user_caps(auth_client: TestClient) -> None:
 def test_watchers_take_no_row_lock(auth_client: TestClient) -> None:
     game_id, white, black = room(auth_client)
     key = new_key(auth_client, game_id, white)
-    viewer = stranger(auth_client)
+    viewer = player(auth_client, "spectator")
     engine = create_engine(os.environ["TEST_DATABASE_URL"])
     try:
         with watcher(auth_client, game_id, viewer, key) as ws:
@@ -359,7 +359,7 @@ def test_watchers_close_after_the_game_ends(
 ) -> None:
     game_id, white, black = room(auth_client)
     key = new_key(auth_client, game_id, white)
-    viewer = stranger(auth_client)
+    viewer = player(auth_client, "spectator")
     monkeypatch.setattr(watch, "ENDED_GRACE_SECONDS", 1)
     with watcher(auth_client, game_id, viewer, key) as ws:
         assert frame(ws)["status"] == "active"
@@ -380,11 +380,9 @@ def test_rate_limit_and_timeouts_close_as_try_again(auth_client: TestClient) -> 
     """1008 means "this link is no longer valid" to the page; busy or slow is 1013."""
     game_id, white, _ = room(auth_client)
     key = new_key(auth_client, game_id, white)
-    viewer = stranger(auth_client)
+    viewer = player(auth_client, "spectator")
     # No auth frame within 5 s.
-    with auth_client.websocket_connect(
-        f"/api/v1/games/{game_id}/watch", headers={"Origin": ORIGIN}
-    ) as ws:
+    with auth_client.websocket_connect(f"/api/v1/games/{game_id}/watch") as ws:
         closed_with(ws, 1013)
     throttle = auth_client.app.state.security.throttle_key("ws-open", "testclient")
     assert execute(
@@ -402,7 +400,7 @@ def test_spectator_seats_carry_avatar_keys(auth_client: TestClient) -> None:
     game_id, white, _black = room(auth_client)
     execute("UPDATE users SET avatar_key = :key WHERE username = 'blackplayer'", key="ab" * 8)
     key = new_key(auth_client, game_id, white)
-    with watcher(auth_client, game_id, stranger(auth_client), key) as ws:
+    with watcher(auth_client, game_id, player(auth_client, "spectator"), key) as ws:
         first = frame(ws)
         assert first["white"]["avatar_key"] is None
         assert first["black"]["avatar_key"] == "ab" * 8

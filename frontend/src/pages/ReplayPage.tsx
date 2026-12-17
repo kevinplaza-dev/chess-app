@@ -4,6 +4,7 @@ import { z } from "zod";
 import { replaySchema, sourceSchema, type Replay } from "../api/history";
 import { useAuth } from "../auth/AuthProvider";
 import { errorMessage } from "../auth/session";
+import { SessionStatus } from "../components/SessionStatus";
 import { ReplayBoard } from "../components/ReplayBoard";
 
 export function ReplayPage() {
@@ -29,7 +30,7 @@ export function ReplayPage() {
   }, [user?.id, session, path, valid, retry]);
   const game = loaded?.owner === user?.id && loaded?.path === path ? loaded.game : null;
   const error = failure?.owner === user?.id && failure?.path === path ? failure.message : null;
-  if (status === "loading") return <p className="page-width" role="status">Restoring session…</p>;
+  if (status === "loading" || status === "error") return <SessionStatus />;
   if (!user) return <section className="history-page page-width"><h1>Game replay</h1><Link to="/login">Sign in to view this game</Link></section>;
   return <div className="history-page replay-page page-width">
     <Link className="history-back" to={`/history${search}`}>Back to your games</Link>

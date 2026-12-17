@@ -1,7 +1,7 @@
 import pytest
 
 from app.chess import ChessError, Position
-from app.chess.notation import parse_san, san
+from app.chess.notation import _san, parse_san, san
 
 
 @pytest.mark.parametrize(
@@ -42,3 +42,15 @@ def test_ambiguous_san_rejected() -> None:
     position = Position.from_fen("4k3/8/8/8/8/8/8/1N2KN2 w - - 0 1")
     with pytest.raises(ChessError):
         parse_san(position, "Nd2")
+
+
+def test_san_formats_only_matching_candidates(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = []
+
+    def tracked(*args: object) -> str:
+        calls.append(args)
+        return _san(*args)  # type: ignore[arg-type]
+
+    monkeypatch.setattr("app.chess.notation._san", tracked)
+    assert parse_san(Position.start(), "e4").uci() == "e2e4"
+    assert len(calls) == 1

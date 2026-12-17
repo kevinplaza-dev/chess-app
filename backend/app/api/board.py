@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.api.dependencies import SecurityDep, SessionDep
+from app.api.dependencies import SecurityDep, SessionDep, client_address
 from app.chess import START_FEN, ChessError, Game, Position
 from app.services.rate_limit import enforce_rate_limit
 
@@ -30,10 +30,8 @@ class BoardResponse(BaseModel):
 async def limit_board_requests(
     request: Request, session: SessionDep, security: SecurityDep
 ) -> None:
-    # Use the ASGI peer address, never a caller-supplied forwarding header.
-    # Production proxy trust must be explicitly configured at the server.
-    address = request.client.host if request.client else "unknown"
-    await enforce_rate_limit(session, security.throttle_key("board", address), 120, 60)
+    key = security.throttle_key("board", client_address(request))
+    await enforce_rate_limit(session, key, 120, 60)
 
 
 @router.post(

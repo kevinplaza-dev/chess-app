@@ -4,63 +4,18 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.api.leaderboard import PUBLIC_READS_PER_MINUTE
-from tests.integration.test_matchmaking import bearer, execute, player
-from tests.integration.test_rated_games import moves, ranked_room, sockets
+from tests.integration.helpers import (
+    board,
+    execute,
+    moves,
+    player,
+    ranked_room,
+    seed_player,
+    set_rating,
+    sockets,
+)
 
 PATH = "/api/v1/leaderboard"
-
-
-def seed_player(
-    name: str,
-    rating: int = 1200,
-    *,
-    wins: int = 1,
-    losses: int = 0,
-    draws: int = 0,
-    speed: str = "blitz",
-    active: bool = True,
-) -> None:
-    """Insert a player straight into the database (registering dozens would hit rate limits)."""
-    execute(
-        "INSERT INTO users(id,username,email,password_hash,is_active) "
-        "VALUES (gen_random_uuid(),:name,:email,repeat('x',60),:active)",
-        email=f"{name}@example.com",
-        name=name,
-        active=active,
-    )
-    execute(
-        "INSERT INTO user_ratings(user_id,speed) "
-        "SELECT id, s FROM users, unnest(ARRAY['bullet','blitz','rapid']) s WHERE username=:name",
-        name=name,
-    )
-    set_rating(name, rating, wins=wins, losses=losses, draws=draws, speed=speed)
-
-
-def set_rating(
-    name: str,
-    rating: int,
-    *,
-    wins: int = 1,
-    losses: int = 0,
-    draws: int = 0,
-    speed: str = "blitz",
-) -> None:
-    execute(
-        "UPDATE user_ratings SET rating=:rating,wins=:wins,losses=:losses,draws=:draws "
-        "WHERE speed=:speed AND user_id=(SELECT id FROM users WHERE username=:name)",
-        rating=rating,
-        wins=wins,
-        losses=losses,
-        draws=draws,
-        speed=speed,
-        name=name,
-    )
-
-
-def board(client: TestClient, token: str | None = None, **params: Any) -> dict[str, Any]:
-    response = client.get(PATH, params=params, headers=bearer(token) if token else {})
-    assert response.status_code == 200, response.text
-    return dict(response.json())
 
 
 def test_competition_ranking_ties_and_qualification(auth_client: TestClient) -> None:

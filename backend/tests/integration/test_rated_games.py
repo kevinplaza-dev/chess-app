@@ -1,79 +1,27 @@
 import time
-from collections.abc import Iterator
-from contextlib import contextmanager
 from datetime import timedelta
-from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import SQLAlchemyError
-from starlette.testclient import WebSocketTestSession
 from starlette.websockets import WebSocketDisconnect
 
 from app.db.models import Game
 from app.services import games
 from app.services.clocks import database_now
 from app.services.ratings import settle_ratings
-from tests.integration.test_games import ORIGIN
-from tests.integration.test_matchmaking import bearer, execute, player, queue
-
-
-def ranked_room(client: TestClient, control: str = "3+2") -> tuple[str, str, str]:
-    first, second = (player(client, name) for name in ("first_player", "second_player"))
-    assert queue(client, first, control)["state"] == "queued"
-    match = queue(client, second, control)
-    assert match["state"] == "matched"
-    return match["game_id"], first, second
-
-
-def present(ws: WebSocketTestSession, state: dict[str, Any]) -> dict[str, Any]:
-    """Skip states sent before the other player's join reached this socket."""
-    while not all(state["presence"].values()):
-        state = ws.receive_json()
-        assert state["type"] == "state", state
-    return state
-
-
-@contextmanager
-def sockets(
-    client: TestClient, room: tuple[str, str, str], *, ratings: tuple[int, int] = (1200, 1200)
-) -> Iterator[tuple[WebSocketTestSession, WebSocketTestSession]]:
-    game_id, first, second = room
-    path = f"/api/v1/games/{game_id}/ws"
-    with (
-        client.websocket_connect(path, headers={"Origin": ORIGIN}) as a,
-        client.websocket_connect(path, headers={"Origin": ORIGIN}) as b,
-    ):
-        a.send_json({"type": "auth", "token": first})
-        b.send_json({"type": "auth", "token": second})
-        a_state, b_state = present(a, a.receive_json()), present(b, b.receive_json())
-        assert a_state["rated"] and b_state["rated"]
-        assert a_state["color"] != b_state["color"]
-        assert (a_state["player_rating"], a_state["opponent_rating"]) == ratings
-        assert (b_state["player_rating"], b_state["opponent_rating"]) == ratings[::-1]
-        yield (a, b) if a_state["color"] == "w" else (b, a)
-
-
-def moves(
-    white: WebSocketTestSession, black: WebSocketTestSession, ucis: list[str]
-) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
-    white_state: dict[str, Any] = {}
-    black_state: dict[str, Any] = {}
-    message: dict[str, Any] = {}
-    for version, uci in enumerate(ucis):
-        message = {"type": "move", "version": version, "request_id": str(uuid4()), "uci": uci}
-        (white if version % 2 == 0 else black).send_json(message)
-        white_state, black_state = white.receive_json(), black.receive_json()
-        assert white_state["version"] == black_state["version"] == version + 1
-    return white_state, black_state, message
-
-
-def rating_rows(speed: str = "blitz") -> list[tuple[Any, ...]]:
-    return execute(
-        "SELECT rating, wins, losses, draws FROM user_ratings WHERE speed=:speed ORDER BY rating",
-        speed=speed,
-    )
+from tests.integration.helpers import (
+    bearer,
+    execute,
+    move,
+    moves,
+    player,
+    queue,
+    ranked_room,
+    rating_rows,
+    sockets,
+)
 
 
 def test_rated_checkmate_settles_once_and_exposes_result(auth_client: TestClient) -> None:
@@ -146,9 +94,7 @@ def test_mate_and_ratings_rollback_together(
         moves(white, black, ["f2f3", "e7e5", "g2g4"])
         with monkeypatch.context() as scoped:
             scoped.setattr(games, "notify_transaction", fail_notification)
-            black.send_json(
-                {"type": "move", "version": 3, "request_id": str(uuid4()), "uci": "d8h4"}
-            )
+            black.send_json(move(3, "d8h4"))
             with pytest.raises(WebSocketDisconnect) as closed:
                 black.receive_json()
             assert closed.value.code == 1013
@@ -205,7 +151,15 @@ def test_move_after_flag_settles_rated_result_without_inserting_move(
             # Stage the expiry while holding the same row lock as a real move.
             game.first_move_deadline = None
             game.turn_started_at = await database_now(session) - timedelta(minutes=4)
-            await games.play(session, game, game.white_user_id, 0, uuid4(), "e2e4")
+            await games.play(
+                session,
+                game,
+                game.white_user_id,
+                0,
+                uuid4(),
+                "e2e4",
+                cache=auth_client.app.state.database.game_engines,
+            )
 
     assert auth_client.portal is not None
     auth_client.portal.call(submit_late_move)

@@ -6,7 +6,7 @@ from sqlalchemy import case, delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.auth_throttle import AuthThrottle
+from app.db.models import AuthThrottle
 from app.services.security import utc_now
 
 

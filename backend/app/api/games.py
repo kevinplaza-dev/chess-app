@@ -1,20 +1,29 @@
 """Room creation and participant-only WebSocket play."""
 
 import asyncio
-import json
 import logging
 import time
-from typing import Annotated, Any, Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from anyio import CancelScope, move_on_after
+from anyio import move_on_after
 from fastapi import APIRouter, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.dependencies import SecurityDep, SessionDep, UserDep, session_user
+from app.api.dependencies import SecurityDep, SessionDep, UserDep, client_address, session_user
+from app.api.sockets import (
+    TOTAL_SOCKETS,
+    USER_SOCKETS,
+    cancel_tasks,
+    claim_slot,
+    read_auth_frame,
+    receive_text,
+    release_slot,
+    send_json,
+)
 from app.chess import ChessError
 from app.db.models import Game, GameKind, TimeControl, User
 from app.db.session import Database
@@ -39,17 +48,6 @@ from app.services.security import AuthError, Security
 
 router = APIRouter(prefix="/api/v1/games", tags=["games"])
 logger = logging.getLogger(__name__)
-
-
-async def _cancel_tasks(*tasks: asyncio.Task[Any]) -> None:
-    # TestClient (and other AnyIO callers) can cancel us while gather is draining
-    # a mixture of pending and already-cancelled children. Shield that drain so
-    # gather cannot replace the caller's cancellation with a child's bare one.
-    # Cancellation of the handler itself still propagates outside this scope.
-    with CancelScope(shield=True):
-        for task in tasks:
-            task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
 
 
 class CreateGame(BaseModel):
@@ -250,57 +248,31 @@ async def game_socket(ws: WebSocket, game_id: UUID) -> None:
     connection_id: UUID | None = None
     user_id: UUID | None = None
 
-    async def send(data: dict[str, Any]) -> None:
-        async with asyncio.timeout(5):
-            await ws.send_json(data)
-
-    async def receive_text() -> str:
-        message = await ws.receive()
-        if message["type"] == "websocket.disconnect":
-            raise WebSocketDisconnect(message.get("code", 1000))
-        value = message.get("text")
-        if not isinstance(value, str):
-            raise ValueError("Text messages required")
-        return value
-
     try:
         if ws.headers.get("origin") not in security.settings.cors_origins:
             await ws.close(code=1008)
             return
-        if sum(slots.values()) >= 128:
+        if sum(slots.values()) >= TOTAL_SOCKETS:
             await ws.close(code=1013)
             return
         key = "pending"
-        slots[key] = slots.get(key, 0) + 1
+        claim_slot(slots, key)
         async with database.sessions() as session:
-            address = ws.client.host if ws.client else "unknown"
+            address = client_address(ws)
             await enforce_rate_limit(session, security.throttle_key("ws-open", address), 60, 60)
         await ws.accept()
         accepted = True
-        async with asyncio.timeout(5):
-            raw = await receive_text()
-        if len(raw) > 5000:
-            raise ValueError("Oversized authentication frame")
-        auth = json.loads(raw)
-        if (
-            not isinstance(auth, dict)
-            or set(auth) != {"type", "token"}
-            or auth["type"] != "auth"
-            or not isinstance(auth["token"], str)
-        ):
-            raise ValueError("Invalid authentication frame")
+        auth = await read_auth_frame(ws, {"token"})
         claims = security.decode(auth["token"], "access")
         async with database.sessions() as session:
             user = await session_user(session, claims)
         user_key = str(user.id)
-        if slots.get(user_key, 0) >= 4:
+        if slots.get(user_key, 0) >= USER_SOCKETS:
             await ws.close(code=1013)
             return
-        slots[key] -= 1
-        if slots[key] == 0:
-            del slots[key]
+        release_slot(slots, key)
         key = user_key
-        slots[key] = slots.get(key, 0) + 1
+        claim_slot(slots, key)
         # Send state when either counter changes; an error resets both.
         sent: tuple[int, int] = (-1, -1)
         sent_chat_id = 0
@@ -311,7 +283,7 @@ async def game_socket(ws: WebSocket, game_id: UUID) -> None:
         connection_id = await presence.join(database, notifications, game_id, user_id)
         if connection_id is not None:
             refresh_task = asyncio.create_task(presence.keep_alive(database, connection_id))
-        receive_task = asyncio.create_task(receive_text())
+        receive_task = asyncio.create_task(receive_text(ws))
         while True:
             # Clear before reading: a commit during the read must wake the next pass.
             changed.clear()
@@ -326,7 +298,7 @@ async def game_socket(ws: WebSocket, game_id: UUID) -> None:
                             session,
                             game,
                             user.id,
-                            forfeit_grace_seconds=security.settings.forfeit_grace_seconds,
+                            forfeit_grace_seconds=database.forfeit_grace_seconds,
                             clock_started_at=database.clock_started_at,
                         )
                         if counters != sent or time.monotonic() - heartbeat >= 15
@@ -338,28 +310,28 @@ async def game_socket(ws: WebSocket, game_id: UUID) -> None:
                         else []
                     )
             if state is not None:
-                await send(state)
+                await send_json(ws, state)
                 sent = counters
             if chat:
-                await send({"type": "chat", "messages": chat})
+                await send_json(ws, {"type": "chat", "messages": chat})
                 sent_chat_id = chat[-1]["id"]
             # The initial sync handles playing Black and reconnects. Retry
             # on the regular poll even if saturation left the version unchanged.
             if turn is not None:
                 computer.schedule(turn)
             if time.monotonic() - heartbeat >= 15:
-                await send({"type": "heartbeat"})
+                await send_json(ws, {"type": "heartbeat"})
                 heartbeat = time.monotonic()
             wake_task = asyncio.create_task(changed.wait())
             done, _ = await asyncio.wait(
                 {receive_task, wake_task}, timeout=5, return_when=asyncio.FIRST_COMPLETED
             )
-            await _cancel_tasks(wake_task)
+            await cancel_tasks(wake_task)
             wake_task = None
             if receive_task not in done:
                 continue
             raw = receive_task.result()
-            receive_task = asyncio.create_task(receive_text())
+            receive_task = asyncio.create_task(receive_text(ws))
             if len(raw.encode()) > 1024:
                 raise ValueError("Oversized message")
             async with database.sessions() as session:
@@ -373,7 +345,7 @@ async def game_socket(ws: WebSocket, game_id: UUID) -> None:
                     await act(session, security, database, game_id, user.id, message)
                     notifications.notify(game_id)
                 except (ValidationError, ChessError, HTTPException) as exc:
-                    await send(error_frame(exc))
+                    await send_json(ws, error_frame(exc))
                 sent = (-1, -1)
     except WebSocketDisconnect:
         pass
@@ -382,7 +354,7 @@ async def game_socket(ws: WebSocket, game_id: UUID) -> None:
             await ws.close(code=4401)
     except HTTPException as exc:
         if accepted:
-            await send(error_frame(exc))
+            await send_json(ws, error_frame(exc))
         await ws.close(code=1008)
     except (ValueError, TimeoutError):
         await ws.close(code=1008)
@@ -395,10 +367,8 @@ async def game_socket(ws: WebSocket, game_id: UUID) -> None:
         # Release synchronous accounting even if the server cancels this handler
         # again during asynchronous teardown.
         if key is not None:
-            slots[key] -= 1
-            if slots[key] == 0:
-                del slots[key]
-        await _cancel_tasks(
+            release_slot(slots, key)
+        await cancel_tasks(
             *(task for task in (receive_task, wake_task, refresh_task) if task is not None)
         )
         if connection_id is not None and user_id is not None:

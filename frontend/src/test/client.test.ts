@@ -1,9 +1,8 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 import { ApiError, request } from "../api/client";
 import { messageSchema } from "../types/api";
 import { json } from "./fixtures";
 
-afterEach(() => { vi.unstubAllGlobals(); });
 
 it("only maps recognized body validation fields", async () => {
   vi.stubGlobal("fetch", vi.fn<typeof fetch>(async () => json({ detail: [

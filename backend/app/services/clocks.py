@@ -17,6 +17,8 @@ from app.services.ratings import settle_ratings
 
 # A player socket counts as live while its row was refreshed this recently.
 PRESENCE_WINDOW = timedelta(seconds=20)
+# A new timed game aborts unless each side makes its first move within this window.
+FIRST_MOVE_WINDOW = timedelta(seconds=30)
 logger = logging.getLogger(__name__)
 
 PRESETS = {
@@ -43,7 +45,7 @@ def new_timed_game(
         white_remaining_ms=initial,
         black_remaining_ms=initial,
         turn_started_at=now,
-        first_move_deadline=now + timedelta(seconds=30),
+        first_move_deadline=now + FIRST_MOVE_WINDOW,
     )
 
 
