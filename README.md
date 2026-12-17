@@ -119,18 +119,16 @@ docker compose --profile test run --build --rm frontend_test
 docker compose exec api alembic check
 ```
 
-**Phase 11 verification:**
+**Phase 12 verification** (Linux, in Docker, Dec 17 2026; the macOS run is still to do):
 
-- 673 backend tests passed; nine optional deep-perft cases skipped (run them with `--runslow`)
-- 128 frontend tests passed
+- 772 backend tests passed; nine optional deep-perft cases skipped (run them with `--runslow`)
+- 204 frontend tests passed
 - Production frontend build, Ruff, mypy, and Alembic checks passed
-- Migration 0006 round trip, chat, draw, resign, rematch, spectator and forfeit integration tests passed
-- Board, game, history, computer, contrast, and social (players plus spectator) browser smoke tests pass in Chromium
+- Migration 0007 round trip, leaderboard, profile and avatar-processing tests passed (including the JPEG scan limit)
+- Board, game, history, computer, contrast, social and profile browser smoke tests pass in Chromium
 - Opponent move delivery stays under 100 ms across one and two workers
 
-See [`docs/PHASE11.md`](docs/PHASE11.md) for exact commands, measurements and limitations.
-
-**Phase 12** adds leaderboard, profile, avatar-processing and migration 0007 tests and a profile browser smoke (`frontend/scripts/profile-smoke.mjs`). Its results are recorded in [`docs/PHASE12.md`](docs/PHASE12.md).
+See [`docs/PHASE12.md`](docs/PHASE12.md) for exact commands, measurements and limitations.
 
 ## Repository layout
 
@@ -158,7 +156,7 @@ chess-app/
 
 ## Current limitations
 
-This is a development-stage portfolio project. Full public deployment and some production hardening are future work. PGN import saves one standard-chess main line at a time; comments and variations are discarded, and size/work limits apply. Matchmaking currently prioritizes correctness over high-throughput queue scaling. Avatars are limited to 2 MB uploads and 10 changes per hour. Read [`docs/PHASE12.md`](docs/PHASE12.md) and [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md) for the current boundaries.
+This is a development-stage portfolio project. Full public deployment and some production hardening are future work. PGN import saves one standard-chess main line at a time; comments and variations are discarded, and size/work limits apply. Matchmaking currently prioritizes correctness over high-throughput queue scaling. Avatars are limited to 2 MB and 2048 x 2048 pixel uploads and 10 changes per hour. Read [`docs/PHASE12.md`](docs/PHASE12.md) and [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md) for the current boundaries.
 
 ## How it was built
 

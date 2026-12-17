@@ -155,6 +155,9 @@ python3 -m unittest discover -s scripts -p 'test_*.py' -v
 
 Look for passed tests, a successful frontend build, clean Ruff and mypy
 reports, no new upgrade operations and the final helper result **OK**.
+After Phase 12 the backend run ends with `772 passed, 9 skipped` and the
+frontend run with `Tests  204 passed (204)` (these are the Linux numbers; a
+Mac should match).
 The phase notes list additional browser checks. A working site alone
 does not verify these test containers.
 
@@ -217,14 +220,25 @@ node scripts/social-smoke.mjs
    blitz game, checks the leaderboard and profile pages, uploads and removes
    a generated avatar, checks that an SVG is refused, and checks the layout at
    three widths in light and dark. Expect a final line starting with
-   **Profile smoke passed**. The second command returns to the project root.
+   **Profile smoke passed**.
 
 ```bash
 node scripts/profile-smoke.mjs
+```
+
+5. Run the leaderboard and profile contrast check. It checks contrast at
+   phone and desktop widths in light and dark in every theme. Expect a final
+   line starting with **Leaderboard and profile contrast passed**. It
+   registers two more accounts; if it stops on a "Too many attempts" error
+   from sign-up, wait an hour and run it again. The second command returns to
+   the project root.
+
+```bash
+node scripts/profile-contrast.mjs
 cd ..
 ```
 
-5. Run the computer smoke and the delivery smoke inside the API container
+6. Run the computer smoke and the delivery smoke inside the API container
    against one worker. Expect **Live move** and **Hard reply** timings, then
    **Opponent delivery: n=30** with a maximum under 100 ms.
 
@@ -233,7 +247,7 @@ docker compose exec api python scripts/computer_smoke.py
 docker compose exec api python scripts/delivery_smoke.py
 ```
 
-6. Run the delivery smoke again across two workers. The first command starts a second
+7. Run the delivery smoke again across two workers. The first command starts a second
    worker on port 8001 inside the same container. Wait five seconds before the
    second command. The third command restarts the API, which stops the extra
    worker.

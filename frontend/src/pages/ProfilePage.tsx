@@ -157,7 +157,9 @@ export function ProfilePage() {
           : <ul className="profile-games">{profile.recent_games.map(game => <li key={game.id}>
             <div className="profile-game-opponent">
               <Avatar username={game.opponent} avatarKey={game.opponent_avatar_key} size="sm" decorative />
-              <span>vs <Link to={`/players/${game.opponent}`}>{game.opponent}</Link></span>
+              <span>vs {game.opponent_active === false
+                ? game.opponent
+                : <Link to={`/players/${game.opponent}`}>{game.opponent}</Link>}</span>
             </div>
             <div className="profile-game-result">
               <strong>{OUTCOME[game.outcome]}</strong>

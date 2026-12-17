@@ -27,6 +27,8 @@
 /* The signed-in player's row: subtle fill plus an accent edge (not colour alone: there's also the "You" tag).
    A border, not an inset shadow: Classic has no box shadows (DESIGN). */
 .leaderboard-me td { background: var(--subtle); }
+/* Every first cell reserves the marker's width so collapsed row dividers line up with the highlighted row. */
+.leaderboard-table :is(td, th):first-child { border-left: 3px solid transparent; }
 .leaderboard-me td:first-child { border-left: 3px solid var(--accent); }
 .leaderboard-you { flex-shrink: 0; padding: 2px 8px; border: 1px solid var(--accent); border-radius: 999px; color: var(--text); font-size: .7rem; font-weight: 700; }
 

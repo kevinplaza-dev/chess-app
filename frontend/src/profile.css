@@ -24,7 +24,8 @@
 .profile-stats dd { margin: 2px 0 0; }
 .profile-stats a, .profile-games a { text-decoration: underline; text-underline-offset: 4px; }
 
-.profile-speeds { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 16px; }
+/* 12px gaps keep each button's focus outline (3px at 4px offset) clear of its neighbour. */
+.profile-speeds { display: flex; flex-wrap: wrap; gap: 12px; margin-block: 16px; }
 .profile-speeds .button-quiet[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 
 /* Static chart: no draw-in or hover-only information. */
@@ -52,7 +53,8 @@
 .avatar-editor-field { display: grid; gap: 8px; min-width: 0; flex: 1 1 260px; }
 .avatar-editor-field label { font-weight: 650; font-size: .9rem; }
 .avatar-editor-field input[type="file"] { width: 100%; padding: 8px 0; font: inherit; color: var(--text); }
-.avatar-editor-field input::file-selector-button { font: inherit; background: var(--subtle); color: var(--text); border: 1px solid var(--field-line); border-radius: var(--radius); padding: 8px 12px; margin-right: 12px; cursor: pointer; }
+/* The editor card is subtle-filled, where field-line falls under 3:1 (Classic 3.0, Gilded 2.8): muted keeps the boundary visible. */
+.avatar-editor-field input::file-selector-button { font: inherit; background: var(--subtle); color: var(--text); border: 1px solid var(--muted); border-radius: var(--radius); padding: 8px 12px; margin-right: 12px; cursor: pointer; }
 .avatar-editor-hint { color: var(--muted); font-size: .8rem; }
 .avatar-editor-preview { width: 112px; height: 112px; border-radius: 50%; object-fit: cover; border: 1px solid var(--line); }
 .avatar-editor-actions { display: flex; flex-wrap: wrap; gap: 12px; }

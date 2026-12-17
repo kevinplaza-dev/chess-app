@@ -21,6 +21,8 @@ export const profileRatingSchema = z.object({
 export const recentGameSchema = z.object({
   id: z.uuid(), speed: speedSchema, time_control: z.string().nullable(), color: z.enum(["white", "black"]),
   opponent: z.string(), opponent_avatar_key: avatarKey,
+  // Optional so an older server's profile responses still parse.
+  opponent_active: z.boolean().optional(),
   result: z.enum(["1-0", "0-1", "1/2-1/2"]), outcome: z.enum(["win", "loss", "draw"]),
   termination: z.string().nullable(), rating_before: count, rating_after: count,
   ended_at: timestamp, viewer_can_replay: z.boolean(),
