@@ -1,4 +1,3 @@
-import os
 from collections.abc import AsyncIterator, Iterator
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock
@@ -9,7 +8,6 @@ import pytest_asyncio
 from fastapi.testclient import TestClient
 from pydantic import SecretStr, ValidationError
 from sqlalchemy import insert, select
-from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
@@ -100,14 +98,8 @@ def test_rejects_unusable_auth_configuration(field: str, value: object) -> None:
 
 
 @pytest_asyncio.fixture
-async def session() -> AsyncIterator[AsyncSession]:
-    database_url = os.getenv("TEST_DATABASE_URL")
-    if not database_url:
-        pytest.skip("Set TEST_DATABASE_URL or run the Compose test service")
-    database_name = make_url(database_url).database
-    if not database_name or not database_name.endswith("_test"):
-        pytest.fail("TEST_DATABASE_URL must point to a database ending in _test")
-    engine = create_async_engine(database_url)
+async def session(test_database_url: str) -> AsyncIterator[AsyncSession]:
+    engine = create_async_engine(test_database_url)
     try:
         async with engine.connect() as connection:
             transaction = await connection.begin()
