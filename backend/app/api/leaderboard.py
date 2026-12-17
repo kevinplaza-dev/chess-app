@@ -10,11 +10,17 @@ from app.schemas.profiles import LeaderboardPage
 from app.services import profiles
 from app.services.rate_limit import enforce_rate_limit
 
+PUBLIC_READS_PER_MINUTE = 600
+
 
 async def limit_public_reads(request: Request, session: SessionDep, security: SecurityDep) -> None:
     # Use the ASGI peer address, never a caller-supplied forwarding header (like board.py).
+    # uvicorn runs with --no-proxy-headers, so behind nginx/Render every visitor shares the
+    # proxy's address and this budget is effectively site-wide, hence the generous limit.
+    # TODO(Phase 14): trust the proxy (--forwarded-allow-ips) and restore a per-client limit.
     address = request.client.host if request.client else "unknown"
-    await enforce_rate_limit(session, security.throttle_key("public-read", address), 120, 60)
+    key = security.throttle_key("public-read", address)
+    await enforce_rate_limit(session, key, PUBLIC_READS_PER_MINUTE, 60)
 
 
 router = APIRouter(
@@ -29,6 +35,6 @@ async def leaderboard(
     session: SessionDep,
     viewer: OptionalUserDep,
     speed: Speed = Speed.BLITZ,
-    page: Annotated[int, Query(ge=1, le=1000)] = 1,
+    page: Annotated[int, Query(ge=1, le=profiles.MAX_PAGE)] = 1,
 ) -> LeaderboardPage:
     return await profiles.leaderboard(session, speed, page, viewer)

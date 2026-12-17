@@ -8,13 +8,14 @@ from anyio import CapacityLimiter, to_thread
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import Integer, String, case, cast, func, literal, or_, select, union_all
+from sqlalchemy import String, cast, func, literal, or_, select, union_all
 from sqlalchemy.orm import aliased
 
 from app.api.dependencies import SecurityDep, SessionDep, UserDep
 from app.chess import ChessError
 from app.chess.pgn import MAX_PGN_BYTES, export_pgn, parse_pgn
 from app.db.models import Game, GameStatus, ImportedGame, Move, RatingChange, User
+from app.services.profiles import time_control_label
 from app.services.rate_limit import enforce_rate_limit
 
 router = APIRouter(prefix="/api/v1/history", tags=["history and PGN"])
@@ -83,14 +84,7 @@ async def history(
             Game.result,
             cast(Game.status, String).label("status"),
             Game.rated,
-            case(
-                (Game.turn_started_at.is_(None), literal(None, String)),
-                else_=(
-                    cast(cast(Game.initial_time_ms / 60000, Integer), String)
-                    + "+"
-                    + cast(cast(Game.increment_ms / 1000, Integer), String)
-                ),
-            ).label("time_control"),
+            time_control_label().label("time_control"),
             Game.ply_count,
             Game.created_at,
             RatingChange.rating_before,

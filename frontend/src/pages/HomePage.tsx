@@ -1,16 +1,14 @@
-import { ArrowRight, CheckCircle, Clock, Lightning, Timer } from "@phosphor-icons/react";
+import { ArrowRight, CheckCircle } from "@phosphor-icons/react";
 import { useEffect } from "react";
 import { Link } from "react-router-dom";
+import { SPEEDS, speedLabel } from "../api/players";
 import { useAuth } from "../auth/AuthProvider";
 import { Avatar } from "../components/Avatar";
 import { ChessArtwork } from "../components/ChessArtwork";
+import { SPEED_ICONS } from "../components/ratings";
 import { SessionStatus } from "../components/SessionStatus";
 
-const speeds = [
-  { name: "bullet", label: "Bullet", icon: Lightning },
-  { name: "blitz", label: "Blitz", icon: Timer },
-  { name: "rapid", label: "Rapid", icon: Clock },
-] as const;
+const speeds = SPEEDS.map((name) => ({ name, label: speedLabel(name), icon: SPEED_ICONS[name] }));
 
 export function HomePage() {
   const { status, user, session } = useAuth();

@@ -204,12 +204,13 @@ try {
   await viewerGames.first().waitFor();
   assert.match((await viewerGames.first().textContent()) ?? "", new RegExp(`vs ${blackName}.*Loss`));
   assert.equal(await viewer.getByRole("link", { name: /^Replay/ }).count(), 0, "Non-participant sees a Replay link");
-  assert.equal(await viewer.getByRole("heading", { name: "Profile picture" }).count(), 0);
+  assert.equal(await viewer.getByRole("heading", { name: "Avatar", exact: true }).count(), 0);
   await layout(viewer, "profile-other");
 
   // 5. Own profile: Replay link for the participant; keyboard speed buttons.
   await white.goto(`${base}/players/${whiteName}`);
   await heading(white, whiteName).waitFor();
+  await white.getByRole("heading", { name: "Avatar", exact: true }).waitFor();
   const replay = white.getByRole("link", { name: `Replay game against ${blackName}` });
   assert.equal(await replay.getAttribute("href"), `/history/online/${gameId}`);
   await text(white, /Blitz rating went from \d+ to \d+ over \d+ games?/).waitFor();

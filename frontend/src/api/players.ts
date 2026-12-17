@@ -13,29 +13,16 @@ const count = z.number().int().nonnegative();
 const timestamp = z.iso.datetime({ offset: true });
 const avatarKey = z.string().nullable();
 
-export const leaderboardSchema = z.object({
-  speed: speedSchema, page: z.number().int().positive(), page_size: z.number().int().positive(),
-  total: count, has_more: z.boolean(),
-  items: z.array(z.object({
-    rank: z.number().int().positive(), username: z.string(), avatar_key: avatarKey,
-    rating: count, games: count, wins: count, losses: count, draws: count, provisional: z.boolean(),
-  })).max(100),
-  me: z.object({
-    rank: z.number().int().positive(), page: z.number().int().positive(),
-    rating: count, games: count, provisional: z.boolean(),
-  }).nullable(),
-});
-
 export const profileRatingSchema = z.object({
   speed: speedSchema, rating: count, games: count, wins: count, losses: count, draws: count,
   peak: count, rank: z.number().int().positive().nullable(), provisional: z.boolean(),
 });
 
 export const recentGameSchema = z.object({
-  id: z.uuid(), speed: speedSchema, time_control: z.string(), color: z.enum(["white", "black"]),
+  id: z.uuid(), speed: speedSchema, time_control: z.string().nullable(), color: z.enum(["white", "black"]),
   opponent: z.string(), opponent_avatar_key: avatarKey,
   result: z.enum(["1-0", "0-1", "1/2-1/2"]), outcome: z.enum(["win", "loss", "draw"]),
-  termination: z.string().nullable(), rating_before: count.nullable(), rating_after: count.nullable(),
+  termination: z.string().nullable(), rating_before: count, rating_after: count,
   ended_at: timestamp, viewer_can_replay: z.boolean(),
 });
 
@@ -50,22 +37,17 @@ export const ratingHistorySchema = z.object({
   points: z.array(z.object({ at: timestamp, rating: count, game_id: z.uuid() })).max(200),
 });
 
-export type Leaderboard = z.infer<typeof leaderboardSchema>;
 export type Profile = z.infer<typeof profileSchema>;
 export type ProfileRating = z.infer<typeof profileRatingSchema>;
 export type RecentGame = z.infer<typeof recentGameSchema>;
 export type RatingPoint = z.infer<typeof ratingHistorySchema>["points"][number];
 
-/** Pass the session only when someone is signed in: public reads then carry
+/** The leaderboard client lives in api/leaderboard.ts. Pass the session only when someone is signed in: public reads then carry
  * the bearer token so `me`, `is_me` and `viewer_can_replay` reflect the viewer. */
 type Viewer = Pick<AuthSession, "authorized"> | null | undefined;
 
 function publicRead<T>(path: string, schema: z.ZodType<T>, viewer: Viewer): Promise<T> {
   return viewer ? viewer.authorized(path, schema) : request(path, schema);
-}
-
-export function getLeaderboard(speed: Speed, page: number, viewer?: Viewer): Promise<Leaderboard> {
-  return publicRead(`/leaderboard?speed=${speed}&page=${page}`, leaderboardSchema, viewer);
 }
 
 export function getProfile(username: string, viewer?: Viewer): Promise<Profile> {
@@ -95,7 +77,8 @@ export const AVATAR_TYPE_ERROR = "Use a PNG, JPEG, WebP or GIF image.";
 export const AVATAR_SIZE_ERROR = "Avatar images must be 2 MB or smaller.";
 
 export function avatarFileError(file: File): string | null {
-  if (!(AVATAR_TYPES as readonly string[]).includes(file.type)) return AVATAR_TYPE_ERROR;
+  // Some systems report no type for WebP/GIF; the server sniffs the bytes, so let those through.
+  if (file.type !== "" && !(AVATAR_TYPES as readonly string[]).includes(file.type)) return AVATAR_TYPE_ERROR;
   if (file.size > AVATAR_MAX_BYTES) return AVATAR_SIZE_ERROR;
   return null;
 }

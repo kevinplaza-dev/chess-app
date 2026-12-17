@@ -18,7 +18,7 @@ as untrusted input (see [`docs/PHASE12.md`](docs/PHASE12.md) for details):
 - **Limits before decoding.** Upload size is capped at `AVATAR_MAX_BYTES`
   (2 MiB by default), with the whole request body capped by the API middleware
   (limit + 64 KiB, 30 s) and by nginx (3 MiB, 30 s). Pixel dimensions are read
-  from the header and must be 32 to 4096 per side and at most 4096 x 4096
+  from the header and must be 32 to 2048 per side and at most 2048 x 2048
   pixels before any pixel is decoded; Pillow's decompression-bomb check is a
   second guard.
 - **Re-encoded, metadata stripped.** The first frame is cropped and resized to

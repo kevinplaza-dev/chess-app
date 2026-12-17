@@ -21,6 +21,8 @@ async def player_profile(
     username: str, session: SessionDep, viewer: OptionalUserDep
 ) -> PublicProfile:
     async with session.begin():
+        # Stats, ranks and recent games all read from one snapshot.
+        await profiles.use_snapshot(session)
         user = await profiles.find_player(session, username)
         if user is None:
             raise HTTPException(404, NOT_FOUND)

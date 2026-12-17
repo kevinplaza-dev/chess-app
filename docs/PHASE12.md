@@ -148,7 +148,7 @@ the same user object as `GET /auth/me`, including the new `avatar_key`.
 | Status | `detail` | When |
 | --- | --- | --- |
 | 400 | `That image could not be read.` | Empty, corrupt or truncated image. |
-| 400 | `That image is too large in pixels (max 4096 x 4096).` | Either side over 4096, more than 4096 x 4096 pixels, or Pillow's decompression-bomb check. |
+| 400 | `That image is too large in pixels (max 2048 x 2048).` | Either side over 2048, or Pillow's decompression-bomb check. |
 | 400 | `That image is too small (min 32 x 32).` | Either side under 32. |
 | 413 | `Avatar images must be 2 MB or smaller.` | The file part is over `AVATAR_MAX_BYTES`. |
 | 413 | `Request body is too large` | The whole body is over `AVATAR_MAX_BYTES + 64 KiB` (middleware), or over 3 MiB at nginx. |
@@ -241,7 +241,7 @@ The `UserAvatar` model matches the migration, so `alembic check` is clean.
   parses the bytes. SVG is never accepted, so no script can ride in.
 - **Size checked before decoding.** The middleware caps the body, the route
   reads at most `AVATAR_MAX_BYTES + 1` bytes, and the pixel dimensions are
-  read from the header and checked (max 4096 per side and 16.7 million pixels)
+  read from the header and checked (max 2048 per side and 4.2 million pixels)
   before any pixel is decoded. JPEGs are decoded at reduced size with
   `draft()`.
 - **Re-encoded, metadata stripped.** Only the first frame is used. EXIF

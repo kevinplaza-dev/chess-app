@@ -3,6 +3,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from app.api.leaderboard import PUBLIC_READS_PER_MINUTE
 from tests.integration.test_matchmaking import bearer, execute, player
 from tests.integration.test_rated_games import moves, ranked_room, sockets
 
@@ -142,7 +143,7 @@ def test_page_bounds_accept_the_last_page(auth_client: TestClient) -> None:
 
 
 def test_public_reads_are_rate_limited_per_address(auth_client: TestClient) -> None:
-    for _ in range(120):
+    for _ in range(PUBLIC_READS_PER_MINUTE):
         assert auth_client.get(PATH).status_code == 200
     response = auth_client.get(PATH)
     assert response.status_code == 429 and "retry-after" in response.headers
@@ -160,10 +161,69 @@ def test_real_rated_game_appears_on_the_leaderboard(auth_client: TestClient) -> 
         (1, 1216, 1),
         (2, 1184, 1),
     ]
-    winner = data["items"][0]["username"]
+    # Fool's mate: Black delivers mate, so Black tops the board.
+    [(black,)] = execute(
+        "SELECT u.username FROM games g JOIN users u ON u.id = g.black_user_id WHERE g.id = :id",
+        id=room[0],
+    )
     mine = data["me"]
     theirs = board(auth_client, second)["me"]
     assert {mine["rank"], theirs["rank"]} == {1, 2}
     assert data["items"][mine["rank"] - 1]["rating"] == mine["rating"]
-    assert winner in ("first_player", "second_player")
+    assert data["items"][0]["username"] == black
     assert board(auth_client, speed="rapid")["items"] == []
+
+
+def test_me_page_follows_position_when_a_tie_crosses_a_page_boundary(
+    auth_client: TestClient,
+) -> None:
+    token = player(auth_client, "viewer")
+    set_rating("viewer", 1200, wins=1)
+    seed_player("leader", 1500)
+    # 40 players tied with the viewer, with tiny user ids so they all sort before the viewer.
+    execute(
+        "INSERT INTO users(id,username,email,password_hash) "
+        "SELECT ('00000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid, 'tie' || n, "
+        "'tie' || n || '@example.com', repeat('x',60) FROM generate_series(1, 40) n"
+    )
+    execute(
+        "INSERT INTO user_ratings(user_id,speed,rating,wins) "
+        "SELECT id, 'blitz', 1200, 1 FROM users WHERE username LIKE 'tie%'"
+    )
+    first, second = board(auth_client, token), board(auth_client, token, page=2)
+    assert first["total"] == 42 and first["has_more"] is True and second["has_more"] is False
+    # Rank 2 sits on page 1, but the viewer's row is position 42, so me.page is 2.
+    me = {"rank": 2, "page": 2, "rating": 1200, "games": 1, "provisional": True}
+    assert first["me"] == second["me"] == me
+    rows = first["items"] + second["items"]
+    assert [row["rank"] for row in rows] == [1] + [2] * 41
+    # The user-id tie-break is stable across pages: everyone exactly once, viewer last.
+    names = [row["username"] for row in rows]
+    assert len(set(names)) == 42 and names[-1] == "viewer"
+    assert all(row["rank"] == 2 for row in second["items"])
+
+
+def test_last_page_never_links_past_the_page_limit(auth_client: TestClient) -> None:
+    # 25,001 qualifying players: page 1000 is full and one more row exists past it.
+    execute(
+        "INSERT INTO users(id,username,email,password_hash) "
+        "SELECT gen_random_uuid(), 'bulk' || n, 'bulk' || n || '@example.com', repeat('x',60) "
+        "FROM generate_series(1, 25001) n"
+    )
+    execute(
+        "INSERT INTO user_ratings(user_id,speed,rating,wins) "
+        "SELECT id, 'blitz', 1300, 1 FROM users WHERE username LIKE 'bulk%'"
+    )
+    token = player(auth_client, "viewer")
+    set_rating("viewer", 1000, wins=1)  # last of 25,002: position 25,002 would be page 1001
+    last = board(auth_client, token, page=1000)
+    assert last["total"] == 25002 and len(last["items"]) == 25
+    assert last["has_more"] is False
+    assert last["items"][0]["rank"] == 1 and last["items"][-1]["rank"] == 1
+    assert last["me"] == {
+        "rank": 25002,
+        "page": 1000,
+        "rating": 1000,
+        "games": 1,
+        "provisional": True,
+    }

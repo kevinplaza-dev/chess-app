@@ -15,7 +15,7 @@
 .leaderboard-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; padding: 16px 0; margin-bottom: 8px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
 .leaderboard-summary a:not(.button-quiet) { text-decoration: underline; text-underline-offset: 4px; }
 
-.leaderboard-table-wrap { max-width: 100%; }
+.leaderboard-table-wrap { max-width: 100%; overflow-x: auto; }
 .leaderboard-table { width: 100%; border-collapse: collapse; font-size: .875rem; font-variant-numeric: tabular-nums; }
 .leaderboard-table th { font-size: .75rem; color: var(--muted); font-weight: 650; text-align: left; }
 .leaderboard-table td, .leaderboard-table th { padding: 14px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
@@ -24,13 +24,16 @@
 .leaderboard-player { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .leaderboard-player a { font-weight: 650; overflow-wrap: anywhere; min-width: 0; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 4px; }
 .leaderboard-player a:hover { text-decoration-color: currentColor; }
-/* The signed-in player's row: subtle fill plus an accent edge (not colour alone: there's also the "You" tag). */
+/* The signed-in player's row: subtle fill plus an accent edge (not colour alone: there's also the "You" tag).
+   A border, not an inset shadow: Classic has no box shadows (DESIGN). */
 .leaderboard-me td { background: var(--subtle); }
-.leaderboard-me td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+.leaderboard-me td:first-child { border-left: 3px solid var(--accent); }
 .leaderboard-you { flex-shrink: 0; padding: 2px 8px; border: 1px solid var(--accent); border-radius: 999px; color: var(--text); font-size: .7rem; font-weight: 700; }
 
 .leaderboard-pagination { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 24px; font-size: .8rem; font-variant-numeric: tabular-nums; }
-.leaderboard-page-gap { min-width: 1px; }
+/* Unavailable or loading Previous/Next stay mounted (and focusable) so keyboard focus survives a page change. */
+.leaderboard-pagination [aria-disabled="true"] { opacity: .64; cursor: default; }
+.leaderboard-pagination [aria-disabled="true"]:hover { background: transparent; border-color: var(--field-line); }
 .leaderboard-feedback, .leaderboard-empty { display: grid; justify-items: start; gap: 16px; padding-block: 24px; }
 .leaderboard-empty p { color: var(--muted); max-width: 60ch; }
 

@@ -99,3 +99,34 @@ it("removes the current avatar", async () => {
   expect(reloadUser).toHaveBeenCalledOnce();
   expect(onChanged).toHaveBeenCalledOnce();
 });
+
+it("revokes the preview URL when the file is replaced and when the editor unmounts", async () => {
+  vi.mocked(URL.createObjectURL).mockReturnValueOnce("blob:first").mockReturnValueOnce("blob:second");
+  const view = editor();
+  const input = screen.getByLabelText("Choose an image");
+  await user.upload(input, png());
+  expect(screen.getByRole("img", { name: "Preview of your new avatar" })).toHaveAttribute("src", "blob:first");
+  expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+  await user.upload(input, png());
+  expect(screen.getByRole("img", { name: "Preview of your new avatar" })).toHaveAttribute("src", "blob:second");
+  expect(URL.revokeObjectURL).toHaveBeenCalledExactlyOnceWith("blob:first");
+  view.unmount();
+  expect(URL.revokeObjectURL).toHaveBeenLastCalledWith("blob:second");
+});
+
+it("maps a non-JSON 413 to the size message and moves focus back to the file input", async () => {
+  authorized.mockRejectedValueOnce(new ApiError(413, "The server returned an unexpected response."));
+  editor();
+  const input = screen.getByLabelText("Choose an image");
+  await user.upload(input, png());
+  await user.click(screen.getByRole("button", { name: "Upload" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Avatar images must be 2 MB or smaller.");
+  expect(input).toHaveFocus();
+});
+
+it("lets a file with no reported type through to the server's own check", async () => {
+  editor();
+  await user.upload(screen.getByLabelText("Choose an image"), new File(["x"], "me.webp", { type: "" }));
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByRole("button", { name: "Upload" })).toBeEnabled();
+});

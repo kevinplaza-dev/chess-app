@@ -2,6 +2,7 @@
 
 import io
 import struct
+import time
 import zlib
 
 import pytest
@@ -9,6 +10,7 @@ from PIL import Image, ImageCms
 
 from app.services.avatars import (
     MAX_INPUT_BYTES,
+    MAX_JPEG_SCANS,
     TOO_MANY_PIXELS,
     TOO_SMALL,
     UNREADABLE,
@@ -17,6 +19,7 @@ from app.services.avatars import (
     AvatarTooLarge,
     AvatarUnsupported,
     avatar_key,
+    count_jpeg_scans,
     process_avatar,
 )
 
@@ -125,7 +128,14 @@ def test_truncated_images_are_unreadable(image_format: str) -> None:
 
 @pytest.mark.parametrize(
     "width,height",
-    [(5000, 10), (4097, 4096), (4000, 4500), (100_000, 100_000), (2**31 - 1, 2**31 - 1)],
+    [
+        (5000, 10),
+        (2049, 2048),
+        (2048, 2049),
+        (2000, 2100),
+        (100_000, 100_000),
+        (2**31 - 1, 2**31 - 1),
+    ],
 )
 def test_huge_dimensions_are_refused_before_decoding(width: int, height: int) -> None:
     data = png_header_only(width, height)
@@ -140,8 +150,8 @@ def test_gif_logical_screen_bomb() -> None:
 
 
 def test_largest_allowed_dimensions_pass_the_check() -> None:
-    # 4096 x 4096 is allowed; the tiny file then fails as corrupt, not as too large.
-    assert rejected(png_header_only(4096, 4096), AvatarInvalid, 400).message == UNREADABLE
+    # 2048 x 2048 is allowed; the tiny file then fails as corrupt, not as too large.
+    assert rejected(png_header_only(2048, 2048), AvatarInvalid, 400).message == UNREADABLE
 
 
 @pytest.mark.parametrize("size", [(1, 1), (31, 300), (300, 31)])
@@ -241,3 +251,62 @@ def test_noisy_photo_output_stays_small() -> None:
     noise = Image.effect_noise((1500, 1500), 100).convert("RGB")
     result, _ = processed(encode(noise, "JPEG", quality=80))
     assert len(result) < 60_000, len(result)
+
+
+def progressive_jpeg(size: tuple[int, int] = (64, 64)) -> bytes:
+    gradient = Image.linear_gradient("L").resize(size).convert("RGB")
+    return encode(gradient, "JPEG", progressive=True)
+
+
+def with_extra_scans(data: bytes, extra: int) -> bytes:
+    """Repeat the last scan of a progressive JPEG, the way a "scan bomb" is built."""
+    assert data.endswith(b"\xff\xd9")
+    last_scan = data[data.rindex(b"\xff\xda") : -2]
+    return data[:-2] + last_scan * extra + b"\xff\xd9"
+
+
+def test_normal_progressive_jpeg_still_works() -> None:
+    data = progressive_jpeg((600, 400))
+    assert 5 <= count_jpeg_scans(data) <= 12
+    processed(data)
+
+
+def test_scan_limit_boundary() -> None:
+    data = progressive_jpeg()
+    base = count_jpeg_scans(data)
+    at_limit = with_extra_scans(data, MAX_JPEG_SCANS - base)
+    assert count_jpeg_scans(at_limit) == MAX_JPEG_SCANS
+    processed(at_limit)
+    over = with_extra_scans(data, MAX_JPEG_SCANS - base + 1)
+    assert rejected(over, AvatarInvalid, 400).message == UNREADABLE
+
+
+def test_jpeg_scan_bomb_is_refused_before_decoding() -> None:
+    # Without the limit this file takes about a second to decode; real bombs take minutes.
+    bomb = with_extra_scans(progressive_jpeg((2048, 2048)), 300)
+    started = time.perf_counter()
+    assert rejected(bomb, AvatarInvalid, 400).message == UNREADABLE
+    assert time.perf_counter() - started < 0.5
+
+
+def test_scan_count_resyncs_after_junk_like_libjpeg() -> None:
+    # libjpeg skips stray bytes between segments, so the counter must too.
+    bomb = with_extra_scans(progressive_jpeg(), 50)
+    junk = bomb[:2] + b"junk" + bomb[2:]
+    assert count_jpeg_scans(junk) > MAX_JPEG_SCANS
+
+
+def test_scan_markers_inside_metadata_are_not_counted() -> None:
+    data = encode(Image.new("RGB", (64, 64), "red"), "JPEG", comment=b"\xff\xda" * 100)
+    assert data.count(b"\xff\xda") > MAX_JPEG_SCANS
+    assert count_jpeg_scans(data) == 1
+    processed(data)
+
+
+def test_transparent_noise_encodes_quickly_and_small() -> None:
+    noise = Image.effect_noise((256, 256), 100).convert("L")
+    rgba = Image.merge("RGBA", (noise, noise.rotate(90), noise.rotate(180), noise.rotate(270)))
+    started = time.perf_counter()
+    result, image = processed(encode(rgba, "PNG"))
+    assert time.perf_counter() - started < 2
+    assert image.mode == "RGBA" and len(result) < 262_144, len(result)

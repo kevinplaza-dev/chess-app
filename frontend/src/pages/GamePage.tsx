@@ -516,7 +516,7 @@ function GameRoom({ id }: { id: string }) {
           moveTimer.current = setTimeout(() => { if (pending.current === requestId) socket.current?.close(); }, 10000);
         }} />}
       <div className="player-strip">
-        <Avatar username={user?.username ?? "You"} avatarKey={state?.player_avatar_key ?? user?.avatar_key} size="sm" decorative />
+        <Avatar username={user?.username ?? "You"} avatarKey={state?.player_avatar_key !== undefined ? state.player_avatar_key : user?.avatar_key} size="sm" decorative />
         <div className="game-player"><span>You · {state?.color === "b" ? "Black" : "White"}</span>
           {state?.player_rating != null && <span className="player-rating">{state.player_rating}</span>}
         </div>

@@ -1,14 +1,12 @@
 import { speedLabel, type RatingPoint, type Speed } from "../api/players";
+import { shortDate } from "./ratings";
 
 const WIDTH = 600;
 const HEIGHT = 200;
 const PAD_X = 8;
 const PAD_Y = 16;
 
-const shortDate = (iso: string): string =>
-  new Date(iso).toLocaleDateString("en", { year: "numeric", month: "short", day: "numeric" });
-
-/** One-sentence text alternative, also used as the SVG's accessible name. */
+/** One-sentence text alternative shown under the chart (SPEC wording; the SVG itself is hidden from screen readers). */
 export function chartSummary(speed: Speed, points: readonly RatingPoint[]): string {
   const first = points[0];
   const last = points[points.length - 1];
@@ -34,13 +32,13 @@ export function RatingChart({ speed, points }: { speed: Speed; points: readonly 
   return <div className="rating-chart">
     <div className="rating-chart-frame">
       <div className="rating-chart-scale" aria-hidden="true"><span>{max}</span><span>{min}</span></div>
-      <svg role="img" aria-label={summary} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="none" focusable="false">
+      <svg aria-hidden="true" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="none" focusable="false">
         <line className="rating-chart-grid" x1={0} x2={WIDTH} y1={PAD_Y} y2={PAD_Y} />
         <line className="rating-chart-grid" x1={0} x2={WIDTH} y1={HEIGHT - PAD_Y} y2={HEIGHT - PAD_Y} />
-        {points.length === 1
-          ? <circle cx={x(0)} cy={y(ratings[0] ?? 0)} r={4} fill="var(--accent)" />
-          : <polyline points={line} fill="none" stroke="var(--accent)" strokeWidth={2.5}
-            strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />}
+        {/* One game draws a short level stroke: a circle would stretch into an ellipse (preserveAspectRatio="none"). */}
+        <polyline className="rating-chart-line" strokeWidth={points.length === 1 ? 6 : 2.5}
+          points={points.length === 1 ? `${WIDTH / 2 - 12},${HEIGHT / 2} ${WIDTH / 2 + 12},${HEIGHT / 2}` : line}
+          strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
       </svg>
     </div>
     <p className="rating-chart-summary">{summary}.</p>
@@ -48,9 +46,8 @@ export function RatingChart({ speed, points }: { speed: Speed; points: readonly 
       <summary>Show rating data</summary>
       <table>
         <caption className="visually-hidden">{speedLabel(speed)} rating after each rated game</caption>
-        <thead><tr><th scope="col">Game</th><th scope="col">Date</th><th scope="col">Rating</th></tr></thead>
-        <tbody>{points.map((point, index) => <tr key={point.game_id}>
-          <td>{index + 1}</td>
+        <thead><tr><th scope="col">Date</th><th scope="col">Rating</th></tr></thead>
+        <tbody>{points.map(point => <tr key={point.game_id}>
           <td><time dateTime={point.at}>{shortDate(point.at)}</time></td>
           <td>{point.rating}</td>
         </tr>)}</tbody>

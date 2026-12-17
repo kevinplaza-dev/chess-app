@@ -99,5 +99,6 @@ export function ReplayBoard({ game }: { game: Replay }) {
 
 /** Letter avatar only: replays never fetch pictures (imported PGN names may not be Chess Room players). */
 function PlayerAvatar({ name }: { name: string | undefined }) {
-  return name ? <Avatar username={name} avatarKey={null} size="sm" decorative /> : null;
+  // PGN imports use "?" for unknown players: no letter circle for those.
+  return name && name !== "?" ? <Avatar username={name} avatarKey={null} size="sm" decorative /> : null;
 }

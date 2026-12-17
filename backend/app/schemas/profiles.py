@@ -58,6 +58,8 @@ class RecentGame(BaseModel):
     color: Literal["white", "black"]
     opponent: str
     opponent_avatar_key: str | None
+    # False once the opponent deactivated: the name stays, but their profile is a 404.
+    opponent_active: bool
     result: str
     outcome: Literal["win", "loss", "draw"]
     termination: str | None

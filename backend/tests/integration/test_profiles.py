@@ -1,3 +1,4 @@
+import random
 from typing import Any
 from uuid import uuid4
 
@@ -5,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.db.models import START_FEN
-from tests.integration.test_leaderboard import seed_player, set_rating
+from tests.integration.test_leaderboard import board, seed_player, set_rating
 from tests.integration.test_matchmaking import bearer, execute, player
 from tests.integration.test_rated_games import moves, ranked_room, sockets
 
@@ -174,6 +175,7 @@ def test_stats_peak_rank_and_private_games_excluded(auth_client: TestClient) -> 
         "color": "black",
         "opponent": "grace",
         "opponent_avatar_key": "0123abcd0123abcd",
+        "opponent_active": True,
         "result": "1-0",
         "outcome": "loss",
         "termination": "resignation",
@@ -184,9 +186,14 @@ def test_stats_peak_rank_and_private_games_excluded(auth_client: TestClient) -> 
     }
     assert [game["outcome"] for game in data["recent_games"]] == ["loss", "win", "win"]
     assert [game["color"] for game in data["recent_games"]] == ["black", "black", "white"]
-    # Inactive opponents' games stay in the record.
+    # Inactive opponents' games stay in the record, flagged so the UI does not link a 404.
     execute("UPDATE users SET is_active=false WHERE username='linus'")
-    assert len(get_profile(auth_client, "ada")["recent_games"]) == 3
+    games = get_profile(auth_client, "ada")["recent_games"]
+    assert [(game["opponent"], game["opponent_active"]) for game in games] == [
+        ("grace", True),
+        ("linus", False),
+        ("grace", True),
+    ]
     # ...but they no longer count towards rank, even when rated higher.
     set_rating("linus", 1300, wins=1)
     assert get_profile(auth_client, "ada")["ratings"][1]["rank"] == 2
@@ -277,3 +284,47 @@ def test_real_rated_game_appears_on_both_profiles(auth_client: TestClient) -> No
     row = get_profile(auth_client, "first_player", stranger)["recent_games"][0]
     assert row["viewer_can_replay"] is False
     assert second  # both players took part
+
+
+def test_outcomes_from_both_sides(auth_client: TestClient) -> None:
+    seed_player("ada", 1200)
+    seed_player("bob", 1200)
+    white_loss = seed_game("ada", "bob", "0-1", minutes_ago=30)
+    white_draw = seed_game("ada", "bob", "1/2-1/2", minutes_ago=20)
+    black_draw = seed_game("bob", "ada", "1/2-1/2", minutes_ago=10)
+    expected = {
+        "ada": [
+            (black_draw, "black", "draw"),
+            (white_draw, "white", "draw"),
+            (white_loss, "white", "loss"),
+        ],
+        "bob": [
+            (black_draw, "white", "draw"),
+            (white_draw, "black", "draw"),
+            (white_loss, "black", "win"),
+        ],
+    }
+    for name, rows in expected.items():
+        games = get_profile(auth_client, name)["recent_games"]
+        assert [(g["id"], g["color"], g["outcome"]) for g in games] == rows
+        assert {g["opponent"] for g in games} == {"ada", "bob"} - {name}
+
+
+def test_peak_is_current_rating_when_above_every_ledger_entry(auth_client: TestClient) -> None:
+    seed_player("ada", 1300, wins=2)
+    seed_player("bob", 1200)
+    seed_game("ada", "bob", changes=((1200, 1216), (1200, 1184)))
+    assert get_profile(auth_client, "ada")["ratings"][1]["peak"] == 1300
+
+
+def test_profile_rank_matches_leaderboard_rank(auth_client: TestClient) -> None:
+    rng = random.Random(12)
+    for index in range(40):
+        games = rng.choice([0, 1, 3, 6])  # zero-game rows must not count
+        seed_player(f"r{index:02d}", rng.choice([1150, 1200, 1200, 1250, 1300]), wins=games)
+    seed_player("ghost", 5000, active=False)
+    rows = board(auth_client)["items"] + board(auth_client, page=2)["items"]
+    assert rows and all(row["username"] != "ghost" for row in rows)
+    for row in rows:
+        blitz = get_profile(auth_client, row["username"])["ratings"][1]
+        assert (blitz["rank"], blitz["provisional"]) == (row["rank"], row["provisional"])

@@ -1,14 +1,12 @@
 import { z } from "zod";
 import type { AuthSession } from "../auth/session";
 import { request } from "./client";
+import { speedSchema, type Speed } from "./players";
 
-export const SPEEDS = ["bullet", "blitz", "rapid"] as const;
-export type Speed = (typeof SPEEDS)[number];
 export const PAGE_SIZE = 25;
 export const MAX_PAGE = 1000;
 
 const count = z.number().int().nonnegative();
-const speedSchema = z.enum(SPEEDS);
 
 export const leaderboardSchema = z.object({
   speed: speedSchema,

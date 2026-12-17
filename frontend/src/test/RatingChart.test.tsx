@@ -10,9 +10,13 @@ const points = ratings.map((rating, index) => ({
 
 it("summarises the history for screen readers and draws a static accent polyline", () => {
   const { container } = render(<RatingChart speed="blitz" points={points} />);
-  const chart = screen.getByRole("img", { name: "Blitz rating went from 1200 to 1264 over 9 games" });
-  const line = chart.querySelector("polyline");
-  expect(line).toHaveAttribute("stroke", "var(--accent)");
+  // The visible sentence is the text alternative; the SVG is hidden so it isn't read twice.
+  expect(screen.getByText("Blitz rating went from 1200 to 1264 over 9 games.")).toBeVisible();
+  expect(screen.queryByRole("img")).toBeNull();
+  const chart = container.querySelector("svg");
+  expect(chart).toHaveAttribute("aria-hidden", "true");
+  const line = chart?.querySelector("polyline");
+  expect(line).toHaveClass("rating-chart-line"); // stroked with var(--accent) in profile.css
   expect(line?.getAttribute("points")?.split(" ")).toHaveLength(9);
   expect(container.querySelector("animate, animateTransform")).toBeNull();
   // Min and max labels sit beside the chart.
@@ -26,13 +30,18 @@ it("offers the full data as a table inside a details element", async () => {
   const rows = within(table).getAllByRole("row");
   expect(rows).toHaveLength(3);
   expect(rows[2]).toHaveTextContent("1216");
+  expect(within(rows[0]!).getAllByRole("columnheader").map(cell => cell.textContent)).toEqual(["Date", "Rating"]);
 });
 
 it("shows an empty state and handles a single game", () => {
-  const { rerender } = render(<RatingChart speed="bullet" points={[]} />);
+  const empty = render(<RatingChart speed="bullet" points={[]} />);
   expect(screen.getByText("No rated bullet games yet")).toBeVisible();
-  expect(screen.queryByRole("img")).toBeNull();
-  rerender(<RatingChart speed="bullet" points={points.slice(0, 1)} />);
-  expect(screen.getByRole("img", { name: "Bullet rating went from 1200 to 1200 over 1 game" })).toBeInTheDocument();
+  expect(empty.container.querySelector("svg")).toBeNull();
+  empty.unmount();
+  const { container } = render(<RatingChart speed="bullet" points={points.slice(0, 1)} />);
+  expect(screen.getByText("Bullet rating went from 1200 to 1200 over 1 game.")).toBeVisible();
+  // A single game is a short level stroke, not a circle (which would stretch into an ellipse).
+  expect(container.querySelector("circle")).toBeNull();
+  expect(container.querySelector("polyline")?.getAttribute("points")?.split(" ")).toHaveLength(2);
   expect(chartSummary("blitz", [])).toBe("No rated blitz games yet");
 });

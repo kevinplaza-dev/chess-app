@@ -7,10 +7,10 @@ Nothing here selects an email address.
 import re
 from uuid import UUID
 
-from sqlalchemy import Integer, String, case, cast, func, literal, or_, select
+from sqlalchemy import Integer, Select, String, and_, case, cast, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
-from sqlalchemy.sql import ColumnElement, Subquery
+from sqlalchemy.sql import ColumnElement
 
 from app.db.models import Game, GameStatus, RatingChange, Speed, User, UserRating
 from app.schemas.profiles import (
@@ -25,6 +25,7 @@ from app.schemas.profiles import (
 )
 
 PAGE_SIZE = 25
+MAX_PAGE = 1000  # the router rejects page > MAX_PAGE
 PROVISIONAL_GAMES = 5
 RECENT_GAMES = 10
 HISTORY_POINTS = 200
@@ -49,101 +50,154 @@ def games_played() -> ColumnElement[int]:
     return UserRating.wins + UserRating.losses + UserRating.draws
 
 
-def ranked_rows(speed: Speed) -> Subquery:
-    """Qualifying rows for one speed with competition rank and position.
+def qualifying_ratings(speed: Speed | None = None) -> Select[tuple[int]]:
+    """count(*) over qualifying rows: active players with at least one rated game.
 
-    Qualifying = active player with at least one rated game in this speed.
-    rank() gives 1,2,2,4 for ties; row_number() gives the position used for paging.
+    Callers add .where(...) for the rows they want counted; the counts are ranges over
+    ix_user_ratings_leaderboard (speed, rating DESC, user_id). Deactivated players are
+    excluded with NOT IN (a small hashed set) rather than a join, which keeps counts
+    from hash-joining every row against users.
     """
-    order = (UserRating.rating.desc(), UserRating.user_id)
-    return (
-        select(
-            UserRating.user_id,
-            User.username,
-            User.avatar_key,
-            UserRating.rating,
-            games_played().label("games"),
-            UserRating.wins,
-            UserRating.losses,
-            UserRating.draws,
-            func.rank().over(order_by=UserRating.rating.desc()).label("rank"),
-            func.row_number().over(order_by=order).label("position"),
-            func.count().over().label("total"),
+    inactive = select(User.id).where(User.is_active.is_(False))
+    query = select(func.count()).where(UserRating.user_id.not_in(inactive), games_played() >= 1)
+    return query if speed is None else query.where(UserRating.speed == speed)
+
+
+async def players_rated_above(session: AsyncSession, ratings: dict[Speed, int]) -> dict[Speed, int]:
+    """For each speed, how many qualifying players are rated strictly above the rating.
+
+    Standard competition rank (1, 2, 2, 4) is this count plus one. One query for all speeds.
+    """
+    if not ratings:
+        return {}
+    above = or_(
+        *(
+            and_(UserRating.speed == speed, UserRating.rating > rating)
+            for speed, rating in ratings.items()
         )
-        .join(User, User.id == UserRating.user_id)
-        .where(
-            UserRating.speed == speed,
-            User.is_active.is_(True),
-            games_played() >= 1,
-        )
-        .subquery()
     )
+    query = (
+        qualifying_ratings().add_columns(UserRating.speed).where(above).group_by(UserRating.speed)
+    )
+    counts = {speed: count for count, speed in await session.execute(query)}
+    return {speed: counts.get(speed, 0) for speed in ratings}
+
+
+async def use_snapshot(session: AsyncSession) -> None:
+    """Make every read in the caller's (just begun) transaction see one snapshot.
+
+    Must run before the transaction's first statement. Read-only, so REPEATABLE READ
+    never raises serialization errors; it only stops counts and rows disagreeing when
+    a game finishes mid-request.
+    """
+    await session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
 
 
 async def leaderboard(
     session: AsyncSession, speed: Speed, page: int, viewer: User | None
 ) -> LeaderboardPage:
-    ranked = ranked_rows(speed)
+    offset = (page - 1) * PAGE_SIZE
     async with session.begin():
-        # One extra row tells us whether a next page exists.
+        await use_snapshot(session)
+        # Walks ix_user_ratings_leaderboard in order; one extra row tells us whether a next
+        # page exists.
         rows = (
-            (
-                await session.execute(
-                    select(ranked)
-                    .order_by(ranked.c.position)
-                    .offset((page - 1) * PAGE_SIZE)
-                    .limit(PAGE_SIZE + 1)
+            await session.execute(
+                select(
+                    User.username,
+                    User.avatar_key,
+                    UserRating.rating,
+                    UserRating.wins,
+                    UserRating.losses,
+                    UserRating.draws,
                 )
+                .join(User, User.id == UserRating.user_id)
+                .where(UserRating.speed == speed, User.is_active.is_(True), games_played() >= 1)
+                .order_by(UserRating.rating.desc(), UserRating.user_id)
+                .offset(offset)
+                .limit(PAGE_SIZE + 1)
             )
-            .mappings()
-            .all()
+        ).all()
+        total = await session.scalar(qualifying_ratings(speed)) or 0
+        # Rank of the first row on the page; later rows follow from position (see below).
+        first_rank = (
+            (await players_rated_above(session, {speed: rows[0].rating}))[speed] + 1 if rows else 0
         )
-        # Past the last page there are no rows to carry the window count.
-        total = (
-            rows[0]["total"]
-            if rows
-            else await session.scalar(select(func.count()).select_from(ranked))
-        )
-        mine = None
-        if viewer is not None:
-            mine = (
-                (await session.execute(select(ranked).where(ranked.c.user_id == viewer.id)))
-                .mappings()
-                .one_or_none()
+        me = await leaderboard_me(session, speed, viewer) if viewer is not None else None
+
+    items: list[LeaderboardRow] = []
+    for index, row in enumerate(rows[:PAGE_SIZE]):
+        games = row.wins + row.losses + row.draws
+        if index == 0:
+            rank = first_rank
+        elif row.rating == items[-1].rating:
+            rank = items[-1].rank  # a tie shares the previous row's rank
+        else:
+            rank = offset + index + 1  # first of a new rating: rank equals position
+        items.append(
+            LeaderboardRow(
+                rank=rank,
+                username=row.username,
+                avatar_key=row.avatar_key,
+                rating=row.rating,
+                games=games,
+                wins=row.wins,
+                losses=row.losses,
+                draws=row.draws,
+                provisional=games < PROVISIONAL_GAMES,
             )
-    items = [
-        LeaderboardRow(
-            rank=row["rank"],
-            username=row["username"],
-            avatar_key=row["avatar_key"],
-            rating=row["rating"],
-            games=row["games"],
-            wins=row["wins"],
-            losses=row["losses"],
-            draws=row["draws"],
-            provisional=row["games"] < PROVISIONAL_GAMES,
         )
-        for row in rows[:PAGE_SIZE]
-    ]
-    me = (
-        LeaderboardMe(
-            rank=mine["rank"],
-            page=(mine["position"] - 1) // PAGE_SIZE + 1,
-            rating=mine["rating"],
-            games=mine["games"],
-            provisional=mine["games"] < PROVISIONAL_GAMES,
-        )
-        if mine is not None
-        else None
-    )
     return LeaderboardPage(
         speed=speed,
         page=page,
         page_size=PAGE_SIZE,
-        total=total or 0,
-        has_more=len(rows) > PAGE_SIZE,
+        total=total,
+        # Never point past the last page the API accepts.
+        has_more=len(rows) > PAGE_SIZE and page < MAX_PAGE,
         items=items,
         me=me,
+    )
+
+
+async def leaderboard_me(session: AsyncSession, speed: Speed, viewer: User) -> LeaderboardMe | None:
+    """The viewer's rank and the page holding their row, or None if they do not qualify."""
+    mine = await session.scalar(
+        select(UserRating)
+        .join(User, User.id == UserRating.user_id)
+        .where(
+            UserRating.user_id == viewer.id,
+            UserRating.speed == speed,
+            User.is_active.is_(True),
+            games_played() >= 1,
+        )
+    )
+    if mine is None:
+        return None
+    # rank = 1 + players above; position also counts equal ratings ordered before us by user id.
+    above, tied_before = (
+        await session.execute(
+            qualifying_ratings(speed)
+            .with_only_columns(
+                func.count().filter(UserRating.rating > mine.rating),
+                func.count().filter(UserRating.rating == mine.rating),
+            )
+            .where(
+                or_(
+                    UserRating.rating > mine.rating,
+                    and_(UserRating.rating == mine.rating, UserRating.user_id < viewer.id),
+                )
+            )
+        )
+    ).one()
+    position = above + tied_before + 1
+    games = mine.wins + mine.losses + mine.draws
+    return LeaderboardMe(
+        rank=above + 1,
+        # The API only serves pages 1..MAX_PAGE; clamp so the link always works.
+        page=min((position - 1) // PAGE_SIZE + 1, MAX_PAGE),
+        rating=mine.rating,
+        games=games,
+        provisional=games < PROVISIONAL_GAMES,
     )
 
 
@@ -158,7 +212,7 @@ async def find_player(session: AsyncSession, username: str) -> User | None:
 
 
 async def profile(session: AsyncSession, user: User, viewer: User | None) -> PublicProfile:
-    """Caller has an open transaction; `user` is an active player."""
+    """Caller has an open transaction (see use_snapshot); `user` is an active player."""
     stats = {
         row.speed: row
         for row in await session.scalars(select(UserRating).where(UserRating.user_id == user.id))
@@ -171,27 +225,23 @@ async def profile(session: AsyncSession, user: User, viewer: User | None) -> Pub
             .group_by(RatingChange.speed)
         )
     }
+    # One rank query for every speed the player qualifies in.
+    above = await players_rated_above(
+        session,
+        {
+            speed: row.rating
+            for speed, row in stats.items()
+            if row.wins + row.losses + row.draws >= 1
+        },
+    )
     ratings: list[SpeedStats] = []
     for speed in Speed:
         row = stats.get(speed)
         rating = row.rating if row else 1200
         wins, losses, draws = (row.wins, row.losses, row.draws) if row else (0, 0, 0)
         games = wins + losses + draws
-        rank = None
-        if games >= 1:
-            # Standard competition rank: one more than the qualifying players rated higher.
-            higher = await session.scalar(
-                select(func.count())
-                .select_from(UserRating)
-                .join(User, User.id == UserRating.user_id)
-                .where(
-                    UserRating.speed == speed,
-                    UserRating.rating > rating,
-                    User.is_active.is_(True),
-                    games_played() >= 1,
-                )
-            )
-            rank = (higher or 0) + 1
+        # Standard competition rank: one more than the qualifying players rated higher.
+        rank = above[speed] + 1 if speed in above else None
         ratings.append(
             SpeedStats(
                 speed=speed,
@@ -200,7 +250,7 @@ async def profile(session: AsyncSession, user: User, viewer: User | None) -> Pub
                 wins=wins,
                 losses=losses,
                 draws=draws,
-                peak=max(rating, peaks.get(speed) or rating),
+                peak=max(rating, peaks.get(speed, rating)),
                 rank=rank,
                 provisional=games < PROVISIONAL_GAMES,
             )
@@ -235,6 +285,7 @@ async def recent_games(
                     Game.ended_at,
                     opponent.username.label("opponent"),
                     opponent.avatar_key.label("opponent_avatar_key"),
+                    opponent.is_active.label("opponent_active"),
                     RatingChange.rating_before,
                     RatingChange.rating_after,
                 )
@@ -269,6 +320,7 @@ async def recent_games(
                 color="white" if white else "black",
                 opponent=row["opponent"],
                 opponent_avatar_key=row["opponent_avatar_key"],
+                opponent_active=row["opponent_active"],
                 result=row["result"],
                 outcome=(WHITE_OUTCOME if white else BLACK_OUTCOME)[row["result"]],
                 termination=row["termination"],

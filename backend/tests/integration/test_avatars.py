@@ -77,6 +77,7 @@ def test_upload_replace_serve_and_delete(auth_client: TestClient) -> None:
     second_key = user["avatar_key"]
     assert second_key != first_key
     assert execute("SELECT count(*) FROM user_avatars") == [(1,)]
+    assert stored_key_matches("ava")
     assert (
         auth_client.get(avatar_url("ava"), params={"v": first_key}).headers["cache-control"]
         == "no-cache"
@@ -97,10 +98,43 @@ def test_upload_replace_serve_and_delete(auth_client: TestClient) -> None:
     assert auth_client.delete(UPLOAD, headers=bearer(token)).status_code == 200
 
 
+def stored_key_matches(name: str) -> bool:
+    """users.avatar_key names exactly the stored bytes."""
+    [(key, content)] = execute(
+        "SELECT u.avatar_key, a.content FROM users u JOIN user_avatars a ON a.user_id = u.id "
+        "WHERE u.username = :name",
+        name=name,
+    )
+    return bool(key == hashlib.sha256(bytes(content)).hexdigest()[:16])
+
+
 def test_requires_authentication(auth_client: TestClient) -> None:
     files = {"file": ("a.png", image(), "image/png")}
     assert auth_client.post(UPLOAD, files=files).status_code == 401
     assert auth_client.delete(UPLOAD).status_code == 401
+
+
+def test_body_is_not_parsed_before_authentication(auth_client: TestClient) -> None:
+    # A malformed multipart body would be a 400 if it were parsed; auth comes first.
+    malformed = {"Content-Type": "multipart/form-data; boundary=x"}
+    body = b"--x\r\nContent-Disposition: form-data\r\n\r\nnot closed"
+    response = auth_client.post(UPLOAD, headers=malformed, content=body)
+    assert response.status_code == 401
+    response = auth_client.post(
+        UPLOAD, headers={**malformed, "Authorization": "Bearer junk"}, content=body
+    )
+    assert response.status_code == 401
+    # Signed in, the same body is parsed and refused.
+    token = player(auth_client, "parsed")
+    response = auth_client.post(UPLOAD, headers={**malformed, **bearer(token)}, content=body)
+    assert response.status_code == 400
+
+
+def test_only_one_file_part_is_accepted(auth_client: TestClient) -> None:
+    token = player(auth_client, "greedy")
+    files = [("file", ("a.png", image(), "image/png")), ("file", ("b.png", image(), "image/png"))]
+    response = auth_client.post(UPLOAD, headers=bearer(token), files=files)
+    assert response.status_code == 400
 
 
 def test_client_type_and_filename_are_ignored(auth_client: TestClient) -> None:
@@ -112,6 +146,14 @@ def test_client_type_and_filename_are_ignored(auth_client: TestClient) -> None:
     assert status == 415 and body == {"detail": "Use a PNG, JPEG, WebP or GIF image."}
 
 
+def jpeg_scan_bomb() -> bytes:
+    buffer = io.BytesIO()
+    Image.new("RGB", (512, 512), "red").save(buffer, "JPEG", progressive=True)
+    data = buffer.getvalue()
+    last_scan = data[data.rindex(b"\xff\xda") : -2]
+    return data[:-2] + last_scan * 100 + b"\xff\xd9"
+
+
 def test_rejections_keep_the_previous_avatar(auth_client: TestClient) -> None:
     token = player(auth_client, "picky")
     status, user = upload(auth_client, token, image())
@@ -121,7 +163,8 @@ def test_rejections_keep_the_previous_avatar(auth_client: TestClient) -> None:
         (b"", 400, "That image could not be read."),
         (b"\x89PNG\r\n\x1a\n<html></html>", 400, "That image could not be read."),
         (image(size=(16, 16)), 400, "That image is too small (min 32 x 32)."),
-        (image(size=(4100, 40)), 400, "That image is too large in pixels (max 4096 x 4096)."),
+        (image(size=(2100, 40)), 400, "That image is too large in pixels (max 2048 x 2048)."),
+        (jpeg_scan_bomb(), 400, "That image could not be read."),
         (b"%PDF-1.7\n", 415, "Use a PNG, JPEG, WebP or GIF image."),
         (image() + b"\0" * 2_097_152, 413, "Avatar images must be 2 MB or smaller."),
     ]
@@ -136,10 +179,12 @@ def test_body_over_the_path_limit_is_refused_by_the_middleware(auth_client: Test
     assert status == 413 and body == {"detail": "Request body is too large"}
 
 
-def test_missing_file_field_is_422(auth_client: TestClient) -> None:
+def test_missing_file_field_is_400(auth_client: TestClient) -> None:
     token = player(auth_client, "empty")
-    response = auth_client.post(UPLOAD, headers=bearer(token), data={"other": "x"})
-    assert response.status_code == 422
+    for data in ({"other": "x"}, {"file": "not a file"}, {}):
+        response = auth_client.post(UPLOAD, headers=bearer(token), data=data)
+        assert response.status_code == 400
+        assert response.json() == {"detail": "Choose an image to upload."}
 
 
 def test_upload_rate_limit(auth_client: TestClient) -> None:

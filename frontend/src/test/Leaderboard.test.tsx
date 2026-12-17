@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { leaderboardSchema, type Leaderboard, type LeaderboardRow } from "../api/leaderboard";
+import { act } from "react";
 import { LeaderboardPage } from "../pages/LeaderboardPage";
 import { authResult, json } from "./fixtures";
 
@@ -88,7 +89,10 @@ it("paginates with Previous/Next links and announces the page", async () => {
     .mockResolvedValueOnce(board({ page: 1, total: 60, has_more: true }));
   page("/leaderboard?speed=blitz&page=1");
   expect(await screen.findByText("Page 1 of 3")).toHaveAttribute("aria-live", "polite");
-  expect(screen.queryByRole("link", { name: "Previous" })).not.toBeInTheDocument();
+  // On page 1 Previous stays in place but is unavailable.
+  expect(screen.getByRole("link", { name: "Previous" })).toHaveAttribute("aria-disabled", "true");
+  await userEvent.click(screen.getByRole("link", { name: "Previous" }));
+  expect(where()).toBe("/leaderboard?speed=blitz&page=1");
   await userEvent.click(screen.getByRole("link", { name: "Next" }));
   expect(await screen.findByText("Page 2 of 3")).toBeVisible();
   expect(where()).toBe("/leaderboard?speed=blitz&page=2");
@@ -96,6 +100,42 @@ it("paginates with Previous/Next links and announces the page", async () => {
   await userEvent.click(screen.getByRole("link", { name: "Previous" }));
   expect(await screen.findByText("Page 1 of 3")).toBeVisible();
   expect(where()).toBe("/leaderboard?speed=blitz&page=1");
+});
+
+it("keeps the table and focused pagination link mounted while the next page loads", async () => {
+  let finish: ((value: Leaderboard) => void) | undefined;
+  authorized.mockResolvedValueOnce(board({ total: 60, has_more: true }))
+    .mockReturnValueOnce(new Promise<Leaderboard>((resolve) => { finish = resolve; }));
+  page("/leaderboard?speed=blitz&page=1");
+  await screen.findByText("Page 1 of 3");
+  const next = screen.getByRole("link", { name: "Next" });
+  await userEvent.click(next);
+  expect(next).toHaveFocus();
+  // While loading: the previous rows stay (busy), Next is the same element but unavailable.
+  expect(screen.getByText("Loading page 2…")).toBeInTheDocument();
+  expect(screen.getByRole("table").parentElement).toHaveAttribute("aria-busy", "true");
+  expect(next).toHaveAttribute("aria-disabled", "true");
+  await act(async () => { finish?.(board({ page: 2, total: 60, has_more: true, items: [row(26, "zed", 1100)] })); });
+  expect(await screen.findByText("Page 2 of 3")).toBeVisible();
+  expect(screen.getByRole("table", { name: "Blitz leaderboard, page 2" })).toHaveAttribute("class", "leaderboard-table");
+  expect(screen.getByRole("link", { name: "Next" })).toBe(next);
+  expect(next).toHaveFocus();
+  expect(next).not.toHaveAttribute("aria-disabled");
+});
+
+it("ignores a stale response for a speed the player has already left", async () => {
+  const pending: Record<string, (value: Leaderboard) => void> = {};
+  authorized.mockResolvedValueOnce(board())
+    .mockImplementation((path: string) => new Promise((resolve) => { pending[path] = resolve; }));
+  page("/leaderboard?speed=blitz&page=1");
+  await screen.findByRole("table", { name: "Blitz leaderboard, page 1" });
+  await userEvent.click(screen.getByRole("link", { name: "Rapid" }));
+  await userEvent.click(screen.getByRole("link", { name: "Bullet" }));
+  await act(async () => { pending["/leaderboard?speed=bullet&page=1"]?.(board({ speed: "bullet", items: [row(1, "bea", 1400)], total: 1 })); });
+  await act(async () => { pending["/leaderboard?speed=rapid&page=1"]?.(board({ speed: "rapid", items: [row(1, "rob", 1500)], total: 1 })); });
+  expect(await screen.findByRole("table", { name: "Bullet leaderboard, page 1" })).toBeVisible();
+  expect(screen.getByRole("link", { name: "bea" })).toBeVisible();
+  expect(screen.queryByRole("link", { name: "rob" })).toBeNull();
 });
 
 it("jumps to the page holding the player's row with Show my row", async () => {
@@ -114,7 +154,8 @@ it("shows the empty state with a link to play, and a past-the-end page links bac
     .mockResolvedValueOnce(board({ page: 9, total: 4, items: [] }));
   const view = page("/leaderboard?speed=bullet");
   expect(await screen.findByRole("heading", { name: "No rated bullet games yet" })).toBeVisible();
-  expect(screen.getAllByRole("link", { name: "Find a rated game" })[0]).toHaveAttribute("href", "/play");
+  // Only the empty state offers it (no second copy in the rank summary).
+  expect(screen.getByRole("link", { name: "Find a rated game" })).toHaveAttribute("href", "/play");
   expect(screen.queryByRole("table")).not.toBeInTheDocument();
   view.unmount();
   page("/leaderboard?speed=blitz&page=9");
