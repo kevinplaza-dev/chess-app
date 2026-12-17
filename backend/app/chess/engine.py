@@ -15,6 +15,13 @@ KNIGHT_STEPS = ((1, 2), (2, 1), (-1, 2), (-2, 1), (1, -2), (2, -1), (-1, -2), (-
 DIAGONALS = ((1, 1), (1, -1), (-1, 1), (-1, -1))
 ORTHOGONALS = ((1, 0), (-1, 0), (0, 1), (0, -1))
 KING_STEPS = DIAGONALS + ORTHOGONALS
+PIECE_STEPS = {
+    "n": KNIGHT_STEPS,
+    "k": KING_STEPS,
+    "b": DIAGONALS,
+    "r": ORTHOGONALS,
+    "q": KING_STEPS,
+}
 ROOK_RIGHTS = {0: "Q", 7: "K", 56: "q", 63: "k"}
 
 
@@ -275,8 +282,8 @@ class Position:
                 continue
             if any(self.board[home + gap] != "." for gap in empty_offsets):
                 continue
-            transit = self._apply(Move(home, home + (1 if offset > 0 else -1)))
-            if not transit.is_check(self.turn):
+            # The king is not in check, so it cannot shield the square it passes over.
+            if not self.attacked(home + (1 if offset > 0 else -1), opposite(self.turn)):
                 yield Move(home, home + offset)
 
     def _pseudo_legal_moves(self) -> Iterator[Move]:
@@ -287,14 +294,7 @@ class Position:
             if kind == "p":
                 yield from self._pawn_moves(source)
                 continue
-            directions = {
-                "n": KNIGHT_STEPS,
-                "k": KING_STEPS,
-                "b": DIAGONALS,
-                "r": ORTHOGONALS,
-                "q": KING_STEPS,
-            }[kind]
-            for dx, dy in directions:
+            for dx, dy in PIECE_STEPS[kind]:
                 x, y = source % 8 + dx, source // 8 + dy
                 while 0 <= x < 8 and 0 <= y < 8:
                     target = y * 8 + x
