@@ -4,6 +4,7 @@ import { z } from "zod";
 import { historySchema, resultLabel } from "../api/history";
 import { useAuth } from "../auth/AuthProvider";
 import { errorMessage } from "../auth/session";
+import { SessionStatus } from "../components/SessionStatus";
 import "../history.css";
 
 type Loaded = { owner: string; query: string; data: z.infer<typeof historySchema> };
@@ -33,7 +34,7 @@ export function HistoryPage() {
   }, [user?.id, session, query, retry]);
   const data = loaded?.owner === user?.id && loaded?.query === query ? loaded.data : null;
   const error = failure?.owner === user?.id && failure?.query === query ? failure.message : null;
-  if (status === "loading") return <p className="page-width" role="status">Restoring session…</p>;
+  if (status === "loading" || status === "error") return <SessionStatus />;
   if (!user) return <section className="history-page page-width"><h1>Game history</h1><Link to="/login">Sign in to view your games</Link></section>;
 
   return <section className="history-page page-width">

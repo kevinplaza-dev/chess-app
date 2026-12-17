@@ -2,14 +2,16 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { z } from "zod";
 import { ApiError } from "../api/client";
+import { openGameSocket } from "../api/gameSocket";
 import { useAuth } from "../auth/AuthProvider";
 import { errorMessage } from "../auth/session";
 import { Avatar } from "../components/Avatar";
 import { Chessboard } from "../components/Chessboard";
 import { formatClock, GameClock } from "../components/GameClock";
 import { GameChat } from "../components/GameChat";
+import { SessionStatus } from "../components/SessionStatus";
 import {
-  chatFrameSchema, errorFrameSchema, gameStateSchema, levelSchema, resultHeading,
+  chatFrameSchema, errorFrameSchema, gameStateSchema, isNewer, levelSchema, resultHeading,
   type ChatMessage, type GameStateFrame,
 } from "../types/api";
 import "../board.css";
@@ -115,17 +117,11 @@ function GameSetup() {
 export function GamePage() {
   const { id } = useParams();
   const { user, status } = useAuth();
-  if (status === "loading") return <p className="page-width" role="status">Restoring session…</p>;
+  if (status === "loading" || status === "error") return <SessionStatus />;
   if (!user) return <section className="practice page-width"><h1>Online rooms</h1><Link to="/login">Sign in to play</Link></section>;
   if (!id) return <GameSetup key={user.id} />;
   // A rematch navigates to a new id; keying resets every piece of per-game state.
   return <GameRoom key={`${user.id}-${id}`} id={id} />;
-}
-
-function isNewer(next: GameStateFrame, previous: GameStateFrame | null): boolean {
-  if (!previous) return true;
-  if (next.version !== previous.version) return next.version > previous.version;
-  return (next.activity_version ?? 0) >= (previous.activity_version ?? 0);
 }
 
 function ForfeitTimer({ name, milliseconds, receivedAt }: { name: string; milliseconds: number; receivedAt: number }) {
@@ -240,25 +236,15 @@ function GameRoom({ id }: { id: string }) {
   useEffect(() => {
     if (!user) return;
     if (!z.uuid().safeParse(id).success) { setError("Invalid game link"); return; }
-    let stopped = false;
-    let retry: ReturnType<typeof setTimeout> | undefined;
-    let watchdog: ReturnType<typeof setTimeout> | undefined;
-    let attempts = 0;
     const reset = () => {
       setBusy(false); setActionBusy(false); pending.current = null;
       chatSending.current = false; setChatBusy(false); clearTimeout(chatTimer.current);
     };
     const handleOffline = () => {
-      if (stopped) return;
       setConnection("Reconnecting…"); reset();
       socket.current?.close();
     };
     window.addEventListener("offline", handleOffline);
-    const schedule = () => {
-      if (stopped) return;
-      setConnection("Reconnecting…"); reset();
-      retry = setTimeout(() => { void connect(); }, Math.min(1000 * 2 ** attempts++, 15000) + Math.random() * 500);
-    };
     function receiveState(next: GameStateFrame) {
       const previous = latest.current;
       if (!isNewer(next, previous)) return;
@@ -288,64 +274,46 @@ function GameRoom({ id }: { id: string }) {
         chatSending.current = false; setChatBusy(false); setChatSent(count => count + 1); clearTimeout(chatTimer.current);
       }
     }
-    async function connect() {
-      try {
-        const ticket = await session.authorized(`/games/${id}/ticket`, z.object({ token: z.string() }));
-        if (stopped) return;
-        const ws = new WebSocket(`${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/api/v1/games/${id}/ws`);
-        socket.current = ws;
-        watchdog = setTimeout(() => ws.close(), 10000);
-        ws.onopen = () => ws.send(JSON.stringify({ type: "auth", token: ticket.token }));
-        ws.onmessage = event => {
-          if (stopped || socket.current !== ws) return;
-          try {
-            const data: unknown = JSON.parse(String(event.data));
-            clearTimeout(watchdog);
-            watchdog = setTimeout(() => ws.close(), 45000);
-            if (z.object({ type: z.literal("heartbeat") }).safeParse(data).success) return;
-            const chatFrame = chatFrameSchema.safeParse(data);
-            if (chatFrame.success) { receiveChat(chatFrame.data.messages); return; }
-            const parsed = gameStateSchema.safeParse(data);
-            if (parsed.success && parsed.data.id === id) {
-              attempts = 0;
-              receiveState(parsed.data);
-              setError(null);
-              setConnection("Connected");
-              setActionBusy(false);
-              if (!pending.current || parsed.data.version > pendingVersion.current) {
-                setBusy(false); pending.current = null; clearTimeout(moveTimer.current);
-              }
-            } else {
-              const failure = errorFrameSchema.parse(data);
-              if (lastAction.current === "chat") {
-                setChatError(failure.message); chatSending.current = false; setChatBusy(false); clearTimeout(chatTimer.current);
-              } else {
-                setError(failure.message); setBusy(false); setActionBusy(false); pending.current = null;
-              }
-            }
-          } catch { setError("Invalid server message"); ws.close(); }
-        };
-        ws.onclose = event => {
-          clearTimeout(watchdog);
-          if (stopped) return;
-          if (event.code === 1008) { setConnection("Disconnected"); setError("Connection rejected. Reload to retry."); reset(); return; }
-          schedule();
-        };
-        ws.onerror = () => ws.close();
-      } catch (failure: unknown) {
-        if (stopped) return;
-        setError(errorMessage(failure));
-        if (failure instanceof ApiError && [401, 403, 404].includes(failure.status)) {
-          setConnection("Unavailable"); return;
+    const stop = openGameSocket({
+      path: `/games/${id}/ws`,
+      auth: async () => ({ token: (await session.authorized(`/games/${id}/ticket`, z.object({ token: z.string() }))).token }),
+      onSocket: ws => { socket.current = ws; },
+      onFrame: data => {
+        const chatFrame = chatFrameSchema.safeParse(data);
+        if (chatFrame.success) { receiveChat(chatFrame.data.messages); return false; }
+        const parsed = gameStateSchema.safeParse(data);
+        if (parsed.success && parsed.data.id === id) {
+          receiveState(parsed.data);
+          setError(null);
+          setConnection("Connected");
+          setActionBusy(false);
+          if (!pending.current || parsed.data.version > pendingVersion.current) {
+            setBusy(false); pending.current = null; clearTimeout(moveTimer.current);
+          }
+          return true;
         }
-        schedule();
-      }
-    }
-    void connect();
+        const failure = errorFrameSchema.parse(data);
+        if (lastAction.current === "chat") {
+          setChatError(failure.message); chatSending.current = false; setChatBusy(false); clearTimeout(chatTimer.current);
+        } else {
+          setError(failure.message); setBusy(false); setActionBusy(false); pending.current = null;
+        }
+        return false;
+      },
+      onError: setError,
+      onRetry: () => { setConnection("Reconnecting…"); reset(); },
+      onClose: code => {
+        if (code !== 1008) return false;
+        setConnection("Disconnected"); setError("Connection rejected. Reload to retry."); reset(); return true;
+      },
+      onConnectFailure: failure => {
+        if (!(failure instanceof ApiError && [401, 403, 404].includes(failure.status))) return false;
+        setConnection("Unavailable"); return true;
+      },
+    });
     return () => {
-      stopped = true; window.removeEventListener("offline", handleOffline); pending.current = null;
-      clearTimeout(moveTimer.current); clearTimeout(chatTimer.current); clearTimeout(retry); clearTimeout(watchdog);
-      socket.current?.close(); socket.current = null;
+      stop(); window.removeEventListener("offline", handleOffline); pending.current = null;
+      clearTimeout(moveTimer.current); clearTimeout(chatTimer.current); socket.current = null;
     };
   }, [id, user?.id, session]);
 

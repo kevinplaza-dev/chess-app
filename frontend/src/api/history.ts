@@ -1,8 +1,8 @@
 import { z } from "zod";
-import type { BoardState } from "./board";
+import { resultSchema } from "../types/api";
+import { uciSchema, type BoardState } from "./board";
 
 export const sourceSchema = z.enum(["online", "import"]);
-const resultSchema = z.enum(["*", "1-0", "0-1", "1/2-1/2"]);
 const fenSchema = z.string().max(160).refine(fen => {
   const [placement, turn, rights, ep, half, full, extra] = fen.split(" ");
   return placement !== undefined && placement.split("/").length === 8 &&
@@ -28,7 +28,7 @@ export const replaySchema = z.object({
   id: z.uuid(), source: sourceSchema, headers: z.record(z.string(), z.string()),
   initial_fen: fenSchema,
   moves: z.array(z.object({
-    uci: z.string().regex(/^[a-h][1-8][a-h][1-8][qrbn]?$/),
+    uci: uciSchema,
     san: z.string().min(1).max(16), fen_after: fenSchema,
   })).max(20000),
   result: resultSchema, termination: z.string().nullable(), pgn: z.string(),
