@@ -80,3 +80,22 @@ async def load_session_user(session: AsyncSession, claims: Claims, *, lock: bool
 
 
 UserDep = Annotated[User, Depends(current_user)]
+
+
+async def optional_user(
+    session: SessionDep,
+    security: SecurityDep,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+) -> User | None:
+    """The signed-in viewer of a public page, or None. Never raises 401:
+    a missing, malformed, expired or revoked token just means "anonymous"."""
+    if credentials is None:
+        return None
+    try:
+        claims = security.decode(credentials.credentials, "access")
+        return await session_user(session, claims)
+    except AuthError:
+        return None
+
+
+OptionalUserDep = Annotated[User | None, Depends(optional_user)]

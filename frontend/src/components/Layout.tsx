@@ -1,8 +1,9 @@
-import { Horse, Palette } from "@phosphor-icons/react";
+import { Horse, Palette, Trophy } from "@phosphor-icons/react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider";
 import { errorMessage } from "../auth/session";
+import { Avatar } from "./Avatar";
 
 export function Layout() {
   const { user, status, session } = useAuth();
@@ -13,7 +14,7 @@ export function Layout() {
 
   useLayoutEffect(() => {
     const page = pathname === "/login" ? "Sign in" : pathname === "/register" ? "Create account"
-      : pathname.startsWith("/history") ? "Game history" : pathname === "/practice" ? "Practice board" : pathname === "/play" ? "Rated play" : pathname.startsWith("/games") ? "Online rooms" : pathname === "/appearance" ? "Appearance" : pathname.startsWith("/watch") ? "Watching a game" : pathname === "/" ? user ? "Your account" : "Welcome" : "Page not found";
+      : pathname.startsWith("/history") ? "Game history" : pathname === "/practice" ? "Practice board" : pathname === "/play" ? "Rated play" : pathname.startsWith("/games") ? "Online rooms" : pathname === "/appearance" ? "Appearance" : pathname.startsWith("/watch") ? "Watching a game" : pathname === "/leaderboard" ? "Leaderboard" : pathname.startsWith("/players/") ? "Player profile" : pathname === "/" ? user ? "Your account" : "Welcome" : "Page not found";
     document.title = `${page} | Chess Room`;
     main.current?.querySelector<HTMLElement>("h1")?.focus();
   }, [pathname, status]);
@@ -38,12 +39,19 @@ export function Layout() {
         <nav aria-label="Main navigation" className="main-nav">
           <Link className="nav-link" to="/practice">Practice</Link>
           <Link className="nav-link" to="/play">Play</Link>
+          <Link className="nav-link nav-leaderboard" to="/leaderboard" aria-current={pathname === "/leaderboard" ? "page" : undefined}>
+            <Trophy size={20} weight="bold" aria-hidden="true" /><span className="nav-leaderboard-label">Leaderboard</span>
+          </Link>
           <Link className="nav-link nav-appearance" to="/appearance" aria-current={pathname === "/appearance" ? "page" : undefined}>
             <Palette size={20} weight="bold" aria-hidden="true" /><span className="nav-appearance-label">Appearance</span>
           </Link>
           {status === "authenticated" && user ? <>
             <Link className="nav-link" to="/history">History</Link>
-            <span className="nav-username">@{user.username}</span>
+            <Link className="nav-link nav-profile" to={`/players/${user.username}`}
+              aria-current={pathname === `/players/${user.username}` ? "page" : undefined}>
+              <Avatar username={user.username} avatarKey={user.avatar_key} size="sm" decorative />
+              <span className="nav-username">@{user.username}</span>
+            </Link>
             <button className="button-quiet" onClick={() => { void logout(); }} disabled={busy}>
               {busy ? "Signing out..." : "Sign out"}
             </button>

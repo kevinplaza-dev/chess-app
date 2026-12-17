@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { replayPosition, resultLabel, type Replay } from "../api/history";
 import { Chessboard } from "./Chessboard";
+import { Avatar } from "./Avatar";
 import "../board.css";
 import "../history.css";
 
@@ -63,10 +64,10 @@ export function ReplayBoard({ game }: { game: Replay }) {
         {game.source === "import" && " · Imported, unrated"}</p>
     </div>
     <div className="replay-layout"><div className="board-column">
-      <div className="player-strip"><span>{game.headers[flipped ? "White" : "Black"] ?? "?"}</span>
+      <div className="player-strip"><PlayerAvatar name={game.headers[flipped ? "White" : "Black"]} /><span>{game.headers[flipped ? "White" : "Black"] ?? "?"}</span>
         <span>{game.headers[flipped ? "WhiteElo" : "BlackElo"] ?? ""}</span></div>
       <Chessboard state={replayPosition(fen)} flipped={flipped} busy={false} readOnly lastMove={current?.uci ?? null} onMove={() => {}} />
-      <div className="player-strip"><span>{game.headers[flipped ? "Black" : "White"] ?? "?"}</span>
+      <div className="player-strip"><PlayerAvatar name={game.headers[flipped ? "Black" : "White"]} /><span>{game.headers[flipped ? "Black" : "White"] ?? "?"}</span>
         <span>{game.headers[flipped ? "BlackElo" : "WhiteElo"] ?? ""}</span></div>
       <div ref={controls} className="replay-controls" role="group" aria-label="Replay controls">
         <button className="button-quiet" disabled={ply === 0} onClick={() => select(0)} aria-label="First position">First</button>
@@ -94,4 +95,9 @@ export function ReplayBoard({ game }: { game: Replay }) {
         <label htmlFor="replay-fen">Current FEN</label><textarea id="replay-fen" readOnly value={fen} rows={3} /></details>
     </aside></div>
   </section>;
+}
+
+/** Letter avatar only: replays never fetch pictures (imported PGN names may not be Chess Room players). */
+function PlayerAvatar({ name }: { name: string | undefined }) {
+  return name ? <Avatar username={name} avatarKey={null} size="sm" decorative /> : null;
 }

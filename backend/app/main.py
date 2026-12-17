@@ -16,10 +16,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.auth import clear_refresh_cookie
 from app.api.auth import router as auth_router
+from app.api.avatars import router as avatars_router
 from app.api.board import router as board_router
 from app.api.games import router as games_router
 from app.api.history import router as history_router
+from app.api.leaderboard import router as leaderboard_router
 from app.api.matchmaking import router as matchmaking_router
+from app.api.players import router as players_router
 from app.api.watch import router as watch_router
 from app.config import Settings, get_settings
 from app.db.session import Database, get_session
@@ -46,6 +49,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         application.state.game_connections = {}
         application.state.spectator_connections = 0
         application.state.pgn_limiter = CapacityLimiter(2)
+        application.state.avatar_limiter = CapacityLimiter(2)
         clocks: asyncio.Task[None] | None = None
         listener: asyncio.Task[None] | None = None
         notifications = GameNotifications()
@@ -81,7 +85,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         redoc_url=None,
         openapi_url=None if settings.app_env == "production" else "/openapi.json",
     )
-    application.add_middleware(SecurityHeadersMiddleware)
+    application.add_middleware(
+        SecurityHeadersMiddleware, avatar_max_bytes=settings.avatar_max_bytes
+    )
     application.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
@@ -95,6 +101,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(matchmaking_router)
     application.include_router(history_router)
     application.include_router(watch_router)
+    application.include_router(avatars_router)
+    application.include_router(leaderboard_router)
+    application.include_router(players_router)
 
     @application.exception_handler(AuthError)
     async def authentication_error(request: Request, exc: AuthError) -> JSONResponse:

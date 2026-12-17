@@ -1,0 +1,64 @@
+/* Player profile (/players/:username): header, ratings, rating chart, recent games, avatar editor. */
+.profile-page { padding-block: 24px 48px; }
+.profile-page .button-quiet:not(:disabled) { border-color: var(--field-line); }
+.profile-page .button-quiet:hover:not(:disabled) { border-color: var(--muted); }
+.profile-page h1 { font-size: 2rem; overflow-wrap: anywhere; }
+.profile-page h2 { font-size: 1.25rem; }
+.profile-muted { color: var(--muted); }
+.profile-empty { color: var(--muted); padding-block: 16px; }
+.profile-feedback { display: grid; justify-items: start; gap: 16px; padding-block: 24px; }
+
+.profile-header { display: flex; align-items: center; gap: 24px; padding-bottom: 24px; border-bottom: 1px solid var(--line); }
+.profile-header > div { min-width: 0; }
+.profile-header .profile-muted { margin-top: 8px; }
+.profile-section { margin-top: 40px; }
+.profile-section > .profile-muted { margin-top: 8px; font-size: .9rem; }
+
+/* Divided list, one row per speed. */
+.profile-ratings { list-style: none; margin: 16px 0 0; padding: 0; }
+.profile-ratings li { display: grid; grid-template-columns: minmax(80px, 140px) minmax(70px, auto) 1fr; align-items: center; gap: 12px 24px; padding-block: 18px; border-bottom: 1px solid var(--line); }
+.profile-ratings h3 { font-size: .95rem; font-weight: 600; }
+.profile-rating-value { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+.profile-stats { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; font-size: .85rem; font-variant-numeric: tabular-nums; }
+.profile-stats dt { color: var(--muted); font-size: .75rem; }
+.profile-stats dd { margin: 2px 0 0; }
+.profile-stats a, .profile-games a { text-decoration: underline; text-underline-offset: 4px; }
+
+.profile-speeds { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 16px; }
+.profile-speeds .button-quiet[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+
+/* Static chart: no draw-in or hover-only information. */
+.rating-chart-frame { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; }
+.rating-chart-scale { display: flex; flex-direction: column; justify-content: space-between; padding-block: 6px; color: var(--muted); font-size: .75rem; font-variant-numeric: tabular-nums; text-align: right; }
+.rating-chart svg { display: block; width: 100%; height: 200px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.rating-chart-grid { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.rating-chart-summary { margin-top: 12px; font-size: .85rem; color: var(--muted); }
+.rating-chart-data { margin-top: 12px; font-size: .85rem; }
+.rating-chart-data summary { cursor: pointer; font-weight: 650; min-height: 44px; display: flex; align-items: center; }
+.rating-chart-data table { border-collapse: collapse; font-variant-numeric: tabular-nums; margin-top: 8px; }
+.rating-chart-data th { color: var(--muted); font-size: .75rem; font-weight: 650; text-align: left; }
+.rating-chart-data th, .rating-chart-data td { padding: 8px 16px 8px 0; border-bottom: 1px solid var(--line); }
+
+.profile-games { list-style: none; margin: 16px 0 0; padding: 0; font-size: .875rem; }
+.profile-games li { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1.2fr) auto; align-items: center; gap: 8px 16px; padding-block: 14px; border-bottom: 1px solid var(--line); }
+.profile-game-opponent { display: flex; align-items: center; gap: 10px; min-width: 0; overflow-wrap: anywhere; }
+.profile-game-result { font-variant-numeric: tabular-nums; }
+.profile-replay { display: inline-block; padding: 8px 0; }
+
+.avatar-editor { margin-top: 32px; padding: 20px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); display: grid; gap: 16px; }
+.avatar-editor-row { display: flex; flex-wrap: wrap; align-items: center; gap: 20px; }
+.avatar-editor-field { display: grid; gap: 8px; min-width: 0; flex: 1 1 260px; }
+.avatar-editor-field label { font-weight: 650; font-size: .9rem; }
+.avatar-editor-field input[type="file"] { width: 100%; padding: 8px 0; font: inherit; color: var(--text); }
+.avatar-editor-field input::file-selector-button { font: inherit; background: var(--subtle); color: var(--text); border: 1px solid var(--muted); border-radius: 8px; padding: 8px 12px; margin-right: 12px; cursor: pointer; }
+.avatar-editor-hint { color: var(--muted); font-size: .8rem; }
+.avatar-editor-preview { width: 112px; height: 112px; border-radius: 50%; object-fit: cover; border: 1px solid var(--line); }
+.avatar-editor-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.avatar-editor-status { font-size: .85rem; }
+
+@media (max-width: 720px) {
+  .profile-header { gap: 16px; }
+  .profile-ratings li { grid-template-columns: 1fr auto; }
+  .profile-stats { grid-column: 1 / -1; }
+  .profile-games li { grid-template-columns: minmax(0, 1fr) auto; }
+}

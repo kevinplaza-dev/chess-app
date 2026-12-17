@@ -4,6 +4,7 @@ import { z } from "zod";
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
 import { errorMessage } from "../auth/session";
+import { Avatar } from "../components/Avatar";
 import { Chessboard } from "../components/Chessboard";
 import { formatClock, GameClock } from "../components/GameClock";
 import { GameChat } from "../components/GameChat";
@@ -495,7 +496,10 @@ function GameRoom({ id }: { id: string }) {
     {state?.clock?.first_move_ms != null && <p className="board-hint">{turn}: make your first move before the game aborts. <GameClock label="First move deadline" color={turn === "White" ? "White" : "Black"} milliseconds={state.clock.first_move_ms} running receivedAt={state.receivedAt} /></p>}
     <div className={level != null ? "practice-layout computer-game" : "practice-layout"}><div className="board-column">
       <div className="player-strip">
-        <div className="game-player"><span>{state?.opponent ?? "Opponent"}</span>
+        <Avatar username={state?.opponent ?? "Opponent"} avatarKey={state?.opponent_avatar_key} size="sm" decorative />
+        <div className="game-player"><span>{gameOver && level == null && state?.opponent
+          ? <Link className="player-link" to={`/players/${state.opponent}`}>{state.opponent}</Link>
+          : state?.opponent ?? "Opponent"}</span>
           {level != null && <span className="computer-level">{difficulties[level]}</span>}
           {state?.opponent_rating != null && <span className="player-rating">{state.opponent_rating}</span>}
         </div>
@@ -512,6 +516,7 @@ function GameRoom({ id }: { id: string }) {
           moveTimer.current = setTimeout(() => { if (pending.current === requestId) socket.current?.close(); }, 10000);
         }} />}
       <div className="player-strip">
+        <Avatar username={user?.username ?? "You"} avatarKey={state?.player_avatar_key ?? user?.avatar_key} size="sm" decorative />
         <div className="game-player"><span>You · {state?.color === "b" ? "Black" : "White"}</span>
           {state?.player_rating != null && <span className="player-rating">{state.player_rating}</span>}
         </div>

@@ -265,3 +265,26 @@ def test_failed_commit_does_not_poison_engine_cache(
         state = ws.receive_json()
         assert state["version"] == 1
         assert [move["uci"] for move in state["moves"]] == ["d2d4"]
+
+
+def test_state_carries_avatar_keys(auth_client: TestClient) -> None:
+    game_id, white, black = room(auth_client)
+    url = f"/api/v1/games/{game_id}/ws"
+    with auth_client.websocket_connect(url, headers={"Origin": ORIGIN}) as ws:
+        ws.send_json({"type": "auth", "token": white})
+        state = ws.receive_json()
+        assert state["player_avatar_key"] is state["opponent_avatar_key"] is None
+    engine = create_engine(os.environ["TEST_DATABASE_URL"])
+    try:
+        with engine.begin() as connection:
+            connection.execute(
+                text("UPDATE users SET avatar_key = :key WHERE username = 'blackplayer'"),
+                {"key": "cd" * 8},
+            )
+    finally:
+        engine.dispose()
+    for token, mine, theirs in ((white, None, "cd" * 8), (black, "cd" * 8, None)):
+        with auth_client.websocket_connect(url, headers={"Origin": ORIGIN}) as ws:
+            ws.send_json({"type": "auth", "token": token})
+            state = ws.receive_json()
+            assert (state["player_avatar_key"], state["opponent_avatar_key"]) == (mine, theirs)

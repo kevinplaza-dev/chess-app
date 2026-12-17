@@ -87,17 +87,21 @@
 .app-shell { display: flex; min-height: 100dvh; flex-direction: column; }
 .page-width { width: min(1200px, calc(100% - 80px)); margin-inline: auto; }
 .site-header { border-bottom: 1px solid var(--line); }
-.header-inner { display: flex; min-height: 80px; align-items: center; justify-content: space-between; gap: 24px; }
+.header-inner { display: flex; min-height: 80px; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 24px; }
 .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 750; font-size: 1.1rem; letter-spacing: -.035em; white-space: nowrap; }
 .brand-mark { display: flex; width: 37px; height: 37px; align-items: center; justify-content: center; border-radius: 10px; color: var(--on-accent); background: var(--accent); }
 .brand-period { color: var(--accent); }
-.main-nav { display: flex; align-items: center; gap: 28px; font-size: .85rem; }
+.main-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0 28px; font-size: .85rem; }
 .nav-link { padding: 12px 0; font-weight: 600; }
-.nav-appearance { display: inline-flex; align-items: center; gap: 6px; }
-.nav-appearance svg { display: none; }
+.nav-appearance, .nav-leaderboard { display: inline-flex; align-items: center; gap: 6px; }
+.nav-appearance svg, .nav-leaderboard svg { display: none; }
 .nav-link[aria-current="page"] { color: var(--accent); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 7px; }
 .nav-username { max-width: 240px; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+.nav-profile { display: inline-flex; min-width: 0; align-items: center; gap: 8px; padding-block: 12px; }
+.nav-profile .nav-username { color: inherit; font-weight: 600; }
 .nav-link:hover, .text-link:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 5px; }
+.player-link { text-decoration: underline; text-underline-offset: 4px; }
+.player-link:hover { color: var(--accent); }
 main { flex: 1; }
 .button-primary, .button-quiet { display: inline-flex; min-height: 48px; align-items: center; justify-content: center; gap: 28px; border-radius: var(--radius); padding: 12px 22px; font-size: .875rem; font-weight: 650; white-space: nowrap; transition: background-color 160ms ease, transform 160ms ease; }
 .button-primary { border: 0; background: var(--accent); color: var(--on-accent); }
@@ -167,11 +171,17 @@ main { flex: 1; }
 .account-empty h3 { font-size: .875rem; }
 .account-empty p { max-width: 50ch; margin-top: 9px; color: var(--muted); font-size: .8rem; line-height: 1.8; }
 .account-details { padding: 28px; border-radius: 16px; background: var(--subtle); }
-.avatar { display: flex; width: 52px; height: 52px; justify-content: center; align-items: center; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: 1.5rem; font-weight: 600; }
+.avatar { display: flex; flex-shrink: 0; width: 52px; height: 52px; justify-content: center; align-items: center; overflow: hidden; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: 1.5rem; font-weight: 600; line-height: 1; }
+.avatar img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+.avatar-sm { width: 24px; height: 24px; font-size: .75rem; }
+.avatar-md { width: 32px; height: 32px; font-size: .95rem; }
+.avatar-lg { width: 52px; height: 52px; font-size: 1.5rem; }
+.avatar-xl { width: 112px; height: 112px; font-size: 3rem; }
 .account-details h2 { margin-top: 24px; font-size: 1rem; }
 .account-details dl { display: flex; flex-direction: column; gap: 22px; margin-top: 24px; font-size: .825rem; }
 .account-details dt { margin-bottom: 7px; color: var(--muted); font-size: .7rem; }
 .account-details dd { overflow-wrap: anywhere; line-height: 1.6; }
+.account-profile-link { margin-top: 24px; font-size: .85rem; font-weight: 600; }
 .session-status, .not-found { max-width: 650px; padding-block: 100px; }
 .session-status h1, .not-found h1 { font-size: 2rem; }
 .session-status p, .not-found p { margin-top: 18px; color: var(--muted); line-height: 1.8; }
@@ -193,8 +203,8 @@ main { flex: 1; }
 
 @media (max-width: 767px) {
   .page-width { width: calc(100% - 40px); }
-  .header-inner { min-height: 72px; gap: 16px; }
-  .main-nav { gap: 18px; }
+  .header-inner { min-height: 72px; gap: 0 16px; }
+  .main-nav { gap: 0 18px; }
   .auth-layout { grid-template-columns: 1fr; padding-block: 32px; }
   .auth-panel { max-width: 420px; padding-block: 20px; }
   .auth-layout .chess-artwork { display: none; }
@@ -215,11 +225,11 @@ main { flex: 1; }
 }
 
 @media (max-width: 479px) {
-  .nav-register, .nav-username { display: none; }
-  .nav-appearance svg { display: block; }
-  .main-nav { gap: 16px; }
+  .nav-register { display: none; }
+  .nav-username, .nav-appearance-label, .nav-leaderboard-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .nav-appearance svg, .nav-leaderboard svg { display: block; }
+  .main-nav { gap: 0 16px; }
   .nav-link { white-space: nowrap; }
-  .nav-appearance-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .brand { font-size: 1rem; }
   .home-intro h1 { font-size: 2.55rem; }
   .hero-actions { gap: 20px; }

@@ -120,6 +120,7 @@ def test_real_search_plays_legal_moves_and_reconnects(
         assert initial["ai_level"] == level and initial["opponent"] == "Computer"
         assert initial["rated"] is False
         assert initial["player_rating"] is initial["opponent_rating"] is None
+        assert initial["player_avatar_key"] is initial["opponent_avatar_key"] is None
         assert initial["rating_change"] is None
         uci = "e2e4" if color == "w" else "e7e5"
         ws.send_json(move(version, uci))

@@ -2,6 +2,7 @@ import { ArrowRight, CheckCircle, Clock, Lightning, Timer } from "@phosphor-icon
 import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider";
+import { Avatar } from "../components/Avatar";
 import { ChessArtwork } from "../components/ChessArtwork";
 import { SessionStatus } from "../components/SessionStatus";
 
@@ -61,13 +62,14 @@ export function HomePage() {
         </div>
       </section>
       <aside className="account-details" aria-labelledby="account-details-heading">
-        <span className="avatar" aria-hidden="true">{user.username.slice(0, 1).toUpperCase()}</span>
+        <Avatar username={user.username} avatarKey={user.avatar_key} size="lg" decorative />
         <h2 id="account-details-heading">Your account</h2>
         <dl>
           <div><dt>Username</dt><dd>@{user.username}</dd></div>
           <div><dt>Email address</dt><dd>{user.email}</dd></div>
           <div><dt>Member since</dt><dd>{created}</dd></div>
         </dl>
+        <p className="account-profile-link"><Link className="text-link" to={`/players/${user.username}`}>View public profile</Link></p>
       </aside>
     </div>
   </section>;

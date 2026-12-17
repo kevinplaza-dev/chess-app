@@ -9,10 +9,17 @@ import { SessionStatus } from "./SessionStatus";
 
 type FormError = { message: string; fields: FieldErrors };
 
-/** Where to go after signing in: only a same-site path handed over by a redirect (e.g. /watch/:id). */
+/** Same-site paths a redirect may hand over: a watched game, the leaderboard (with its query) or a profile. */
+const returnPaths = [
+  /^\/watch\/[0-9a-f-]{36}$/,
+  /^\/leaderboard(\?[A-Za-z0-9=&_-]*)?$/,
+  /^\/players\/[A-Za-z0-9_]{3,24}$/,
+];
+
+/** Where to go after signing in: only a same-site path handed over by a redirect (see returnPaths). */
 function returnPath(state: unknown): string {
   const from = typeof state === "object" && state !== null && "from" in state ? state.from : null;
-  return typeof from === "string" && /^\/watch\/[0-9a-f-]{36}$/.test(from) ? from : "/";
+  return typeof from === "string" && returnPaths.some((pattern) => pattern.test(from)) ? from : "/";
 }
 
 export function AuthForm({ mode }: { mode: "login" | "register" }) {

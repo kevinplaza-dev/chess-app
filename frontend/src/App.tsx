@@ -11,6 +11,8 @@ import { ImportPage } from "./pages/ImportPage";
 import { ReplayPage } from "./pages/ReplayPage";
 import { WatchPage } from "./pages/WatchPage";
 import { AppearancePage } from "./pages/AppearancePage";
+import { LeaderboardPage } from "./pages/LeaderboardPage";
+import { ProfilePage } from "./pages/ProfilePage";
 
 export function App() {
   return <Routes>
@@ -27,6 +29,8 @@ export function App() {
       <Route path="games" element={<GamePage />} />
       <Route path="games/:id" element={<GamePage />} />
       <Route path="watch/:id" element={<WatchPage />} />
+      <Route path="leaderboard" element={<LeaderboardPage />} />
+      <Route path="players/:username" element={<ProfilePage />} />
       <Route path="*" element={<div className="not-found page-width">
         <h1 tabIndex={-1}>That page isn't on the board.</h1>
         <p>Check the address or head back to Chess Room.</p>
