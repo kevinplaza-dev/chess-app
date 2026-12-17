@@ -72,27 +72,16 @@ cases; none were skipped. The unchanged engine suite, engine coverage, frontend
 suite, and Docker build were not rerun for this targeted patch. Their earlier
 Phase 4 results are historical evidence, not new results from this patch.
 
-## Apply and test on your machine
+## Run the regression tests
 
-Extract the updated ZIP into a separate folder. If updating an existing working
-copy, merge these files while preserving your local changes, `.env`, `.venv`,
-and database volume:
-
-- `backend/app/api/auth.py`
-- `backend/tests/integration/conftest.py`
-- `backend/tests/integration/test_auth.py`
-- `backend/tests/test_auth_cookie.py`
-- `AUTH_TIMEZONE_FIX.md`, `PROJECT_PLAN.md`, `CODEX_HANDOFF.md`, and `PHASE4.md`
-
-From `chess-app`, with your existing Compose setup:
+With Docker, from the project root:
 
 ```bash
 docker compose --profile test run --build --rm test sh -ec 'alembic upgrade head && alembic check && pytest tests -q'
 ```
 
-This command is provided for your machine; Docker was not used for this patch's
-verification. The new regression fixture forces non-UTC sessions even if the
-test database defaults to UTC. Expect 64 passed.
+The regression fixture forces non-UTC sessions even if the test database
+defaults to UTC.
 
 For a local Python 3.12 environment, from `backend`:
 
@@ -102,7 +91,7 @@ python -m pip install -r requirements-dev.lock
 python -m pytest tests/test_auth_cookie.py -q
 ```
 
-Expect six passed. To run all backend tests locally, first configure
+To run all backend tests locally, first configure
 `TEST_DATABASE_URL` for a disposable PostgreSQL database named with the `_test`
 suffix. The fixtures truncate that database's application data. Then run:
 
