@@ -60,7 +60,7 @@ function SoundSettings() {
       <span className="piece-text">
         <span className="option-name">Outcome music</span>
         <span className="option-description" id="music-help">
-          A short piece plays once when a game you played ends: triumphant for a win, calm for a draw or a loss.
+          Music plays once when a game you played ends: triumphant for a win, calm for a draw or a loss. Leaving the game stops it.
         </span>
       </span>
       <input type="checkbox" role="switch" checked={music.enabled} aria-describedby="music-help"

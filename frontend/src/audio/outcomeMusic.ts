@@ -1,5 +1,5 @@
 // Outcome music: one short clip when a game you played ends.
-// Win sounds triumphant, a draw honourable and a loss reflective.
+// Win sounds triumphant, a draw honourable and a loss reflective. It plays once and never loops.
 //
 // The clips are local files. Your own clips go in frontend/public/audio/
 // (gitignored, see docs/OUTCOME_MUSIC.md); when one is missing we fall back to
@@ -10,17 +10,19 @@ import { useCallback, useEffect, useState } from "react";
 
 export type Outcome = "win" | "draw" | "loss";
 
-/** Which excerpt of your own clip to play, in seconds. Edit start/end instead of trimming the file. */
+/**
+ * Which part of your own file to play, in seconds. By default the whole song, start to end.
+ * To play an excerpt instead, set e.g. `start: 62, end: 84` (no need to trim the file).
+ */
 export const outcomeClips: Record<Outcome, { src: string; start: number; end: number }> = {
-  win: { src: "/audio/outcome-win.mp3", start: 0, end: 20 },
-  draw: { src: "/audio/outcome-draw.mp3", start: 0, end: 20 },
-  loss: { src: "/audio/outcome-loss.mp3", start: 0, end: 20 },
+  win: { src: "/audio/outcome-win.mp3", start: 0, end: Infinity },
+  draw: { src: "/audio/outcome-draw.mp3", start: 0, end: Infinity },
+  loss: { src: "/audio/outcome-loss.mp3", start: 0, end: Infinity },
 };
 const placeholder = (outcome: Outcome) => `/audio/placeholder/outcome-${outcome}.mp3`;
 
 export const FADE_IN = 1;
 export const FADE_OUT = 2;
-export const MAX_LENGTH = 25;
 const STOP_FADE = 0.3; // Short fade when leaving the page, so the cut does not click.
 
 /** The result from this player's side, from the server's game state. Null while playing or when aborted. */
@@ -131,7 +133,7 @@ function loadClip(ctx: AudioContext, outcome: Outcome) {
 }
 
 /**
- * Plays the outcome clip once with a 1 s fade-in and a 2 s fade-out, never looping.
+ * Plays the outcome music once with a 1 s fade-in and a 2 s fade-out, never looping.
  * With a game id it plays at most once per game, however often it is called.
  * Returns a function that stops it with a short fade.
  */
@@ -162,7 +164,7 @@ export function playOutcomeMusic(outcome: Outcome, volume: number, gameId?: stri
       const clip = await loadClip(ctx, outcome);
       if (stopped || !clip || ctx.state !== "running") return;
 
-      const length = Math.min(clip.end - clip.start, MAX_LENGTH);
+      const length = clip.end - clip.start;
       if (length <= 0) return;
       const level = volume / 100;
       const gain = ctx.createGain();

@@ -136,16 +136,25 @@ describe("playOutcomeMusic", () => {
     expect(gains[0]?.calls).toEqual([["set", 0, 10], ["ramp", 0.5, 11], ["set", 0.5, 14], ["ramp", 0, 16]]);
   });
 
-  it("plays the configured excerpt of your own clip, capped at 25 s", async () => {
+  it("plays your whole song, start to end, by default", async () => {
+    durations["/audio/outcome-win.mp3"] = 214;
+    playOutcomeMusic("win", 100);
+    await waitFor(() => expect(sources).toHaveLength(1));
+    expect(playedUrls()).toEqual(["/audio/outcome-win.mp3"]);
+    expect(sources[0]?.started).toEqual([10, 0, 214]);
+    expect(gains[0]?.calls).toEqual([["set", 0, 10], ["ramp", 1, 11], ["set", 1, 222], ["ramp", 0, 224]]);
+  });
+
+  it("plays a configured excerpt of your own song", async () => {
     durations["/audio/outcome-draw.mp3"] = 240;
     const saved = { ...outcomeClips.draw };
-    outcomeClips.draw.start = 62; outcomeClips.draw.end = 120;
+    outcomeClips.draw.start = 62; outcomeClips.draw.end = 84;
     try {
       playOutcomeMusic("draw", 100);
       await waitFor(() => expect(sources).toHaveLength(1));
       expect(playedUrls()).toEqual(["/audio/outcome-draw.mp3"]);
-      expect(sources[0]?.started).toEqual([10, 62, 25]);
-      expect(gains[0]?.calls.at(-1)).toEqual(["ramp", 0, 35]);
+      expect(sources[0]?.started).toEqual([10, 62, 22]);
+      expect(gains[0]?.calls.at(-1)).toEqual(["ramp", 0, 32]);
     } finally { Object.assign(outcomeClips.draw, saved); }
   });
 

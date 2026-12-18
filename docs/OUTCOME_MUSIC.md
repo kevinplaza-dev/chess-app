@@ -1,8 +1,9 @@
 # Outcome music
 
-When a game you played ends, Chess Room plays one short clip: triumphant for a
-win, honourable for a draw, reflective for a loss. It fades in over 1 second,
-fades out over the last 2 seconds, plays once and never loops.
+When a game you played ends, Chess Room plays a song: triumphant for a win,
+honourable for a draw, reflective for a loss. By default it plays the whole
+song from start to end. It fades in over 1 second, fades out over the last 2
+seconds, plays once and never loops. Leaving the game stops it.
 
 ## How it works
 
@@ -48,25 +49,19 @@ gitignored.
 | Draw | `frontend/public/audio/outcome-draw.mp3` |
 | Loss | `frontend/public/audio/outcome-loss.mp3` |
 
-If a file is missing or can't be decoded, that outcome uses its placeholder. The placeholders are 6-second stand-ins so the feature works out of the box; the 15–25 second excerpts come from your own clips.
+If a file is missing or can't be decoded, that outcome uses its placeholder.
+The placeholders are 6-second stand-ins so the feature works out of the box.
 
-**Picking the excerpt.** You don't have to trim anything. Put the whole track
-in place and set the excerpt in `outcomeClips` at the top of
-`frontend/src/audio/outcomeMusic.ts`:
+**Whole song or excerpt.** By default each song plays in full
+(`start: 0, end: Infinity` in `outcomeClips` at the top of
+`frontend/src/audio/outcomeMusic.ts`). To play only part of it later, set the
+seconds instead; you don't have to trim the file:
 
 ```ts
 win: { src: "/audio/outcome-win.mp3", start: 62, end: 84 },
 ```
 
-`start` and `end` are seconds into the file. Aim for 15–25 seconds; anything
-longer is cut at 25 seconds (with the fade-out still applied). Use the preview
-buttons on `/appearance` to listen. If you'd rather trim the file itself:
-
-```bash
-ffmpeg -ss 62 -t 22 -i input.mp3 -codec:a libmp3lame -b:a 160k frontend/public/audio/outcome-win.mp3
-```
-
-Then set `start: 0, end: 22` for that clip.
+Use the preview buttons on `/appearance` to listen.
 
 **Licensing.** Only use audio you have the right to use. Playing a clip
 locally on your own machine is one thing; serving copyrighted music from a
@@ -112,13 +107,13 @@ from YouTube for this.
    reloads the page on save).
 
 5. Play a real game: create a Computer game at http://localhost:5173/games,
-   make a move or two, then **Resign** → **Confirm resignation**. The loss clip
+   make a move or two, then **Resign** → **Confirm resignation**. The loss song
    should fade in. Click **Replay this game** to leave the page: it fades out.
 
 ## Tests
 
 `frontend/src/test/OutcomeMusic.test.tsx` covers outcome selection, the
 preferences (defaults, bad values, persistence, the settings controls), the
-fade schedule, excerpt and 25 s cap, play-once and stop, the autoplay lock,
+fade schedule, whole song and excerpt, play-once and stop, the autoplay lock,
 and the game room (repeated frames, reconnects, unmount, aborted games, old
 results, music turned off).
