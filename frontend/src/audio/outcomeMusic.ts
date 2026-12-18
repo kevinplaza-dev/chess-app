@@ -119,11 +119,13 @@ function loadClip(ctx: AudioContext, outcome: Outcome) {
     clip = (async () => {
       const own = outcomeClips[outcome];
       const buffer = await decode(ctx, own.src);
-      if (buffer && own.start < buffer.duration) return { buffer, start: own.start, end: Math.min(own.end, buffer.duration) };
+      if (buffer && own.start >= 0 && own.start < Math.min(own.end, buffer.duration)) return { buffer, start: own.start, end: Math.min(own.end, buffer.duration) };
       const fallback = await decode(ctx, placeholder(outcome));
       return fallback ? { buffer: fallback, start: 0, end: fallback.duration } : null;
     })();
     clips.set(outcome, clip);
+    // Don't remember a failure (offline, server restart): try again next time.
+    void clip.then(result => { if (!result) clips.delete(outcome); });
   }
   return clip;
 }
@@ -150,36 +152,42 @@ export function playOutcomeMusic(outcome: Outcome, volume: number, gameId?: stri
   stopCurrent = stop;
 
   void (async () => {
-    const ctx = audioContext();
-    if (!ctx) return;
-    // Never force sound: if the browser keeps audio locked, the music is simply skipped.
-    if (ctx.state !== "running") {
-      await Promise.race([ctx.resume().catch(() => undefined), new Promise(resolve => setTimeout(resolve, 500))]);
+    try {
+      const ctx = audioContext();
+      if (!ctx) return;
+      // Never force sound: if the browser keeps audio locked, the music is simply skipped.
+      if (ctx.state !== "running") {
+        await Promise.race([ctx.resume().catch(() => undefined), new Promise(resolve => setTimeout(resolve, 500))]);
+      }
+      const clip = await loadClip(ctx, outcome);
+      if (stopped || !clip || ctx.state !== "running") return;
+
+      const length = Math.min(clip.end - clip.start, MAX_LENGTH);
+      if (length <= 0) return;
+      const level = volume / 100;
+      const gain = ctx.createGain();
+      const source = ctx.createBufferSource();
+      source.buffer = clip.buffer;
+      source.connect(gain).connect(ctx.destination);
+      const t0 = ctx.currentTime;
+      gain.gain.setValueAtTime(0, t0);
+      gain.gain.linearRampToValueAtTime(level, t0 + Math.min(FADE_IN, length / 2));
+      gain.gain.setValueAtTime(level, t0 + Math.max(Math.min(FADE_IN, length / 2), length - FADE_OUT));
+      gain.gain.linearRampToValueAtTime(0, t0 + length);
+      source.onended = () => { gain.disconnect(); if (stopCurrent === stop) stopCurrent = null; };
+      source.start(t0, clip.start, length);
+
+      fadeOut = () => {
+        const now = ctx.currentTime;
+        // Hold the level reached so far (older Safari lacks cancelAndHoldAtTime and reports .value late).
+        if (typeof gain.gain.cancelAndHoldAtTime === "function") gain.gain.cancelAndHoldAtTime(now);
+        else { gain.gain.cancelScheduledValues(now); gain.gain.setValueAtTime(gain.gain.value, now); }
+        gain.gain.linearRampToValueAtTime(0, now + STOP_FADE);
+        try { source.stop(now + STOP_FADE); } catch { /* Already ended. */ }
+      };
+    } catch {
+      // Audio is a nice-to-have: any failure just means no music.
     }
-    const clip = await loadClip(ctx, outcome);
-    if (stopped || !clip || ctx.state !== "running") return;
-
-    const length = Math.min(clip.end - clip.start, MAX_LENGTH);
-    const level = volume / 100;
-    const gain = ctx.createGain();
-    const source = ctx.createBufferSource();
-    source.buffer = clip.buffer;
-    source.connect(gain).connect(ctx.destination);
-    const t0 = ctx.currentTime;
-    gain.gain.setValueAtTime(0, t0);
-    gain.gain.linearRampToValueAtTime(level, t0 + Math.min(FADE_IN, length / 2));
-    gain.gain.setValueAtTime(level, t0 + Math.max(Math.min(FADE_IN, length / 2), length - FADE_OUT));
-    gain.gain.linearRampToValueAtTime(0, t0 + length);
-    source.onended = () => { gain.disconnect(); if (stopCurrent === stop) stopCurrent = null; };
-    source.start(t0, clip.start, length);
-
-    fadeOut = () => {
-      const now = ctx.currentTime;
-      gain.gain.cancelScheduledValues(now);
-      gain.gain.setValueAtTime(gain.gain.value, now);
-      gain.gain.linearRampToValueAtTime(0, now + STOP_FADE);
-      try { source.stop(now + STOP_FADE); } catch { /* Already ended. */ }
-    };
   })();
   return stop;
 }

@@ -161,6 +161,21 @@ describe("playOutcomeMusic", () => {
     expect(sources).toHaveLength(1);
   });
 
+  it("retries a clip that failed to load and ignores an excerpt that ends before it starts", async () => {
+    delete durations["/audio/placeholder/outcome-win.mp3"];
+    playOutcomeMusic("win", 60);
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(sources).toHaveLength(0);
+    durations["/audio/placeholder/outcome-win.mp3"] = 6;
+    durations["/audio/outcome-win.mp3"] = 120;
+    const saved = { ...outcomeClips.win };
+    outcomeClips.win.start = 50; outcomeClips.win.end = 40;
+    try {
+      playOutcomeMusic("win", 60);
+      await waitFor(() => expect(playedUrls()).toEqual(["/audio/placeholder/outcome-win.mp3"]));
+    } finally { Object.assign(outcomeClips.win, saved); }
+  });
+
   it("stays silent when the browser keeps audio locked or volume is zero", async () => {
     contextState = "suspended"; resumeUnlocks = false;
     vi.useFakeTimers();
@@ -200,6 +215,10 @@ describe("outcome music in a game", () => {
     ws.receive(won);
     await waitFor(() => expect(sources).toHaveLength(1));
     expect(playedUrls()).toEqual(["/audio/placeholder/outcome-win.mp3"]);
+    // Music never holds up what comes next: rematch, replay and leaving stay available while it plays.
+    expect(screen.getByRole("link", { name: "Replay this game and download PGN" })).toBeVisible();
+    ws.receive({ ...won, version: 2, activity_version: 1, rematch: { offer_from: null, game_id: null } });
+    expect(screen.getByRole("button", { name: "Offer rematch" })).toBeEnabled();
     ws.receive(won); // Repeated event
     ws.receive({ ...won, version: 3 }); // Activity after the end (chat, rematch offer)
     act(() => ws.onclose?.({ code: 1006 } as CloseEvent)); // Reconnect

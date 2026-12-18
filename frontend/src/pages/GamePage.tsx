@@ -329,13 +329,11 @@ function GameRoom({ id }: { id: string }) {
   useEffect(() => { if (live) sawLiveGame.current = true; }, [live]);
   useEffect(() => {
     if (!musicOn) return;
-    // Browsers only allow sound after a click or key press; unlock audio on the first one here.
-    document.addEventListener("pointerdown", primeOutcomeAudio);
-    document.addEventListener("keydown", primeOutcomeAudio);
-    return () => {
-      document.removeEventListener("pointerdown", primeOutcomeAudio);
-      document.removeEventListener("keydown", primeOutcomeAudio);
-    };
+    // Browsers only allow sound after a click, tap or key press; unlock audio on those here.
+    // Phones count a tap only when the finger lifts, hence pointerup and touchend.
+    const gestures = ["pointerdown", "pointerup", "touchend", "keydown"];
+    for (const name of gestures) document.addEventListener(name, primeOutcomeAudio);
+    return () => { for (const name of gestures) document.removeEventListener(name, primeOutcomeAudio); };
   }, [musicOn]);
   useEffect(() => {
     if (!outcome || !musicOn || !sawLiveGame.current) return;

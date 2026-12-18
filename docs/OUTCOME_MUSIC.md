@@ -19,10 +19,14 @@ fades out over the last 2 seconds, plays once and never loops.
 - **Stopping:** leaving the room, following a rematch or opening another game
   unmounts the room, which stops the clip with a 0.3 s fade. Turning the music
   off in another tab stops it too.
-- **Autoplay rules:** browsers allow sound only after you click or press a key
-  on the page. The room unlocks audio on your first click or key press (you
+- **Autoplay rules:** browsers allow sound only after you click, tap or press a
+  key on the page. The room unlocks audio on those gestures (you
   always make moves, so this is normally done). If the browser still blocks
   audio, the music is skipped silently; it is never forced.
+- **Never in the way:** the music runs on its own. Rematch, replay, Find
+  another game and leaving all work immediately; the music just fades out.
+  A failed load is retried next time, and any audio error means silence, not
+  a broken page.
 - **Playback:** Web Audio (`AudioContext`, a gain node with scheduled ramps).
   Unlike an `<audio>` element's `volume`, this also fades on iPhone. No new
   dependencies.
@@ -44,7 +48,7 @@ gitignored.
 | Draw | `frontend/public/audio/outcome-draw.mp3` |
 | Loss | `frontend/public/audio/outcome-loss.mp3` |
 
-If a file is missing or can't be decoded, that outcome uses its placeholder.
+If a file is missing or can't be decoded, that outcome uses its placeholder. The placeholders are 6-second stand-ins so the feature works out of the box; the 15–25 second excerpts come from your own clips.
 
 **Picking the excerpt.** You don't have to trim anything. Put the whole track
 in place and set the excerpt in `outcomeClips` at the top of
