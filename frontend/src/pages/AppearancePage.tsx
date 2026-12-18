@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAppearance } from "../appearance/AppearanceProvider";
 import { pieceSets, themes, type PieceSetId, type ThemeId } from "../appearance/appearance";
 import { Piece } from "../components/Piece";
+import { playOutcomeMusic, useMusicPrefs, type Outcome } from "../audio/outcomeMusic";
 
 // A fixed middlegame moment that shows every board state a theme has to style:
 // a selected piece, legal destinations, a capture, the last move and coordinates.
@@ -41,6 +42,41 @@ function useReducedMotion(): boolean {
     return () => list.removeEventListener("change", change);
   }, []);
   return reduced;
+}
+
+const previews: { outcome: Outcome; label: string }[] = [
+  { outcome: "win", label: "Win" }, { outcome: "draw", label: "Draw" }, { outcome: "loss", label: "Loss" },
+];
+
+function SoundSettings() {
+  const [music, update] = useMusicPrefs();
+  const stopPreview = useRef<(() => void) | null>(null);
+  useEffect(() => () => stopPreview.current?.(), []);
+  const off = !music.enabled;
+
+  return <fieldset className="appearance-section">
+    <legend><h2>Sound</h2></legend>
+    <label className="effects-toggle">
+      <span className="piece-text">
+        <span className="option-name">Outcome music</span>
+        <span className="option-description" id="music-help">
+          A short piece plays once when a game you played ends: triumphant for a win, calm for a draw or a loss.
+        </span>
+      </span>
+      <input type="checkbox" role="switch" checked={music.enabled} aria-describedby="music-help"
+        onChange={event => { if (!event.target.checked) stopPreview.current?.(); update({ enabled: event.target.checked }); }} />
+    </label>
+    <div className="field-group music-volume">
+      <label htmlFor="music-volume">Music volume <span aria-hidden="true">{music.volume}%</span></label>
+      <input id="music-volume" type="range" min={0} max={100} step={5} value={music.volume} disabled={off}
+        aria-valuetext={`${music.volume}%`} onChange={event => update({ volume: Number(event.target.value) })} />
+    </div>
+    <div className="board-actions" role="group" aria-label="Preview outcome music">
+      {previews.map(({ outcome, label }) => <button key={outcome} type="button" className="button-quiet" disabled={off || music.volume === 0}
+        onClick={() => { stopPreview.current = playOutcomeMusic(outcome, music.volume); }}>Preview {label.toLowerCase()}</button>)}
+      <button type="button" className="button-quiet" disabled={off} onClick={() => stopPreview.current?.()}>Stop</button>
+    </div>
+  </fieldset>;
 }
 
 export function AppearancePage() {
@@ -120,6 +156,8 @@ export function AppearancePage() {
             Your device asks for reduced motion, so effects stay still until that setting changes.
           </p>}
         </fieldset>
+
+        <SoundSettings />
       </div>
     </div>
   </div>;

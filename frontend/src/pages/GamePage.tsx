@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { z } from "zod";
 import { ApiError } from "../api/client";
+import { outcomeFor, playOutcomeMusic, primeOutcomeAudio, useMusicPrefs } from "../audio/outcomeMusic";
 import { openGameSocket } from "../api/gameSocket";
 import { useAuth } from "../auth/AuthProvider";
 import { errorMessage } from "../auth/session";
@@ -315,6 +316,32 @@ function GameRoom({ id }: { id: string }) {
       clearTimeout(moveTimer.current); clearTimeout(chatTimer.current); socket.current = null;
     };
   }, [id, user?.id, session]);
+
+  // Outcome music: only for a game this page watched end (not an old result opened later),
+  // decided from the server's result. It stops when the room unmounts: leaving, a rematch or another game.
+  const [music] = useMusicPrefs();
+  const musicVolume = useRef(music.volume);
+  musicVolume.current = music.volume;
+  const musicOn = music.enabled && music.volume > 0;
+  const sawLiveGame = useRef(false);
+  const live = state != null && state.result === "*" && state.status !== "aborted" && state.status !== "finished";
+  const outcome = state ? outcomeFor(state) : null;
+  useEffect(() => { if (live) sawLiveGame.current = true; }, [live]);
+  useEffect(() => {
+    if (!musicOn) return;
+    // Browsers only allow sound after a click or key press; unlock audio on the first one here.
+    document.addEventListener("pointerdown", primeOutcomeAudio);
+    document.addEventListener("keydown", primeOutcomeAudio);
+    return () => {
+      document.removeEventListener("pointerdown", primeOutcomeAudio);
+      document.removeEventListener("keydown", primeOutcomeAudio);
+    };
+  }, [musicOn]);
+  useEffect(() => {
+    if (!outcome || !musicOn || !sawLiveGame.current) return;
+    // Plays at most once per game id, so repeated frames, reconnects and rerenders cannot restart it.
+    return playOutcomeMusic(outcome, musicVolume.current, id);
+  }, [outcome, musicOn, id]);
 
   const rematchGame = state?.rematch?.game_id ?? null;
   useEffect(() => {

@@ -32,6 +32,7 @@ Chess Room is an in-development web app for playing chess with other people. It 
 - **Avatars:** Upload a PNG, JPEG, WebP or GIF picture. The server checks the real file type, re-encodes it to a small WebP with all metadata removed, and stores it in PostgreSQL. Players without one get a letter avatar.
 - **Disconnect forfeit:** In rated games, a player who leaves for 60 seconds while the opponent stays loses.
 - **Themes and piece sets:** Pick Classic, Gilded or Nitro and one of five piece sets at `/appearance`, with optional animated effects (sliding pieces, glowing selection, gold sheen, spinning neon frame) that switch off for reduced-motion users. Third-party art credits are in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+- **Outcome music:** A short clip with a 1-second fade-in and 2-second fade-out plays once when a game you played ends (win, draw or loss, never for aborted games), with an on/off switch and volume slider at `/appearance`. Clips are local files you supply; see [`docs/OUTCOME_MUSIC.md`](docs/OUTCOME_MUSIC.md).
 - **Testing and validation:** Engine/perft tests, backend integration tests, frontend component tests, static checks, and network smoke-test scripts.
 
 ### Planned
@@ -166,6 +167,7 @@ Built with AI coding assistants. I designed the phase plan, set the requirements
 - [`docs/SIMPLIFY.md`](docs/SIMPLIFY.md) — post-Phase 12 cleanup: bugs fixed and simplifications
 - [`DESIGN.md`](DESIGN.md) — design system: Manrope, palette, themes, and components
 - [`docs/THEMES.md`](docs/THEMES.md) — how themes, piece sets, and effects work, and how to add one
+- [`docs/OUTCOME_MUSIC.md`](docs/OUTCOME_MUSIC.md) — outcome music: how it works and how to use your own clips
 
 **Engineering write-ups**
 
