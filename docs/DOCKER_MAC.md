@@ -186,84 +186,103 @@ docker compose exec api alembic current
 docker compose exec api alembic check
 ```
 
-## 6. Run the browser and delivery smokes
+## 6. Run the browser tests and the network smokes
 
-These create disposable accounts and games in your **development** database.
-Keep Chess Room running from step 4. Run each command on its own line in the
-same project tab, and wait for each to finish.
+These run against a separate, disposable **e2e stack**: its own database kept
+in memory, its own API on port 8100 and its own site on port 5180. Your
+development database is never touched, and Chess Room from step 4 can keep
+running. Every e2e start begins with an empty database. The browser tests
+pass at least twice in a row on one start; after several runs the
+leaderboard pages fill with earlier test players, so stop the stack (step 8)
+and start it again (step 2) for a clean slate. Run each command on its own
+line in the same project tab, and wait for each to finish.
 
 1. Install the frontend tools and the test browser. This needs Node.js 22.12
-   or later (`node --version`).
+   or later (`node --version`). The last command returns to the project root.
 
 ```bash
 cd frontend
 npm ci
 npx playwright install chromium
-```
-
-2. Run the earlier browser smokes. Each ends with a line containing
-   **passed**.
-
-```bash
-node scripts/board-smoke.mjs
-node scripts/game-smoke.mjs
-node scripts/history-smoke.mjs
-node scripts/history-contrast.mjs
-node scripts/computer-smoke.mjs
-```
-
-3. Run the social smoke. It opens three browsers (White, Black and a
-   spectator) and takes about two minutes. Expect a final line starting with
-   **Social smoke passed**.
-
-```bash
-node scripts/social-smoke.mjs
-```
-
-4. Run the profile smoke (Phase 12). It opens three browsers, plays one rated
-   blitz game, checks the leaderboard and profile pages, uploads and removes
-   a generated avatar, checks that an SVG is refused, and checks the layout at
-   three widths in light and dark. Expect a final line starting with
-   **Profile smoke passed**.
-
-```bash
-node scripts/profile-smoke.mjs
-```
-
-5. Run the leaderboard and profile contrast check. It checks contrast at
-   phone and desktop widths in light and dark in every theme. Expect a final
-   line starting with **Leaderboard and profile contrast passed**. It
-   registers two more accounts; if it stops on a "Too many attempts" error
-   from sign-up, wait an hour and run it again. The second command returns to
-   the project root.
-
-```bash
-node scripts/profile-contrast.mjs
 cd ..
 ```
 
-6. Run the computer smoke and the delivery smoke inside the API container
-   against one worker. Expect **Live move** and **Hard reply** timings, then
-   **Opponent delivery: n=30** with a maximum under 100 ms.
+2. Build and start the e2e stack. It returns when every service is ready.
+   Expect `db_e2e`, `api_e2e` and `frontend_e2e` **Healthy** and
+   `migrate_e2e` **Exited**. Keep the service name at the end: without it,
+   Compose would also start the development services.
 
 ```bash
-docker compose exec api python scripts/computer_smoke.py
-docker compose exec api python scripts/delivery_smoke.py
+docker compose --profile e2e up -d --build --wait frontend_e2e
 ```
 
-7. Run the delivery smoke again across two workers. The first command starts a second
-   worker on port 8001 inside the same container. Wait five seconds before the
-   second command. The third command restarts the API, which stops the extra
-   worker.
+3. Run the browser tests. They cover the practice board, a timed game, history
+   import and replay, history contrast, computer play, social play (watch
+   links, chat, draws, rematch, presence), profiles and avatars, and
+   leaderboard and profile contrast in every theme. They take about three
+   minutes. Expect **8 passed**. The last command returns to the project root.
 
 ```bash
-docker compose exec -d api uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8001
-docker compose exec -e SMOKE_PEER_URL=http://127.0.0.1:8001 api python scripts/delivery_smoke.py
-docker compose restart api
+cd frontend
+npm run e2e
+cd ..
+```
+
+   If a test fails, open the report with `npx playwright show-report` from
+   the `frontend` folder. Screenshots and traces of the failure are in
+   `frontend/test-results`.
+
+4. Check the history contrast in the other themes (see `docs/THEMES.md`). Each
+   command ends with **1 passed**. The leaderboard and profile contrast in
+   step 3 already covers every theme.
+
+```bash
+cd frontend
+APPEARANCE='{"theme":"gilded","pieces":"classic","effects":false}' npx playwright test history-contrast
+APPEARANCE='{"theme":"nitro","pieces":"classic","effects":false}' npx playwright test history-contrast
+cd ..
+```
+
+5. Run the network smokes inside the e2e API container. Each ends with a line
+   containing **passed**, except the computer smoke, which prints **Live
+   move** and **Hard reply** timings.
+
+```bash
+docker compose --profile e2e exec -e SMOKE_ORIGIN=http://localhost:5180 api_e2e python scripts/wire_smoke.py
+docker compose --profile e2e exec -e SMOKE_ORIGIN=http://localhost:5180 api_e2e python scripts/history_smoke.py
+docker compose --profile e2e exec -e SMOKE_ORIGIN=http://localhost:5180 api_e2e python scripts/computer_smoke.py
+docker compose --profile e2e exec -e SMOKE_ORIGIN=http://localhost:5180 api_e2e python scripts/matchmaking_smoke.py
+```
+
+6. Run the delivery smoke against one worker. Expect **Opponent delivery:
+   n=30** with a maximum under 100 ms. This latency check runs only here, on
+   your Mac: CI's shared machines are too noisy for it.
+
+```bash
+docker compose --profile e2e exec -e SMOKE_ORIGIN=http://localhost:5180 api_e2e python scripts/delivery_smoke.py
+```
+
+7. Run the delivery smoke again across two workers. The first command starts a
+   second worker on port 8001 inside the same container. Wait five seconds
+   before the second command. The third command restarts the e2e API, which
+   stops the extra worker.
+
+```bash
+docker compose --profile e2e exec -d api_e2e uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8001
+docker compose --profile e2e exec -e SMOKE_ORIGIN=http://localhost:5180 -e SMOKE_PEER_URL=http://127.0.0.1:8001 api_e2e python scripts/delivery_smoke.py
+docker compose --profile e2e restart api_e2e
 ```
 
 If a delivery run fails on a busy Mac, close other apps and run it once more.
 Save the printed numbers either way. Do not change the 100 ms limit.
+
+8. Stop and remove the e2e stack. Its in-memory database goes with it; your
+   development database is not affected. Do not use `docker compose down -v`
+   here: it would also delete the development database volume.
+
+```bash
+docker compose --profile e2e rm --stop --force db_e2e migrate_e2e api_e2e frontend_e2e
+```
 
 ## 7. Finish for the day
 

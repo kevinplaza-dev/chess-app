@@ -96,12 +96,15 @@ Upgrade with the existing .env and database volume. From the new chess-app root:
 docker compose up --build --force-recreate -d
 docker compose --profile test run --build --rm test
 docker compose --profile test run --build --rm frontend_test
+docker compose --profile e2e up -d --build --wait frontend_e2e
 cd frontend
 npm ci
 npx playwright install chromium
-node scripts/board-smoke.mjs
-node scripts/game-smoke.mjs
+npx playwright test board game
 ```
+
+(The browser smokes were `frontend/scripts/*-smoke.mjs` when this was written; they are now
+Playwright tests in `frontend/e2e/`, run against the disposable e2e stack. See `docs/DOCKER_MAC.md` step 6.)
 
 Do not advance to rated release until latency and browser acceptance are checked
 on the target environment. Phase 8 has not been implemented.

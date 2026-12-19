@@ -398,7 +398,7 @@ One set of values for both system schemes:
 
 Nitro also defines `--fx-neon`, a conic gradient (pink, violet, cyan, yellow) driven by the registered `--fx-angle` property, and gives the primary button a violet-to-pink gradient fill.
 
-**The Contrast Rule.** Every theme, in every scheme it supports, must keep text and coordinates at 4.5:1 or better against their background (3:1 for large headings), and pieces, square indicators (last move, selection, focus) and other non-text controls at 3:1 or better. These are the thresholds `frontend/scripts/history-contrast.mjs` applies. That script emulates the system light and dark schemes and measures Classic by default; check another theme by passing it in the `APPEARANCE` environment variable, for example `APPEARANCE='{"theme":"nitro","pieces":"classic","effects":false}' node scripts/history-contrast.mjs` (see `docs/THEMES.md`).
+**The Contrast Rule.** Every theme, in every scheme it supports, must keep text and coordinates at 4.5:1 or better against their background (3:1 for large headings), and pieces, square indicators (last move, selection, focus) and other non-text controls at 3:1 or better. These are the thresholds the Playwright test `frontend/e2e/history-contrast.spec.ts` applies (and `profile-contrast.spec.ts`, for the leaderboard and profiles in every theme). That test emulates the system light and dark schemes and measures Classic by default; check another theme by passing it in the `APPEARANCE` environment variable, for example `APPEARANCE='{"theme":"nitro","pieces":"classic","effects":false}' npx playwright test history-contrast` (see `docs/THEMES.md`).
 
 ## Typography
 

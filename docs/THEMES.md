@@ -64,12 +64,15 @@ read-only replays never slide. Animate only `transform`, `opacity`, `filter` or 
 
 ## Checking contrast
 
-`frontend/scripts/history-contrast.mjs` measures text, coordinates, pieces and square indicators in
-light and dark schemes. It runs with the default (Classic) appearance. To check another theme, pass
-the saved appearance JSON in `APPEARANCE`; the script seeds it before the page loads. From `frontend`:
+`frontend/e2e/history-contrast.spec.ts` (a Playwright test) measures text, coordinates, pieces and
+square indicators in light and dark schemes. It runs with the default (Classic) appearance. To check
+another theme, pass the saved appearance JSON in `APPEARANCE`; the test seeds it before the page
+loads. `frontend/e2e/profile-contrast.spec.ts` checks the leaderboard and profile pages in every
+theme, or only the one in `APPEARANCE`. Start the disposable e2e stack first
+(`docker compose --profile e2e up -d --build --wait frontend_e2e`), then from `frontend`:
 
 ```bash
-APPEARANCE='{"theme":"nitro","pieces":"classic","effects":false}' node scripts/history-contrast.mjs
+APPEARANCE='{"theme":"nitro","pieces":"classic","effects":false}' npx playwright test history-contrast
 ```
 
 Targets: text and coordinates 4.5:1, pieces and square indicators 3:1.
