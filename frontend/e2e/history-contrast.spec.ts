@@ -1,42 +1,34 @@
-import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
-import { mkdir } from "node:fs/promises";
-import { chromium } from "playwright";
+import type { Locator, Route } from "@playwright/test";
+import { expect, register, reviewScreenshots, screenshot, test } from "./support/fixtures";
 
-// Development only. This creates one disposable account and saves one game.
-const target = new URL(process.env.GAME_URL ?? "http://localhost:5173");
-assert(["localhost", "127.0.0.1", "[::1]"].includes(target.hostname) && /^https?:$/.test(target.protocol),
-  "Use a loopback development server for the contrast test.");
-const base = target.origin;
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
-const page = await browser.newPage({ reducedMotion: "reduce" });
-// Optional: check a theme other than Classic, e.g. APPEARANCE='{"theme":"nitro","pieces":"classic","effects":false}'.
-if (process.env.APPEARANCE) await page.addInitScript(value => localStorage.setItem("chess-room-appearance", value), process.env.APPEARANCE);
-const screenshots = process.env.HISTORY_SCREENSHOTS;
-const button = name => page.getByRole("button", { name, exact: true });
-const failures = new Map();
-const minima = { light: {}, dark: {} };
+// WCAG contrast audit of /history, import and replay: text 4.5:1, large text 3:1, pieces,
+// square indicators, borders and keyboard focus 3:1, at 320px and 1440px in light and dark.
+// It runs with the default (Classic) appearance. To check another theme, pass the saved
+// appearance JSON, e.g. APPEARANCE='{"theme":"nitro","pieces":"classic","effects":false}'.
+const appearance = process.env.APPEARANCE;
 
-// Let Chromium composite backgrounds (including the translucent last-move
-// overlay). Hide ink only for sampling, so glyph antialiasing can't skew it.
-async function measure(png) {
+interface Check { kind: string; label: string; ratio: number; minimum: number }
+
+// Runs in the page. Let Chromium composite backgrounds (including the translucent last-move
+// overlay). Ink is hidden only for sampling, so glyph antialiasing can't skew it.
+async function measure(png: string): Promise<Check[]> {
   const image = new Image();
   image.src = "data:image/png;base64," + png;
   await image.decode();
   const canvas = new OffscreenCanvas(image.width, image.height);
-  const pixels = canvas.getContext("2d", { willReadFrequently: true });
+  const pixels = canvas.getContext("2d", { willReadFrequently: true })!;
   pixels.drawImage(image, 0, 0);
-  const ink = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true });
-  function luminance([r, g, b]) {
-    const linear = x => x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
-    return 0.2126 * linear(r / 255) + 0.7152 * linear(g / 255) + 0.0722 * linear(b / 255);
+  const ink = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true })!;
+  function luminance([r, g, b]: ArrayLike<number> & Iterable<number>) {
+    const linear = (x: number) => x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+    return 0.2126 * linear(r! / 255) + 0.7152 * linear(g! / 255) + 0.0722 * linear(b! / 255);
   }
 
-  const checks = [];
-  for (const el of document.querySelectorAll("main *")) {
-    const square = el.closest("[data-square]");
+  const checks: Check[] = [];
+  for (const el of document.querySelectorAll<HTMLElement>("main *")) {
+    const square = el.closest<HTMLElement>("[data-square]");
     if (el.closest(":disabled") || (square && el.matches("svg"))) continue;
-    const text = [...el.childNodes].find(n => n.nodeType === Node.TEXT_NODE && n.textContent.trim());
+    const text = [...el.childNodes].find(n => n.nodeType === Node.TEXT_NODE && n.textContent?.trim());
     if (!text && el !== square && !el.matches("input, select, textarea, svg")) continue;
     const rect = el.getBoundingClientRect();
     // Ignore collapsed details and visually hidden table labels.
@@ -46,8 +38,8 @@ async function measure(png) {
     const y = rect.top + scrollY + rect.height / 2;
     const center = x + rect.width / 2;
     let opacity = 1;
-    for (let node = el; node; node = node.parentElement) opacity *= getComputedStyle(node).opacity;
-    function check(kind, color, minimum, at = center) {
+    for (let node: Element | null = el; node; node = node.parentElement) opacity *= Number(getComputedStyle(node).opacity);
+    function check(kind: string, color: string, minimum: number, at = center) {
       if (at < 0 || at >= canvas.width || y < 0 || y >= canvas.height) throw Error("Outside screenshot: " + kind);
       const bg = pixels.getImageData(at, y, 1, 1);
       ink.putImageData(bg, 0, 0);
@@ -60,7 +52,7 @@ async function measure(png) {
       const label = square?.dataset.square ?? el.getAttribute("aria-label") ?? el.localName;
       checks.push({ kind, label, ratio, minimum });
     }
-    function border(kind, color, edge = x) {
+    function border(kind: string, color: string, edge = x) {
       check(kind, color, 3, edge - 1); // outside
       check(kind, color, 3, edge + 4); // control fill
     }
@@ -71,7 +63,7 @@ async function measure(png) {
       if (piece) {
         // Each piece uses a dark silhouette or dark contour on both board colors.
         const style = getComputedStyle(piece);
-        const dark = el.getAttribute("aria-label").includes("White") ? style.stroke : style.fill;
+        const dark = el.getAttribute("aria-label")!.includes("White") ? style.stroke : style.fill;
         check("piece", dark, 3);
       }
       if (el.matches(":focus-visible, .last")) {
@@ -111,64 +103,65 @@ async function measure(png) {
   return checks;
 }
 
-async function audit(state, hover, highlighted = []) {
-  for (const [width, height] of [[320, 720], [1440, 900]]) {
-    await page.setViewportSize({ width, height });
-    for (const colorScheme of ["light", "dark"]) {
-      await page.emulateMedia({ colorScheme });
-      // A fixed offscreen skip link can otherwise land inside a full-page capture.
-      await page.evaluate(() => window.scrollTo(0, 0));
-      if (hover) await hover.hover(state === "file-focus" ? { position: { x: 30, y: 30 } } : {});
-      else await page.mouse.move(0, 0);
-      await page.evaluate(() => document.fonts.ready);
-      const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
-      if (scrollWidth > width) failures.set(state, `${state}: ${scrollWidth}px wide at ${width}px`);
-      if (screenshots) await page.screenshot({ fullPage: true, path: `${screenshots}/${state}-${width}-${colorScheme}.png` });
-      const png = await page.screenshot({
-        fullPage: true, animations: "disabled",
-        style: `main *, main ::file-selector-button { -webkit-text-fill-color: transparent !important }
-                main svg { visibility: hidden !important }`,
-      });
-      const checks = await page.evaluate(measure, png.toString("base64"));
-      assert(checks.length, `No visible content in ${state}`);
-      if (highlighted.length) {
-        const labels = checks.filter(c => c.kind === "coordinate").map(c => c.label);
-        assert.equal(labels.length, 16, "Expected eight ranks and eight files");
-        for (const square of highlighted) assert(labels.includes(square), `No coordinate on ${square}`);
-        assert(checks.some(c => c.kind === "selection"), "No selected move");
-        assert.equal(checks.filter(c => c.kind === "last move").length, 2, "Expected two last-move outlines");
-      }
-      const stats = minima[colorScheme];
-      for (const { kind, label, ratio, minimum } of checks) {
-        const group = kind === "coordinate" && highlighted.includes(label) ? "highlighted coordinate" : kind;
-        if (ratio >= (stats[group] ?? Infinity)) continue;
-        stats[group] = ratio;
-        if (!(ratio >= minimum)) failures.set(`${colorScheme} ${group}`,
-          `${colorScheme} ${state} ${width} ${group} ${label}: ${ratio.toFixed(3)} < ${minimum}`);
+test.use({ reducedMotion: "reduce" });
+
+test("history, import and replay contrast", async ({ page, context, base, errors }, testInfo) => {
+  // Invalid PGN is answered with HTTP 422 on purpose.
+  errors.allowConsole(/status of 422 .*\(\S+\/api\/v1\/history\/import\)$/);
+  if (appearance) await page.addInitScript(value => localStorage.setItem("chess-room-appearance", value), appearance);
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const failures = new Map<string, string>();
+  const minima: Record<"light" | "dark", Record<string, number>> = { light: {}, dark: {} };
+
+  async function audit(state: string, hover?: Locator | null, highlighted: string[] = []) {
+    for (const [width, height] of [[320, 720], [1440, 900]] as const) {
+      await page.setViewportSize({ width, height });
+      for (const colorScheme of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme });
+        // A fixed offscreen skip link can otherwise land inside a full-page capture.
+        await page.evaluate(() => window.scrollTo(0, 0));
+        if (hover) await hover.hover(state === "file-focus" ? { position: { x: 30, y: 30 } } : {});
+        else await page.mouse.move(0, 0);
+        await page.evaluate(() => document.fonts.ready);
+        const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+        if (scrollWidth > width) failures.set(state, `${state}: ${scrollWidth}px wide at ${width}px`);
+        if (reviewScreenshots) await screenshot(page, testInfo, `${state}-${width}-${colorScheme}`);
+        const png = await page.screenshot({
+          fullPage: true, animations: "disabled",
+          style: `main *, main ::file-selector-button { -webkit-text-fill-color: transparent !important }
+                  main svg { visibility: hidden !important }`,
+        });
+        const checks = await page.evaluate(measure, png.toString("base64"));
+        expect(checks.length, `No visible content in ${state}`).toBeGreaterThan(0);
+        if (highlighted.length) {
+          const labels = checks.filter(c => c.kind === "coordinate").map(c => c.label);
+          expect(labels.length, "Expected eight ranks and eight files").toBe(16);
+          for (const square of highlighted) expect(labels.includes(square), `No coordinate on ${square}`).toBe(true);
+          expect(checks.some(c => c.kind === "selection"), "No selected move").toBe(true);
+          expect(checks.filter(c => c.kind === "last move").length, "Expected two last-move outlines").toBe(2);
+        }
+        const stats = minima[colorScheme];
+        for (const { kind, label, ratio, minimum } of checks) {
+          const group = kind === "coordinate" && highlighted.includes(label) ? "highlighted coordinate" : kind;
+          if (ratio >= (stats[group] ?? Infinity)) continue;
+          stats[group] = ratio;
+          if (!(ratio >= minimum)) failures.set(`${colorScheme} ${group}`,
+            `${colorScheme} ${state} ${width} ${group} ${label}: ${ratio.toFixed(3)} < ${minimum}`);
+        }
       }
     }
   }
-}
 
-try {
-  if (screenshots) await mkdir(screenshots, { recursive: true });
-  const csrf = await page.request.get(`${base}/api/v1/auth/csrf`, { maxRedirects: 0 })
-    .catch(() => { throw Error("Could not reach the local authentication service."); });
-  assert.equal(csrf.status(), 200, "CSRF setup failed");
-  const username = "contrast_" + randomBytes(6).toString("hex");
-  const account = await page.request.post(`${base}/api/v1/auth/register`, {
-    maxRedirects: 0, headers: { Origin: base, "X-CSRF-Token": (await csrf.json()).csrf_token },
-    data: { username, email: `${username}@example.com`, password: randomBytes(18).toString("base64url") + "aA1!" },
-  }).catch(() => { throw Error("Could not register a local test account."); });
-  assert.equal(account.status(), 201, "Disposable registration failed");
+  await register(context.request, base, "contrast");
 
   // Hold one real request open to measure the otherwise fleeting loading state.
-  const pending = Promise.withResolvers();
-  await page.route(/\/api\/v1\/history\?/, route => pending.resolve(route), { times: 1 });
-  await page.goto(`${base}/history`);
+  let release!: (route: Route) => void;
+  const pending = new Promise<Route>(resolve => { release = resolve; });
+  await page.route(/\/api\/v1\/history\?/, route => release(route), { times: 1 });
+  await page.goto("/history");
   await page.getByRole("status").filter({ hasText: /Loading your games/ }).waitFor();
   await audit("loading");
-  await (await pending.promise).continue();
+  await (await pending).continue();
   await page.getByRole("heading", { name: "No games here yet" }).waitFor();
   const open = page.getByRole("link", { name: "Import PGN", exact: true });
   await open.focus();
@@ -218,18 +211,18 @@ try {
   await page.keyboard.press("Tab");
   await replay.focus();
   await audit("populated", replay);
-  await page.goto(`${base}/history?page=2`);
+  await page.goto("/history?page=2");
   await page.getByRole("heading", { name: "No games on this page" }).waitFor();
   await audit("pager", button("Previous page"));
-  for (const values of Object.values(minima)) {
+
+  const table: Record<string, Record<string, string>> = {};
+  for (const [scheme, values] of Object.entries(minima)) {
     for (const kind of ["piece", "last move", "board focus", "focus", "selection"]) {
-      assert(Number.isFinite(values[kind]), "Missing contrast sample for " + kind);
+      expect(Number.isFinite(values[kind]), "Missing contrast sample for " + kind).toBe(true);
     }
-    for (const key in values) values[key] = values[key].toFixed(3);
+    table[scheme] = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v.toFixed(3)]));
   }
-  console.table(minima);
-  assert.equal(failures.size, 0, [...failures.values()].join("\n"));
-  console.log("History, import and replay contrast passed on desktop and phone in both themes.");
-} finally {
-  await browser.close();
-}
+  console.table(table);
+  await testInfo.attach("contrast-minima.json", { body: JSON.stringify(table, null, 2), contentType: "application/json" });
+  expect(failures.size, [...failures.values()].join("\n")).toBe(0);
+});
