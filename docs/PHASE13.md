@@ -17,7 +17,8 @@ and every earlier phase was re-checked against its own docs.
   guard, page/console error collection, any HTTP 5xx fails the test,
   overflow checks, `tabTo`/`activate`, optional screenshots), `game.ts`
   (rooms, moves, matchmaking pairing, resign), `contrast.ts` (one WCAG
-  contrast measure shared by both contrast specs) and `images.ts`.
+  contrast measure shared by the history and profile contrast specs) and
+  `images.ts`.
   The contrast specs check every theme (Classic, Gilded, Nitro) in light
   and dark on desktop and phone. To check one, set `APPEARANCE` to a saved
   appearance JSON, e.g. `APPEARANCE='{"theme":"gilded","pieces":"classic","effects":true}'`
@@ -81,7 +82,8 @@ Left for later phases (reported, not changed): avatar delete/download rate
 limits and the 2 MB error copy (Phase 14), piece-set licence files not
 copied into the build (Phase 14), the password field's `maxLength=72`
 versus PHASE2's "never silently truncated" wording (Phase 14), board
-coordinate and selection-ring contrast on dark squares (design decision),
+coordinate and selection-ring contrast on dark squares (design decision;
+fixed in Phase 13.1, see Later changes),
 focus after "Cancel search" (small a11y item), the 500 kB JS chunk
 (Phase 15).
 
@@ -134,5 +136,14 @@ container uses its preinstalled Chromium).
   runs only in the weekly and manual runs.
 - `APPEARANCE=gilded` never worked: the contrast specs parse `APPEARANCE`
   as JSON. Use the JSON form above.
+- Board coordinate and indicator contrast, left for later above, is fixed
+  in every theme. A third contrast spec, `board-contrast.spec.ts`, checks
+  coordinates (4.5:1) and selection, legal-move dots, capture rings, check,
+  last move and the focus ring (3:1) on both square colours in light and
+  dark, with its own sampler in `e2e/support/board-contrast.ts`.
+- Three room-invite tests in `game.spec.ts`: a signed-out invitee returns to
+  the room after signing in or registering, and one arriving after the
+  first-move window sees the aborted room. The suite is now 14<!-- COUNT -->
+  tests in 9 files.
 - The Phase 13.1 stabilization review and its numbers are in
   `docs/PHASE13_1_REVIEW.md`. The numbers above are the Phase 13 record.
