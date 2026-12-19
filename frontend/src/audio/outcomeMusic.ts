@@ -21,8 +21,8 @@ export const outcomeClips: Record<Outcome, { src: string; start: number; end: nu
 };
 const placeholder = (outcome: Outcome) => `/audio/placeholder/outcome-${outcome}.mp3`;
 
-export const FADE_IN = 1;
-export const FADE_OUT = 2;
+const FADE_IN = 1;
+const FADE_OUT = 2;
 const STOP_FADE = 0.3; // Short fade when leaving the page, so the cut does not click.
 
 /** The result from this player's side, from the server's game state. Null while playing or when aborted. */
@@ -37,7 +37,7 @@ export function outcomeFor(state: {
 
 // ---- Preferences (saved on this device, like the appearance settings) ----
 
-export type MusicPrefs = { enabled: boolean; volume: number };
+type MusicPrefs = { enabled: boolean; volume: number };
 export const defaultMusicPrefs: MusicPrefs = { enabled: true, volume: 60 };
 export const musicStorageKey = "chess-room-audio";
 
