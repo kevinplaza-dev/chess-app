@@ -70,7 +70,7 @@ leaderboard and profile pages. `frontend/e2e/board-contrast.spec.ts` measures ev
 (coordinates, last move, selection, check, legal-move dots, capture rings, focus) on the practice
 board, including the computer and replay variants, a phone viewport and Nitro's pulse at its peak.
 All three run in every theme; to check one, pass its saved appearance JSON
-in `APPEARANCE`. Start the disposable e2e stack first
+(`theme`, `pieces`, `effects`) in `APPEARANCE`. Start the disposable e2e stack first
 (`docker compose -f compose.e2e.yaml up -d --build --wait`), then from `frontend`:
 
 ```bash
