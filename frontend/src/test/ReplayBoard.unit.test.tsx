@@ -1,0 +1,120 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { START_FEN } from "../api/board";
+import type { Replay } from "../api/history";
+import { ReplayBoard } from "../components/ReplayBoard";
+
+const game: Replay = {
+  id: "33333333-3333-4333-8333-333333333333", source: "online",
+  headers: { White: "Ada", Black: "Grace", WhiteElo: "1500", BlackElo: "1450" },
+  initial_fen: START_FEN, result: "1-0", termination: "rules_infraction", pgn: "1. e4 e5 2. Nf3 1-0\n",
+  moves: [
+    { uci: "e2e4", san: "e4", fen_after: "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1" },
+    { uci: "e7e5", san: "e5", fen_after: "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2" },
+    { uci: "g1f3", san: "Nf3", fen_after: "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2" },
+  ],
+};
+const control = (name: string) => within(screen.getByRole("group", { name: "Replay controls" })).getByRole("button", { name });
+const position = () => screen.getByRole("status");
+
+describe("ReplayBoard", () => {
+  it("summarises the result with the termination and focuses the heading", () => {
+    render(<ReplayBoard game={game} />);
+    const heading = screen.getByRole("heading", { level: 1 });
+    expect(heading).toHaveTextContent("Ada vs Grace");
+    expect(heading).toHaveFocus();
+    expect(screen.getByText(/White wins · 1-0 · rules infraction/)).toBeInTheDocument();
+  });
+
+  it("labels aborted, imported and nameless games", () => {
+    render(<ReplayBoard game={{ ...game, headers: {}, source: "import", result: "*", termination: "aborted" }} />);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("? vs ?");
+    expect(screen.getByText(/Aborted · \* · aborted · Imported, unrated/)).toBeInTheDocument();
+    // Unknown players get no letter avatar.
+    expect(document.querySelector(".avatar")).toBeNull();
+  });
+
+  it("disables every control and says so when no moves were recorded", () => {
+    render(<ReplayBoard game={{ ...game, moves: [] }} />);
+    for (const name of ["First position", "Back one move", "Next move", "Last position"]) expect(control(name)).toBeDisabled();
+    expect(screen.getByText("No moves were recorded.")).toBeInTheDocument();
+    expect(position()).toHaveTextContent("Starting position");
+  });
+
+  it("jumps with Home and End and clamps arrow keys at both ends", () => {
+    render(<ReplayBoard game={game} />);
+    const replay = screen.getByRole("region", { name: "Game replay" });
+    fireEvent.keyDown(replay, { key: "ArrowLeft" });
+    expect(position()).toHaveTextContent("Starting position");
+    fireEvent.keyDown(replay, { key: "End" });
+    expect(position()).toHaveTextContent("Ply 3 of 3 · Nf3");
+    fireEvent.keyDown(replay, { key: "ArrowRight" });
+    expect(position()).toHaveTextContent("Ply 3 of 3 · Nf3");
+    fireEvent.keyDown(replay, { key: "Home" });
+    expect(position()).toHaveTextContent("Starting position");
+    fireEvent.keyDown(replay, { key: "PageDown" });
+    expect(position()).toHaveTextContent("Starting position");
+  });
+
+  it("leaves keys inside the board and the FEN box alone", () => {
+    render(<ReplayBoard game={game} />);
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Current FEN" }), { key: "End" });
+    expect(position()).toHaveTextContent("Starting position");
+    fireEvent.keyDown(screen.getByRole("button", { name: "e2, White pawn" }), { key: "End" });
+    expect(position()).toHaveTextContent("Starting position");
+  });
+
+  it("marks the current move, shows its FEN and highlights it on the board", async () => {
+    render(<ReplayBoard game={game} />);
+    await userEvent.click(screen.getByRole("button", { name: "Go to move 2. Nf3" }));
+    expect(screen.getByRole("button", { name: "Go to move 2. Nf3" })).toHaveAttribute("aria-current", "step");
+    expect(screen.getByRole("button", { name: "Go to move 1... e5" })).not.toHaveAttribute("aria-current");
+    expect(screen.getByRole("textbox", { name: "Current FEN" })).toHaveValue(game.moves[2]?.fen_after);
+    expect(screen.getByRole("button", { name: "f3, White knight" })).toHaveClass("last");
+  });
+
+  it("moves focus to Next when Back becomes disabled, and to Back when Next does", async () => {
+    render(<ReplayBoard game={game} />);
+    await userEvent.click(control("Next move"));
+    await userEvent.click(control("Back one move"));
+    expect(control("Back one move")).toBeDisabled();
+    expect(control("Next move")).toHaveFocus();
+    await userEvent.click(control("Last position"));
+    expect(control("Back one move")).toHaveFocus();
+  });
+
+  it("flips the board and the player strips", async () => {
+    render(<ReplayBoard game={game} />);
+    const strips = () => [...document.querySelectorAll(".player-strip")].map(strip => strip.textContent);
+    expect(strips()).toEqual(["GGrace1450", "AAda1500"]);
+    await userEvent.click(screen.getByRole("button", { name: "Flip board" }));
+    expect(strips()).toEqual(["AAda1500", "GGrace1450"]);
+    expect(screen.getByRole("group", { name: "Chessboard" }).firstElementChild).toHaveAttribute("data-square", "h1");
+  });
+
+  it("lists every header in the details", () => {
+    render(<ReplayBoard game={game} />);
+    const details = screen.getByText("Game details").closest("details")!;
+    expect([...details.querySelectorAll("dt")].map(term => term.textContent)).toEqual(["White", "Black", "WhiteElo", "BlackElo"]);
+  });
+
+  it("downloads the PGN as a named file and reports a failure", async () => {
+    const create = vi.fn(() => "blob:pgn");
+    const revoke = vi.fn();
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: create, revokeObjectURL: revoke }));
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      expect(this.download).toBe(`chess-room-${game.id}.pgn`);
+      expect(this.href).toBe("blob:pgn");
+    });
+    render(<ReplayBoard game={game} />);
+    await userEvent.click(screen.getByRole("button", { name: "Download PGN" }));
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(document.querySelector("a[download]")).toBeNull();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    create.mockImplementation(() => { throw new Error("blocked"); });
+    await userEvent.click(screen.getByRole("button", { name: "Download PGN" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not download the PGN. Try again.");
+  });
+});
