@@ -232,13 +232,13 @@ function GameRoom({ id }: { id: string }) {
   const resultHeadingRef = useRef<HTMLHeadingElement>(null);
   // Set only by the player's own action button; incoming opponent events never move focus.
   const focusAfterAction = useRef(false);
+  const endChatWait = () => { chatSending.current = false; setChatBusy(false); clearTimeout(chatTimer.current); };
 
   useEffect(() => {
     if (!user) return;
     if (!z.uuid().safeParse(id).success) { setError("Invalid game link"); return; }
     const reset = () => {
-      setBusy(false); setActionBusy(false); pending.current = null;
-      chatSending.current = false; setChatBusy(false); clearTimeout(chatTimer.current);
+      setBusy(false); setActionBusy(false); pending.current = null; endChatWait();
     };
     const handleOffline = () => {
       setConnection("Reconnecting…"); reset();
@@ -271,7 +271,7 @@ function GameRoom({ id }: { id: string }) {
         return fresh.length ? [...previous, ...fresh].slice(-200) : previous;
       });
       if (chatSending.current && messages.some(message => message.color === color)) {
-        chatSending.current = false; setChatBusy(false); setChatSent(count => count + 1); clearTimeout(chatTimer.current);
+        endChatWait(); setChatSent(count => count + 1);
       }
     }
     const stop = openGameSocket({
@@ -294,7 +294,7 @@ function GameRoom({ id }: { id: string }) {
         }
         const failure = errorFrameSchema.parse(data);
         if (lastAction.current === "chat") {
-          setChatError(failure.message); chatSending.current = false; setChatBusy(false); clearTimeout(chatTimer.current);
+          setChatError(failure.message); endChatWait();
         } else {
           setError(failure.message); setBusy(false); setActionBusy(false); pending.current = null;
         }
@@ -542,7 +542,7 @@ function GameRoom({ id }: { id: string }) {
           chatSending.current = true; setChatBusy(true);
           clearTimeout(chatTimer.current);
           chatTimer.current = setTimeout(() => {
-            chatSending.current = false; setChatBusy(false); setChatError("The server did not confirm your message. Try again.");
+            endChatWait(); setChatError("The server did not confirm your message. Try again.");
           }, 10000);
         }} />}
       {multiplayer && <SpectatorPanel gameId={id} watchable={state.watchable ?? false} disabledReason={disabledReason} />}
