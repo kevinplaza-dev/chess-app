@@ -80,6 +80,18 @@ it("shows Game over with the result label when the game ends", async () => {
   expect(screen.getByText("Black wins by resignation")).toBeVisible();
 });
 
+it("stops after the server closes normally once the game has ended", async () => {
+  vi.useFakeTimers();
+  renderWatch();
+  await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+  sockets[0]?.receive({ ...spectatorState, version: 5, status: "finished", result: "1-0", termination: "checkmate" });
+  sockets[0]?.close(1000);
+  await act(async () => { await vi.advanceTimersByTimeAsync(30000); });
+  expect(sockets).toHaveLength(1);
+  expect(screen.getByRole("heading", { name: "Game over" })).toBeVisible();
+  expect(screen.queryByText("Reconnecting…")).not.toBeInTheDocument();
+});
+
 it.each([1008, 4403])("shows an invalid-link message on close %i and does not retry", async code => {
   vi.useFakeTimers();
   renderWatch();

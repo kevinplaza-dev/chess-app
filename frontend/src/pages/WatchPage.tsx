@@ -68,9 +68,10 @@ function WatchRoom({ id, watchKey }: { id: string; watchKey: string | null }) {
       },
       onError: setError,
       onRetry: () => setConnection("Reconnecting…"),
-      // 1008/4403: wrong key, watching off or link rotated. 1013 (server busy, rate limited or timed out)
-      // and every other close keep the key and retry with backoff.
+      // 1000: the game ended a minute ago; the last state stays. 1008/4403: wrong key, watching off or
+      // link rotated. 1013 (server busy, rate limited or timed out) and every other close retry with backoff.
       onClose: code => {
+        if (code === 1000) { setConnection("Disconnected"); return true; }
         if (code !== 1008 && code !== 4403) return false;
         setInvalid(true); setConnection("Disconnected"); forgetWatchKey(id); return true;
       },
