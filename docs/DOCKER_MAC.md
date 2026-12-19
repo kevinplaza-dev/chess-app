@@ -159,8 +159,8 @@ python3 -m unittest discover -s scripts -p 'test_*.py' -v
 
 Look for passed tests, a successful frontend build, clean Ruff and mypy
 reports, no new upgrade operations and the final helper result **OK**.
-After Phase 12 the backend run ends with `772 passed, 9 skipped` and the
-frontend run with `Tests  204 passed (204)` (these are the Linux numbers; a
+After Phase 13 the backend run ends with `834 passed, 9 skipped` and the
+frontend run with `Tests  609 passed (609)` (these are the Linux numbers; a
 Mac should match).
 The phase notes list additional browser checks. A working site alone
 does not verify these test containers.

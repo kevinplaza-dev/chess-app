@@ -47,7 +47,7 @@ that the current snapshot is ready for production deployment.
 | 11 | Spectators, chat, draw/resign/rematch | Done — PHASE11.md |
 | — | Themes, piece sets and animated effects (after Phase 11) | Done — THEMES.md |
 | 12 | Leaderboard and profile pages | Done — PHASE12.md |
-| 13 | Frontend tests and backend integration tests | Pending |
+| 13 | Frontend tests, backend integration tests, Playwright in CI, every-phase review | Done — PHASE13.md |
 | 14 | Security review and fixes | Pending |
 | 15 | Performance review and refactoring | Pending |
 | 16 | README, Mermaid architecture diagram, setup and Render deployment guides | Pending |
