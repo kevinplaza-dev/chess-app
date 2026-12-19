@@ -5,6 +5,12 @@ x-api: &api
   env_file: .env
   init: true
 
+x-frontend: &frontend
+  build:
+    context: ./frontend
+    target: development
+  init: true
+
 services:
   db:
     image: postgres:17-bookworm
@@ -59,9 +65,7 @@ services:
     restart: unless-stopped
 
   frontend:
-    build:
-      context: ./frontend
-      target: development
+    <<: *frontend
     environment:
       API_PROXY_TARGET: http://api:8000
     volumes:
@@ -73,15 +77,11 @@ services:
     depends_on:
       api:
         condition: service_healthy
-    init: true
 
   frontend_test:
-    build:
-      context: ./frontend
-      target: development
+    <<: *frontend
     profiles: ["test"]
     command: ["sh", "-ec", "npm run build && npm test"]
-    init: true
 
   db_test:
     image: postgres:17-bookworm
@@ -90,6 +90,8 @@ services:
       POSTGRES_USER: chess_test
       POSTGRES_PASSWORD: test_only_password
       POSTGRES_DB: chess_test
+    # A non-UTC server timezone, as in CI, so timezone regressions stay covered.
+    command: ["postgres", "-c", "timezone=America/New_York"]
     tmpfs:
       - /var/lib/postgresql/data
     healthcheck:

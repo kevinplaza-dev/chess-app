@@ -1,9 +1,11 @@
 from app.chess import Game
 
+from .test_history import CYCLE
+
 
 def test_copy_preserves_repetition_and_independent_undo() -> None:
     game = Game()
-    for move in ("g1f3", "g8f6", "f3g1", "f6g8") * 2:
+    for move in CYCLE * 2:
         game.push(move)
     clone = game.copy()
     clone.pop()
@@ -19,7 +21,7 @@ def test_copy_preserves_repetition_and_independent_undo() -> None:
 
 def test_copy_preserves_claimed_outcome() -> None:
     game = Game()
-    for move in ("g1f3", "g8f6", "f3g1", "f6g8") * 2:
+    for move in CYCLE * 2:
         game.push(move)
     game.claim_draw("threefold_repetition")
     clone = game.copy()

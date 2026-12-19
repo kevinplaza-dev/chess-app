@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from anyio import move_on_after
-from fastapi import APIRouter, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
@@ -218,7 +218,6 @@ async def create_computer_game(
 async def socket_ticket(
     game_id: UUID,
     request: Request,
-    response: Response,
     user: UserDep,
     session: SessionDep,
     security: SecurityDep,
@@ -228,7 +227,7 @@ async def socket_ticket(
         await locked_game(session, game_id, user.id)
     # Reuse the short-lived access credential, sent only in the first WS frame.
     # No token in URLs, logs, localStorage, or new refresh-session semantics.
-    response.headers["Cache-Control"] = "no-store"
+    # SecurityHeadersMiddleware marks it no-store like every API response.
     return {"token": request.headers["authorization"].split(" ", 1)[1]}
 
 

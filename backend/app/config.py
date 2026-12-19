@@ -7,6 +7,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError
 
+# Sign-ups allowed per client address per hour. Production keeps this limit.
+DEFAULT_REGISTER_RATE_LIMIT_PER_HOUR = 10
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -29,6 +32,11 @@ class Settings(BaseSettings):
     forfeit_grace_seconds: int = Field(default=60, ge=1, le=3600)
     # Largest accepted avatar upload. nginx allows 3 MiB for the whole multipart body.
     avatar_max_bytes: int = Field(default=2_097_152, ge=1024, le=3_000_000)
+    # The disposable e2e stack (compose.e2e.yaml) raises this so browser tests can
+    # register many accounts; production rejects any value above the default.
+    register_rate_limit_per_hour: int = Field(
+        default=DEFAULT_REGISTER_RATE_LIMIT_PER_HOUR, ge=1, le=10_000
+    )
 
     @property
     def secure_cookies(self) -> bool:
@@ -92,6 +100,14 @@ class Settings(BaseSettings):
             not origin.startswith("https://") for origin in self.cors_origins
         ):
             raise ValueError("Production CORS origins must use HTTPS")
+        if (
+            self.app_env == "production"
+            and self.register_rate_limit_per_hour > DEFAULT_REGISTER_RATE_LIMIT_PER_HOUR
+        ):
+            raise ValueError(
+                "REGISTER_RATE_LIMIT_PER_HOUR cannot be raised above "
+                f"{DEFAULT_REGISTER_RATE_LIMIT_PER_HOUR} in production"
+            )
         return self
 
 

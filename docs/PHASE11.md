@@ -114,6 +114,10 @@ the 128 slots. The socket closes 60 s after the game ends.
 | 4403 | The link was rotated or turned off while watching. | Same message, no retry. |
 | 4401 | The access token failed after the socket was accepted. | Reconnects with a fresh token. |
 
+Later change (Phase 13): the normal 1000 close sent 60 s after the game ends now
+stops the watch page with the final position shown. Before, it reconnected
+about once a second for as long as the page stayed open.
+
 ## Decisions the plan left open
 
 - **Crossing draw offers agree.** If a player offers a draw while the

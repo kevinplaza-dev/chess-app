@@ -9,6 +9,13 @@ from sqlalchemy import text
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession
 
+RECONNECT_SECONDS = 1
+
+
+def psycopg_dsn(url: str) -> str:
+    """A SQLAlchemy URL as a plain libpq DSN, which psycopg's own connections expect."""
+    return make_url(url).set(drivername="postgresql").render_as_string(hide_password=False)
+
 
 class GameNotifications:
     def __init__(self) -> None:
@@ -31,7 +38,7 @@ class GameNotifications:
             event.set()
 
     async def listen(self, url: str) -> None:
-        dsn = make_url(url).set(drivername="postgresql").render_as_string(hide_password=False)
+        dsn = psycopg_dsn(url)
         while True:
             try:
                 async with await psycopg.AsyncConnection.connect(
@@ -48,7 +55,7 @@ class GameNotifications:
                             continue
             except psycopg.Error:
                 logging.getLogger(__name__).warning("Game notification listener reconnecting")
-                await asyncio.sleep(1)
+                await asyncio.sleep(RECONNECT_SECONDS)
 
 
 async def notify_transaction(session: AsyncSession, game_id: UUID) -> None:

@@ -25,3 +25,8 @@ docs/CODEX_HANDOFF.md
 # Only the original placeholder tones are committed.
 frontend/public/audio/*
 !frontend/public/audio/placeholder/
+
+# Playwright output (npm run e2e)
+frontend/test-results/
+frontend/playwright-report/
+frontend/blob-report/

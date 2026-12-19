@@ -49,6 +49,14 @@ def new_timed_game(
     )
 
 
+def side_to_move(game: Game) -> str:
+    return game.current_fen.split()[1]
+
+
+def opponent_color(color: str) -> str:
+    return "b" if color == "w" else "w"
+
+
 async def database_now(session: AsyncSession) -> datetime:
     value = await session.scalar(select(text("clock_timestamp()")))
     if not isinstance(value, datetime):
@@ -64,7 +72,7 @@ def remaining(game: Game, now: datetime) -> tuple[int, int]:
         and game.first_move_deadline is None
     ):
         elapsed = max(0, int((now - game.turn_started_at).total_seconds() * 1000))
-        if game.current_fen.split()[1] == "w":
+        if side_to_move(game) == "w":
             white = max(0, white - elapsed)
         else:
             black = max(0, black - elapsed)
@@ -121,11 +129,11 @@ def expire(game: Game, now: datetime) -> bool:
         finish_game(game, "*", "aborted", now)
         return True
     white, black = remaining(game, now)
-    turn = game.current_fen.split()[1]
+    turn = side_to_move(game)
     if (white if turn == "w" else black) > 0:
         return False
     game.white_remaining_ms, game.black_remaining_ms = white, black
-    finish_game(game, win_or_draw(game, "b" if turn == "w" else "w"), "timeout", now)
+    finish_game(game, win_or_draw(game, opponent_color(turn)), "timeout", now)
     return True
 
 
@@ -139,7 +147,7 @@ def win_or_draw(game: Game, winner: str) -> str:
 def abandon(game: Game, color: str, now: datetime) -> None:
     """`color` left a rated game for the whole grace period while the opponent stayed."""
     game.white_remaining_ms, game.black_remaining_ms = remaining(game, now)
-    finish_game(game, win_or_draw(game, "b" if color == "w" else "w"), "abandoned", now)
+    finish_game(game, win_or_draw(game, opponent_color(color)), "abandoned", now)
 
 
 def forfeit_due(color: str, started_at: datetime, grace: timedelta) -> TextClause:

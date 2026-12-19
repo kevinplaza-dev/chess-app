@@ -89,8 +89,13 @@ def test_oldest_eligible_opponent_is_picked(auth_client: TestClient) -> None:
     assert queue(auth_client, bob, method="GET")["state"] == "queued"
 
 
-@pytest.mark.parametrize(("gap", "expected"), [(175, "matched"), (401, "queued")])
-def test_both_rating_windows_must_widen(auth_client: TestClient, gap: int, expected: str) -> None:
+@pytest.mark.parametrize(
+    ("gap", "waited", "expected"),
+    [(150, 6, "matched"), (151, 6, "queued"), (175, 35, "matched"), (401, 35, "queued")],
+)
+def test_both_rating_windows_must_widen(
+    auth_client: TestClient, gap: int, waited: int, expected: str
+) -> None:
     alice, bob = (player(auth_client, name) for name in ("alice", "bobby"))
     execute(
         "UPDATE user_ratings SET rating=:rating WHERE speed='blitz' "
@@ -98,9 +103,15 @@ def test_both_rating_windows_must_widen(auth_client: TestClient, gap: int, expec
         rating=1200 + gap,
     )
     first = queue(auth_client, alice)
-    execute("UPDATE matchmaking_tickets SET joined_at=clock_timestamp() - interval '35 seconds'")
+    execute(
+        "UPDATE matchmaking_tickets SET joined_at=clock_timestamp() - make_interval(secs => :s)",
+        s=waited,
+    )
     assert queue(auth_client, bob)["state"] == "queued"
-    execute("UPDATE matchmaking_tickets SET joined_at=clock_timestamp() - interval '35 seconds'")
+    execute(
+        "UPDATE matchmaking_tickets SET joined_at=clock_timestamp() - make_interval(secs => :s)",
+        s=waited,
+    )
     match = queue(auth_client, alice, method="PUT", ticket=first["ticket_id"])
     assert match["state"] == expected
     if expected == "matched":

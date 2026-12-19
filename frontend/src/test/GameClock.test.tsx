@@ -20,3 +20,11 @@ it("counts elapsed monotonic time and stops on a server result", () => {
   act(() => vi.advanceTimersByTime(5000));
   expect(screen.getByRole("timer")).toHaveTextContent("0:02");
 });
+
+it("keeps no interval while the clock is stopped", () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "performance"] });
+  const view = render(<GameClock milliseconds={3000} receivedAt={performance.now()} running={false} color="White" />);
+  expect(vi.getTimerCount()).toBe(0);
+  view.rerender(<GameClock milliseconds={3000} receivedAt={performance.now()} running color="White" />);
+  expect(vi.getTimerCount()).toBe(1);
+});

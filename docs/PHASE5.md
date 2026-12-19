@@ -160,6 +160,16 @@ that browser pass. No browser-success claim is made for this snapshot.
 Docker images were not built in this environment. The nine slow engine tests
 and coverage measurement were not rerun because engine source was unchanged.
 
+## Later changes
+
+- `frontend/scripts/board-smoke.mjs` was replaced by the Playwright suite;
+  the board flows now live in `frontend/e2e/board.spec.ts` (`npm run e2e`).
+- Appearance settings later added themes and third-party piece sets (static
+  SVGs under `frontend/src/assets/pieces/`, licences beside them). The original
+  artwork in `Piece.tsx` remains the classic set; nothing loads remotely.
+- Phase 13: the board column keeps a 240px minimum on every board page, so
+  short landscape screens (e.g. 844x390) no longer shrink it to about 50px.
+
 ## Design reference and tools
 
 Editable Figma reference:

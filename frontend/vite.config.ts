@@ -1,5 +1,5 @@
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 export default defineConfig({
   plugins: [react()],
@@ -16,9 +16,19 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
+    // e2e/*.spec.ts are Playwright browser tests (npm run e2e), not Vitest files.
+    exclude: [...configDefaults.exclude, "e2e/**"],
     setupFiles: ["./src/test/setup.ts"],
     restoreMocks: true,
     unstubGlobals: true,
     clearMocks: true,
+    coverage: {
+      provider: "v8",
+      include: ["src/**/*.{ts,tsx}"],
+      exclude: ["src/test/**", "src/main.tsx", "src/vite-env.d.ts"],
+      reporter: ["text", "html", "json-summary"],
+      // About 1 point under the measured coverage (Phase 13: 99.8 / 96.4 / 97.8 / 98.4).
+      thresholds: { lines: 98, branches: 95, functions: 96, statements: 97 },
+    },
   },
 });

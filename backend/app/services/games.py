@@ -33,7 +33,9 @@ from app.services.clocks import (
     expire,
     finish_game,
     new_timed_game,
+    opponent_color,
     remaining,
+    side_to_move,
 )
 from app.services.engine_cache import EngineCache
 from app.services.notifications import notify_transaction
@@ -56,10 +58,6 @@ def color_of(game: Game, user_id: UUID | None) -> str:
     return "w" if user_id == game.white_user_id else "b"
 
 
-def opponent_color(color: str) -> str:
-    return "b" if color == "w" else "w"
-
-
 async def game_moves(session: AsyncSession, game_id: UUID) -> Sequence[Move]:
     """The game's moves in ply order."""
     return (
@@ -69,7 +67,7 @@ async def game_moves(session: AsyncSession, game_id: UUID) -> Sequence[Move]:
 
 def turn_user_id(game: Game) -> UUID | None:
     """The vacant seat belongs to the computer."""
-    return game.white_user_id if game.current_fen.split()[1] == "w" else game.black_user_id
+    return game.white_user_id if side_to_move(game) == "w" else game.black_user_id
 
 
 async def locked_game(
@@ -332,14 +330,14 @@ async def play(
         )
     elif game.turn_started_at is not None:
         white, black = remaining(game, now)
-        if game.current_fen.split()[1] == "w":
+        if side_to_move(game) == "w":
             white += game.increment_ms
         else:
             black += game.increment_ms
         game.white_remaining_ms, game.black_remaining_ms = white, black
         # Validation time is not charged to the opponent.
         game.turn_started_at = await database_now(session)
-    if game.draw_offer_from not in (None, game.current_fen.split()[1]):
+    if game.draw_offer_from not in (None, side_to_move(game)):
         # Moving declines the opponent's offer; the offerer's own move keeps it.
         game.draw_offer_from = None
         game.activity_version += 1

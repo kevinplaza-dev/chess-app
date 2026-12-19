@@ -68,9 +68,10 @@ function WatchRoom({ id, watchKey }: { id: string; watchKey: string | null }) {
       },
       onError: setError,
       onRetry: () => setConnection("Reconnecting…"),
-      // 1008/4403: wrong key, watching off or link rotated. 1013 (server busy, rate limited or timed out)
-      // and every other close keep the key and retry with backoff.
+      // 1000: the game ended a minute ago; the last state stays. 1008/4403: wrong key, watching off or
+      // link rotated. 1013 (server busy, rate limited or timed out) and every other close retry with backoff.
       onClose: code => {
+        if (code === 1000) { setConnection("Disconnected"); return true; }
         if (code !== 1008 && code !== 4403) return false;
         setInvalid(true); setConnection("Disconnected"); forgetWatchKey(id); return true;
       },
@@ -87,12 +88,13 @@ function WatchRoom({ id, watchKey }: { id: string; watchKey: string | null }) {
   const turn = state?.position.turn === "w" ? "White" : "Black";
   function seat(color: "w" | "b") {
     const player = color === "w" ? state?.white : state?.black;
+    const side = color === "w" ? "White" : "Black";
     return <div className="player-strip">
       {player && <Avatar username={player.username} avatarKey={player.avatar_key} size="sm" decorative />}
-      <div className="game-player"><span>{player?.username ?? (color === "w" ? "White" : "Black")} · {color === "w" ? "White" : "Black"}</span>
+      <div className="game-player"><span>{player?.username ?? side} · {side}</span>
         {player?.rating != null && <span className="player-rating">{player.rating}</span>}
       </div>
-      {state?.clock?.timed && <GameClock color={color === "w" ? "White" : "Black"}
+      {state?.clock?.timed && <GameClock color={side}
         milliseconds={color === "w" ? state.clock.white_ms : state.clock.black_ms}
         running={!ended && state.clock.running && state.position.turn === color} receivedAt={state.receivedAt} />}
     </div>;

@@ -40,7 +40,8 @@ async def register(
     security: SecurityDep,
 ) -> AuthResponse:
     ip_key = security.throttle_key("register", client_address(request))
-    await enforce_rate_limit(session, ip_key, 10, 3600)
+    limit = security.settings.register_rate_limit_per_hour
+    await enforce_rate_limit(session, ip_key, limit, 3600)
     issued = await auth.register(session, security, data, refresh_cookie(request, security))
     set_refresh_cookie(response, security, issued)
     return issued.response

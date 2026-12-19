@@ -16,6 +16,7 @@ from app.chess.pgn import parse_pgn
 from app.db.models import START_FEN
 from app.services.computer import ComputerTurn
 from tests.integration.helpers import (
+    HISTORY,
     bearer,
     connect,
     create,
@@ -29,7 +30,6 @@ from tests.integration.helpers import (
 
 GAMES = "/api/v1/games"
 CREATE = f"{GAMES}/computer"
-HISTORY = "/api/v1/history"
 
 
 def state(ws: WebSocketTestSession, version: int) -> dict[str, Any]:

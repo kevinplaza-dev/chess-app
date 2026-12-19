@@ -120,11 +120,8 @@ async def optional_user(
 ) -> User | None:
     """The signed-in viewer of a public page, or None. Never raises 401:
     a missing, malformed, expired or revoked token just means "anonymous"."""
-    if credentials is None:
-        return None
     try:
-        claims = security.decode(credentials.credentials, "access")
-        return await session_user(session, claims)
+        return await session_user(session, access_claims(security, credentials))
     except AuthError:
         return None
 

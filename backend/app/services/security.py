@@ -14,6 +14,8 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from app.config import Settings
 
+REQUIRED_CLAIMS = ["sub", "sid", "jti", "token_type", "exp", "iat", "nbf", "iss", "aud"]
+
 
 class AuthError(Exception):
     def __init__(self, status: int, detail: str, *, clear_cookie: bool = False) -> None:
@@ -102,17 +104,7 @@ class Security:
                 issuer=self.settings.jwt_issuer,
                 audience=self.settings.jwt_audience,
                 options={
-                    "require": [
-                        "sub",
-                        "sid",
-                        "jti",
-                        "token_type",
-                        "exp",
-                        "iat",
-                        "nbf",
-                        "iss",
-                        "aud",
-                    ],
+                    "require": REQUIRED_CLAIMS,
                     "strict_aud": True,
                 },
             )
