@@ -82,6 +82,7 @@ export function isNewer(next: Versioned, previous: Versioned | null): boolean {
 
 const chatMessageSchema = z.object({
   id: z.number().int().nonnegative(), color: colorSchema, text: z.string(), sent_at: z.string(),
+  request_id: z.uuid().optional(),
 });
 export const chatFrameSchema = z.object({ type: z.literal("chat"), messages: z.array(chatMessageSchema).max(200) });
 export type ChatMessage = z.infer<typeof chatMessageSchema>;
@@ -89,6 +90,8 @@ export type ChatMessage = z.infer<typeof chatMessageSchema>;
 export const heartbeatFrameSchema = z.object({ type: z.literal("heartbeat") });
 export const errorFrameSchema = z.object({
   type: z.literal("error"), code: z.string().optional(), message: z.string(),
+  /** Which client frame failed, when the server could parse it. */
+  action: z.string().optional(), request_id: z.uuid().optional(),
 });
 
 const seatSchema = z.object({

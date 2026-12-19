@@ -1,11 +1,13 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ApiError } from "../api/client";
 import { auth, session } from "./authMock";
 import {
   authResult, deferred, FakeSocket, gameId, gamePosition as position, installPointerPolyfill, liveGame as live,
 } from "./fixtures";
+import { GamePage } from "../pages/GamePage";
 import { renderGame, renderGamePage as renderAt } from "./render";
 
 vi.mock("../auth/AuthProvider", () => import("./authMock"));
@@ -248,4 +250,177 @@ it("asks the player to copy by hand when the clipboard API is unavailable", asyn
   await userEvent.click(screen.getByRole("button", { name: "Create watch link" }));
   await userEvent.click(screen.getByRole("button", { name: "Copy" }));
   expect(screen.getByText("Copy blocked — select the link")).toBeVisible();
+});
+
+// Phase 13.1 review fixes
+
+const uuid = (n: number) => `38a98108-a632-4446-816b-cc6bd08c1f${String(n).padStart(2, "0")}`;
+function countUuids() {
+  let n = 0;
+  vi.stubGlobal("crypto", { randomUUID: () => uuid(n++) });
+}
+const chatMessage = (id: number, text: string, requestId: string, color = "w") =>
+  ({ id, color, text, sent_at: "2026-01-01T00:00:00Z", request_id: requestId });
+const chatFrames = (ws: FakeSocket) => ws.frames().filter(frame => (frame as { type?: string }).type === "chat") as { request_id: string; text: string }[];
+const offered = { ...ended, rematch: { offer_from: "b", game_id: null } };
+
+function LoginFrom() {
+  const from = (useLocation().state as { from?: string } | null)?.from;
+  return <p data-testid="login-from">{from}</p>;
+}
+function renderSignedOut(path: string) {
+  auth.user = null;
+  render(<MemoryRouter initialEntries={[path]}><Routes>
+    <Route path="/games/:id" element={<GamePage />} />
+    <Route path="/login" element={<LoginFrom />} />
+  </Routes></MemoryRouter>);
+}
+
+it("passes the room as the return path on the sign-in link", async () => {
+  renderSignedOut(`/games/${gameId}`);
+  expect(screen.getByRole("link", { name: "Sign in to play" })).toHaveAttribute("href", "/login");
+  await userEvent.click(screen.getByRole("link", { name: "Sign in to play" }));
+  expect(screen.getByTestId("login-from")).toHaveTextContent(`/games/${gameId}`);
+});
+
+it("omits the return path on the sign-in link for an invalid room id", async () => {
+  renderSignedOut("/games/not-a-game");
+  await userEvent.click(screen.getByRole("link", { name: "Sign in to play" }));
+  expect(screen.getByTestId("login-from")).toBeEmptyDOMElement();
+});
+
+it("explains too many open tabs when the server refuses the socket with 1013", async () => {
+  const ws = await renderGame();
+  vi.useFakeTimers();
+  ws.close(1013);
+  expect(screen.getByRole("alert")).toHaveTextContent("Too many game tabs are open, or the server is busy. Close another game tab; retrying…");
+  await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+  expect(sockets).toHaveLength(2);
+});
+
+it("explains that a rematch is unrated, swaps colours and keeps the clock", async () => {
+  await renderGame({ ...offered, clock: {
+    initial_ms: 600_000, increment_ms: 0, white_ms: 1000, black_ms: 0, running: false, timed: true, first_move_ms: null,
+  } });
+  const hint = "Rematches are unrated. You swap colours and keep the 10+0 clock.";
+  expect(screen.getByText(hint)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Accept rematch" })).toHaveAccessibleDescription(hint);
+});
+
+it("describes the offer rematch button with the rematch rules", async () => {
+  await renderGame({ ...ended, rematch: { offer_from: null, game_id: null } });
+  expect(screen.getByRole("button", { name: "Offer rematch" }))
+    .toHaveAccessibleDescription("Rematches are unrated. You swap colours and keep the same time control.");
+});
+
+it("keeps a rematch error after the follow-up state sync until retry", async () => {
+  const ws = await renderGame(offered);
+  await userEvent.click(screen.getByRole("button", { name: "Accept rematch" }));
+  ws.receive({ type: "error", code: "rate_limited", message: "Too many requests", action: "rematch" });
+  ws.receive(offered); // the server resends state after every error
+  const controls = screen.getByRole("group", { name: "Game actions" }).parentElement!;
+  const first = within(controls).getByRole("alert");
+  expect(first).toHaveTextContent("Too many requests");
+  await userEvent.click(screen.getByRole("button", { name: "Accept rematch" }));
+  expect(screen.queryByText("Too many requests")).toBeNull();
+  ws.receive({ type: "error", code: "rate_limited", message: "Too many requests", action: "rematch" });
+  ws.receive(offered);
+  // A repeated failure mounts a new alert so screen readers announce it again.
+  expect(within(controls).getByRole("alert")).not.toBe(first);
+  ws.receive({ ...offered, activity_version: 1, rematch: { offer_from: null, game_id: null } });
+  expect(screen.queryByText("Too many requests")).toBeNull();
+});
+
+it("keeps a draw offer error until dismissed and returns focus to the action row", async () => {
+  const ws = await renderGame();
+  await userEvent.click(screen.getByRole("button", { name: "Offer draw" }));
+  ws.receive({ type: "error", code: "rate_limited", message: "Slow down.", action: "draw" });
+  ws.receive(live);
+  expect(screen.getByRole("alert")).toHaveTextContent("Slow down.");
+  await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByRole("button", { name: "Offer draw" })).toHaveFocus();
+});
+
+it("keeps a move error after the follow-up state sync", async () => {
+  const start = { ...live, moves: [], version: 0 };
+  const ws = await renderGame(start);
+  await userEvent.click(screen.getByRole("button", { name: "e2, White pawn" }));
+  await userEvent.click(screen.getByRole("button", { name: "e4, empty, legal destination" }));
+  ws.receive({ type: "error", code: "invalid", message: "Invalid or illegal move", action: "move", request_id: uuid(0) });
+  ws.receive(start);
+  expect(screen.getByRole("alert")).toHaveTextContent("Invalid or illegal move");
+});
+
+it("keeps text typed after sending when the ack arrives late", async () => {
+  countUuids();
+  const ws = await renderGame();
+  const input = screen.getByLabelText("Message");
+  await userEvent.type(input, "first{Enter}");
+  await userEvent.clear(input); // the draft stays until the ack; the player replaces it meanwhile
+  await userEvent.type(input, "second");
+  ws.receive({ type: "chat", messages: [chatMessage(1, "first", chatFrames(ws)[0]!.request_id)] });
+  expect(input).toHaveValue("second");
+  expect(input).toHaveFocus();
+  expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
+});
+
+it("does not treat another tab's message as this tab's ack", async () => {
+  countUuids();
+  const ws = await renderGame();
+  const input = screen.getByLabelText("Message");
+  await userEvent.type(input, "mine");
+  await userEvent.click(screen.getByRole("button", { name: "Send" }));
+  expect(input).toHaveFocus();
+  ws.receive({ type: "chat", messages: [chatMessage(1, "mine", "0b5c2f0e-8f43-4e43-9a7c-7b5a6d1e2f30")] });
+  expect(input).toHaveValue("mine");
+  expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+  ws.receive({ type: "chat", messages: [chatMessage(2, "mine", chatFrames(ws)[0]!.request_id)] });
+  expect(input).toHaveValue("");
+});
+
+it("routes a chat error by its action when a move followed the chat", async () => {
+  countUuids();
+  const ws = await renderGame({ ...live, moves: [], version: 0 });
+  await userEvent.type(screen.getByLabelText("Message"), "hi{Enter}");
+  await userEvent.click(screen.getByRole("button", { name: "e2, White pawn" }));
+  await userEvent.click(screen.getByRole("button", { name: "e4, empty, legal destination" }));
+  ws.receive({ type: "error", code: "rate_limited", message: "Slow down a little.", action: "chat", request_id: uuid(0) });
+  expect(within(screen.getByRole("region", { name: "Chat" })).getByRole("alert")).toHaveTextContent("Slow down a little.");
+  expect(screen.getAllByRole("alert")).toHaveLength(1);
+  expect(screen.getByLabelText("Message")).toHaveValue("hi");
+});
+
+it("retries an unconfirmed message with the same request_id", async () => {
+  countUuids();
+  const ws = await renderGame();
+  await userEvent.type(screen.getByLabelText("Message"), "good luck");
+  vi.useFakeTimers();
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  act(() => { vi.advanceTimersByTime(10_000); });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  const [first, second] = chatFrames(ws);
+  expect(second?.request_id).toBe(first?.request_id);
+  fireEvent.change(screen.getByLabelText("Message"), { target: { value: "good luck!" } });
+  act(() => { vi.advanceTimersByTime(10_000); });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  expect(chatFrames(ws)[2]?.request_id).not.toBe(first?.request_id);
+});
+
+it("acks a pending message found in the reconnect history", async () => {
+  countUuids();
+  const ws = await renderGame();
+  const input = screen.getByLabelText("Message");
+  await userEvent.type(input, "still there?{Enter}");
+  const requestId = chatFrames(ws)[0]!.request_id;
+  vi.useFakeTimers();
+  ws.close();
+  await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+  const next = sockets[1]!;
+  next.open();
+  next.receive(live);
+  next.receive({ type: "chat", messages: [chatMessage(1, "still there?", requestId)] });
+  expect(input).toHaveValue("");
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(chatFrames(next)).toHaveLength(0);
 });

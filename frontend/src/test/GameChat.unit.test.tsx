@@ -11,7 +11,7 @@ const messages: Props["messages"] = [
 ];
 function chat(overrides: Partial<Props> = {}) {
   const props: Props = {
-    messages: [], color: "w", opponent: "grace", sentCount: 0, sending: false, error: null,
+    messages: [], color: "w", opponent: "grace", confirmed: null, sending: false, error: null,
     disabledReason: null, onSend: vi.fn(), ...overrides,
   };
   const view = render(<GameChat {...props} />);
@@ -72,7 +72,7 @@ describe("GameChat", () => {
     await userEvent.type(input(), "hello");
     view.rerender({ sending: true });
     expect(input()).toHaveValue("hello");
-    view.rerender({ sending: false, sentCount: 1 });
+    view.rerender({ sending: false, confirmed: { text: "hello" } });
     expect(input()).toHaveValue("");
   });
 
@@ -99,5 +99,24 @@ describe("GameChat", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Slow down a little.");
     expect(input()).toHaveAttribute("aria-invalid", "true");
     expect(input()).toHaveAccessibleDescription(/Slow down a little\./);
+  });
+});
+
+describe("GameChat drafts", () => {
+  it("keeps an edited draft when the sent message is confirmed", async () => {
+    const view = chat();
+    await userEvent.type(input(), "hello{Enter}");
+    view.rerender({ sending: true });
+    await userEvent.type(input(), " there");
+    view.rerender({ sending: false, confirmed: { text: "hello" } });
+    expect(input()).toHaveValue("hello there");
+  });
+
+  it("keeps focus in the form after sending with the button", async () => {
+    const view = chat();
+    await userEvent.type(input(), "hello");
+    await userEvent.click(send());
+    view.rerender({ sending: true });
+    expect(input()).toHaveFocus();
   });
 });

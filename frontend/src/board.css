@@ -107,3 +107,5 @@
   .board-shell .header-inner { flex-wrap: wrap; gap: 12px; padding-block: 8px; }
   .board-shell .main-nav { gap: 12px; }
 }
+.action-error { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.action-error .field-error { margin: 0; }
