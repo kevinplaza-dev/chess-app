@@ -101,9 +101,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      # Only JWT_SECRET comes from .env; compose.e2e.yaml sets the rest.
-      - name: Create .env
-        run: python3 scripts/configure_env.py
+      # compose.e2e.yaml carries its own test-only settings; it needs no .env.
       - name: Build and start the e2e stack
         run: docker compose -f compose.e2e.yaml up -d --build --wait
       - uses: actions/setup-node@v4

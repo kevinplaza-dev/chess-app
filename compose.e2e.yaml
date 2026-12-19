@@ -4,17 +4,21 @@
 # never touches the development volume:
 #   docker compose -f compose.e2e.yaml up -d --build --wait
 #   docker compose -f compose.e2e.yaml down -v
+# It reads no .env file: every setting the API needs is listed below, so it starts
+# on a fresh clone and a developer's .env cannot change the behaviour under test.
 name: chess-e2e
 
 x-api: &api
   # One image for migrate_e2e and api_e2e, built once (by api_e2e). No source
   # mount and no --reload: the image is the code under test.
   image: chess-e2e-api
-  # JWT_SECRET comes from .env; the rest is fixed here.
-  env_file: .env
+  # No env_file: these are all the settings it gets; the rest keep their defaults
+  # (backend/app/config.py).
   environment:
     APP_ENV: development
     DATABASE_URL: postgresql+psycopg://chess_e2e:e2e_only_password@db_e2e:5432/chess_e2e
+    # Test-only key for this throwaway stack. Never use it anywhere else.
+    JWT_SECRET: e2e-only-signing-key-never-use-in-production-0123456789
     CORS_ORIGINS: '["http://127.0.0.1:5180","http://localhost:5180"]'
     # The browser suite registers ~20 accounts per run; the default is 10/hour/IP.
     REGISTER_RATE_LIMIT_PER_HOUR: "1000"
