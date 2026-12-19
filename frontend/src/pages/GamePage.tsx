@@ -574,14 +574,17 @@ function GameRoom({ id }: { id: string }) {
         sending={chatBusy} error={chatError} disabledReason={disabledReason} onSend={text => {
           setChatError(null);
           const request = chatRequest.current?.text === text ? chatRequest.current : { id: crypto.randomUUID(), text };
+          // The new request replaces an older pending one even if it fails, so a late ack of the older one leaves this draft and its error alone.
+          chatRequest.current = request;
           if (!send("chat", { type: "chat", request_id: request.id, text })) {
-            setChatError("Not connected. Your message was not sent."); return;
+            setChatError("Not connected. Your message was not sent."); return false;
           }
-          chatRequest.current = request; setChatBusy(true);
+          setChatBusy(true);
           clearTimeout(chatTimer.current);
           chatTimer.current = setTimeout(() => {
             endChatWait(); setChatError("The server did not confirm your message. Try again.");
           }, 10000);
+          return true;
         }} />}
       {multiplayer && <SpectatorPanel gameId={id} watchable={state.watchable ?? false} disabledReason={disabledReason} />}
     </aside></div>

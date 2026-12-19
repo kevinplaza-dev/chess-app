@@ -12,7 +12,7 @@ const messages: Props["messages"] = [
 function chat(overrides: Partial<Props> = {}) {
   const props: Props = {
     messages: [], color: "w", opponent: "grace", confirmed: 0, sending: false, error: null,
-    disabledReason: null, onSend: vi.fn(), ...overrides,
+    disabledReason: null, onSend: vi.fn(() => true), ...overrides,
   };
   const view = render(<GameChat {...props} />);
   return { ...props, view, rerender: (next: Partial<Props>) => view.rerender(<GameChat {...props} {...next} />) };
@@ -74,6 +74,13 @@ describe("GameChat", () => {
     expect(input()).toHaveValue("hello");
     view.rerender({ sending: false, confirmed: 1 });
     expect(input()).toHaveValue("");
+  });
+
+  it("keeps a draft that was not sent when a confirmation arrives", async () => {
+    const view = chat({ onSend: vi.fn(() => false) });
+    await userEvent.type(input(), "hello{Enter}");
+    view.rerender({ confirmed: 1, error: "Not connected. Your message was not sent." });
+    expect(input()).toHaveValue("hello");
   });
 
   it("blocks sending while a message is in flight", async () => {

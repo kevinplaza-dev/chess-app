@@ -12,7 +12,8 @@ type Props = {
   sending: boolean;
   error: string | null;
   disabledReason: string | null;
-  onSend: (text: string) => void;
+  /** Returns whether the message went out; only a sent draft is cleared by a later confirmation. */
+  onSend: (text: string) => boolean;
 };
 
 export function GameChat({ messages, color, opponent, confirmed, sending, error, disabledReason, onSend }: Props) {
@@ -32,8 +33,7 @@ export function GameChat({ messages, color, opponent, confirmed, sending, error,
     event.preventDefault();
     const text = draft.trim();
     if (blocked || !text) return;
-    draftSent.current = true;
-    onSend(text);
+    draftSent.current = onSend(text);
     // The Send button disables while the message is in flight; keep typing focus in the field.
     input.current?.focus();
   }

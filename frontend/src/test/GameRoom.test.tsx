@@ -543,6 +543,36 @@ it("keeps a retyped identical draft when the first send is confirmed", async () 
   expect(input).toHaveValue("gg");
 });
 
+it("clears the draft again when a second message is confirmed", async () => {
+  countUuids();
+  const ws = await renderGame();
+  const input = screen.getByLabelText("Message");
+  await userEvent.type(input, "one{Enter}");
+  ws.receive({ type: "chat", messages: [chatMessage(1, "one", uuid(0))] });
+  expect(input).toHaveValue("");
+  await userEvent.type(input, "two{Enter}");
+  ws.receive({ type: "chat", messages: [chatMessage(2, "two", uuid(1))] });
+  expect(input).toHaveValue("");
+});
+
+it("keeps an unsent draft and its error when an older message is confirmed late", async () => {
+  countUuids();
+  const ws = await renderGame();
+  const input = screen.getByLabelText("Message");
+  await userEvent.type(input, "first");
+  vi.useFakeTimers();
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  act(() => { vi.advanceTimersByTime(10_000); });
+  fireEvent.change(input, { target: { value: "second" } });
+  ws.readyState = 2; // CLOSING: the watchdog closed the socket; the page still shows Connected
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  expect(screen.getByRole("alert")).toHaveTextContent("Not connected. Your message was not sent.");
+  ws.readyState = FakeSocket.OPEN;
+  ws.receive({ type: "chat", messages: [chatMessage(1, "first", uuid(0))] });
+  expect(input).toHaveValue("second");
+  expect(screen.getByRole("alert")).toHaveTextContent("Not connected. Your message was not sent.");
+});
+
 it("redirects an uppercase room link to the lowercase room and loads it", async () => {
   renderAt(`/games/${gameId.toUpperCase()}`);
   const ws = await FakeSocket.opened();
