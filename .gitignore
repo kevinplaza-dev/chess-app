@@ -20,3 +20,8 @@ AGENTS.md
 PRODUCT.md
 docs/CODEX_HANDOFF.md
 .impeccable/
+
+# Your own outcome-music clips stay on your machine (see docs/OUTCOME_MUSIC.md).
+# Only the original placeholder tones are committed.
+frontend/public/audio/*
+!frontend/public/audio/placeholder/
