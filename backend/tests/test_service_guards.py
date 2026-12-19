@@ -1,0 +1,95 @@
+"""Defensive branches that the HTTP tests cannot reach: bad hashes, stale CSRF tokens,
+and invariants that refuse to write a half-settled game."""
+
+import time
+from types import SimpleNamespace
+from typing import Any, cast
+
+import bcrypt
+import pytest
+from pydantic import SecretStr
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.config import Settings
+from app.db.models import Game, GameStatus
+from app.services.clocks import database_now
+from app.services.ratings import settle_ratings
+from app.services.security import AuthError, Security
+
+
+@pytest.fixture
+def security() -> Security:
+    return Security(
+        Settings(
+            database_url=SecretStr("postgresql+psycopg://test:test@localhost/chess_test"),
+            app_env="test",
+            bcrypt_rounds=4,
+            _env_file=None,
+        )
+    )
+
+
+@pytest.mark.parametrize("encoded", ["", "not-a-bcrypt-hash", "$2b$04$" + "x" * 53, "é" * 60])
+async def test_unusable_password_hashes_never_verify(security: Security, encoded: str) -> None:
+    assert await security.verify_password("Long-password-123", encoded) is False
+
+
+async def test_a_real_hash_still_verifies(security: Security) -> None:
+    encoded = bcrypt.hashpw(b"Long-password-123", bcrypt.gensalt(rounds=4)).decode()
+    assert await security.verify_password("Long-password-123", encoded) is True
+    assert await security.verify_password("Long-password-124", encoded) is False
+
+
+@pytest.mark.parametrize("age", [3601, -60])
+def test_csrf_tokens_expire_and_cannot_come_from_the_future(
+    security: Security, monkeypatch: pytest.MonkeyPatch, age: int
+) -> None:
+    token = security.csrf_token("refresh-token")
+    security.verify_csrf(token, "refresh-token")
+    issued = time.time()
+    monkeypatch.setattr(time, "time", lambda: issued + age)
+    with pytest.raises(AuthError) as refused:
+        security.verify_csrf(token, "refresh-token")
+    assert refused.value.status == 403
+
+
+def test_csrf_tokens_are_bound_to_the_refresh_cookie(security: Security) -> None:
+    token = security.csrf_token("refresh-token")
+    with pytest.raises(AuthError):
+        security.verify_csrf(token, "another-refresh-token")
+
+
+class ClockSession:
+    def __init__(self, value: object) -> None:
+        self.value = value
+
+    async def scalar(self, statement: object) -> object:
+        return self.value
+
+
+async def test_database_clock_must_return_a_timestamp() -> None:
+    with pytest.raises(RuntimeError, match="Database clock unavailable"):
+        await database_now(cast(AsyncSession, ClockSession(None)))
+
+
+def game(**fields: Any) -> Game:
+    defaults = {
+        "rated": True,
+        "status": GameStatus.FINISHED,
+        "white_user_id": None,
+        "black_user_id": None,
+    }
+    return cast(Game, SimpleNamespace(**(defaults | fields)))
+
+
+@pytest.mark.parametrize(
+    "fields", [{"rated": False}, {"status": GameStatus.ACTIVE}, {"status": GameStatus.ABORTED}]
+)
+async def test_only_finished_rated_games_settle(fields: dict[str, Any]) -> None:
+    # Returns before touching the session at all.
+    await settle_ratings(cast(AsyncSession, None), game(**fields))
+
+
+async def test_a_rated_game_without_both_players_refuses_to_settle() -> None:
+    with pytest.raises(RuntimeError, match="missing a player"):
+        await settle_ratings(cast(AsyncSession, None), game())
