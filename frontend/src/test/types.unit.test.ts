@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { z } from "zod";
 import { START_FEN } from "../api/board";
 import {
   authSchema, chatFrameSchema, errorFrameSchema, gameStateSchema, heartbeatFrameSchema, isNewer,
@@ -51,39 +52,34 @@ describe("resultHeading", () => {
   });
 });
 
+const seat = { username: "a", rating: null };
+const spectator = { ...state, activity_version: 0, status: "active", termination: null, white: seat, black: seat,
+  position: { ...position, legal_moves: undefined }, moves: [] };
+const message = { id: 1, color: "b", text: "hi", sent_at: "now" };
+
 describe("schemas", () => {
-  it("parses the minimal state frame and rejects bad versions, colours and levels", () => {
-    expect(gameStateSchema.safeParse(state).success).toBe(true);
-    expect(gameStateSchema.safeParse({ ...state, ai_level: 2 }).success).toBe(true);
-    expect(gameStateSchema.safeParse({ ...state, ai_level: 4 }).success).toBe(false);
-    expect(gameStateSchema.safeParse({ ...state, version: -1 }).success).toBe(false);
-    expect(gameStateSchema.safeParse({ ...state, color: "white" }).success).toBe(false);
-    expect(gameStateSchema.safeParse({ ...state, id: "not-a-uuid" }).success).toBe(false);
-    expect(gameStateSchema.safeParse({ ...state, clock: { white_ms: 1, black_ms: 1, running: true, timed: true, initial_ms: 0, increment_ms: 0 } }).success).toBe(false);
-  });
-
-  it("parses spectator frames without legal moves", () => {
-    const seat = { username: "a", rating: null };
-    const frame = { ...state, activity_version: 0, status: "active", termination: null, white: seat, black: seat,
-      position: { ...position, legal_moves: undefined }, moves: [] };
-    expect(spectatorStateSchema.safeParse(frame).success).toBe(true);
-    expect(spectatorStateSchema.safeParse({ ...frame, status: "paused" }).success).toBe(false);
-  });
-
-  it("tells chat, heartbeat and error frames apart", () => {
-    expect(heartbeatFrameSchema.safeParse({ type: "heartbeat" }).success).toBe(true);
-    expect(heartbeatFrameSchema.safeParse({ type: "chat", messages: [] }).success).toBe(false);
-    expect(chatFrameSchema.safeParse({ type: "chat", messages: [{ id: 1, color: "b", text: "hi", sent_at: "now" }] }).success).toBe(true);
-    expect(chatFrameSchema.safeParse({ type: "chat", messages: Array(201).fill({ id: 1, color: "b", text: "", sent_at: "" }) }).success).toBe(false);
-    expect(errorFrameSchema.safeParse({ type: "error", message: "Nope" }).success).toBe(true);
-    expect(errorFrameSchema.safeParse({ type: "error" }).success).toBe(false);
-  });
-
-  it("validates auth responses and users strictly", () => {
-    expect(authSchema.safeParse(authResult).success).toBe(true);
-    expect(authSchema.safeParse({ ...authResult, access_token: "" }).success).toBe(false);
-    expect(authSchema.safeParse({ ...authResult, expires_in: 0 }).success).toBe(false);
-    expect(userSchema.safeParse({ ...authResult.user, email: "nope" }).success).toBe(false);
-    expect(userSchema.safeParse({ ...authResult.user, created_at: "yesterday" }).success).toBe(false);
+  it.each<[string, boolean, z.ZodType, unknown]>([
+    ["the minimal state frame", true, gameStateSchema, state],
+    ["a state frame with an AI level", true, gameStateSchema, { ...state, ai_level: 2 }],
+    ["an AI level above 3", false, gameStateSchema, { ...state, ai_level: 4 }],
+    ["a negative version", false, gameStateSchema, { ...state, version: -1 }],
+    ["a colour name instead of w/b", false, gameStateSchema, { ...state, color: "white" }],
+    ["a game id that is not a UUID", false, gameStateSchema, { ...state, id: "not-a-uuid" }],
+    ["a clock without first_move_ms", false, gameStateSchema, { ...state, clock: { white_ms: 1, black_ms: 1, running: true, timed: true, initial_ms: 0, increment_ms: 0 } }],
+    ["a spectator frame without legal moves", true, spectatorStateSchema, spectator],
+    ["an unknown spectator status", false, spectatorStateSchema, { ...spectator, status: "paused" }],
+    ["a heartbeat", true, heartbeatFrameSchema, { type: "heartbeat" }],
+    ["a chat frame as a heartbeat", false, heartbeatFrameSchema, { type: "chat", messages: [] }],
+    ["a chat frame", true, chatFrameSchema, { type: "chat", messages: [message] }],
+    ["a chat frame over 200 messages", false, chatFrameSchema, { type: "chat", messages: Array(201).fill({ ...message, text: "", sent_at: "" }) }],
+    ["an error frame", true, errorFrameSchema, { type: "error", message: "Nope" }],
+    ["an error frame without a message", false, errorFrameSchema, { type: "error" }],
+    ["an auth response", true, authSchema, authResult],
+    ["an empty access token", false, authSchema, { ...authResult, access_token: "" }],
+    ["a zero expiry", false, authSchema, { ...authResult, expires_in: 0 }],
+    ["an invalid email", false, userSchema, { ...authResult.user, email: "nope" }],
+    ["an invalid created_at", false, userSchema, { ...authResult.user, created_at: "yesterday" }],
+  ])("%s → valid: %s", (_name, valid, schema, value) => {
+    expect(schema.safeParse(value).success).toBe(valid);
   });
 });

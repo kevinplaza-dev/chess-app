@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { Chessboard } from "../components/Chessboard";
 import { START_FEN, type BoardState } from "../api/board";
-import { startBoard } from "./fixtures";
+import { installDialogPolyfill, installPointerPolyfill, startBoard } from "./fixtures";
 
 const state: BoardState = {
   fen: START_FEN, board: startBoard,
@@ -14,12 +14,7 @@ function setup(overrides: Partial<BoardState> = {}, busy = false, flipped = fals
   render(<Chessboard state={{ ...state, ...overrides }} busy={busy} flipped={flipped} lastMove={null} onMove={onMove} />);
   return onMove;
 }
-beforeAll(() => {
-  window.PointerEvent = MouseEvent as typeof PointerEvent;
-  HTMLElement.prototype.setPointerCapture = vi.fn();
-  HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };
-  HTMLDialogElement.prototype.close = function () { this.removeAttribute("open"); };
-});
+beforeAll(() => { installPointerPolyfill(); installDialogPolyfill(); });
 describe("Chessboard", () => {
   it("only points aria-describedby at help text the caller names", () => {
     const { rerender } = render(<Chessboard state={state} busy={false} flipped={false} lastMove={null} onMove={vi.fn()} />);

@@ -3,8 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../api/client";
 import { AvatarEditor } from "../components/AvatarEditor";
-import { authResult } from "./fixtures";
-import { deferred } from "./unitFixtures";
+import { authResult, deferred } from "./fixtures";
 
 const authorized = vi.fn();
 const reloadUser = vi.fn();

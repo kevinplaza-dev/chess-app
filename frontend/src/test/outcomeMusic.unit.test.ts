@@ -4,67 +4,17 @@ import {
   defaultMusicPrefs, loadMusicPrefs, musicStorageKey, outcomeClips, outcomeFor, parseMusicPrefs, playOutcomeMusic,
   primeOutcomeAudio, resetOutcomeMusic, saveMusicPrefs, useMusicPrefs,
 } from "../audio/outcomeMusic";
-import { blockStorage } from "./unitFixtures";
+import { audio, blockStorage, FakeAudioContext, installAudio } from "./fixtures";
 
-// A Web Audio fake, kept small: it records gain automation and source start/stop calls.
-type Call = [string, ...number[]];
-class Param {
-  value = 0.5;
-  calls: Call[] = [];
-  setValueAtTime(value: number, time: number) { this.calls.push(["set", value, time]); }
-  linearRampToValueAtTime(value: number, time: number) { this.calls.push(["ramp", value, time]); }
-  cancelScheduledValues(time: number) { this.calls.push(["cancel", time]); }
-}
-class HoldParam extends Param {
-  cancelAndHoldAtTime(time: number) { this.calls.push(["hold", time]); }
-}
-class Source {
-  buffer: { duration: number; url: string } | null = null;
-  started: number[] | null = null;
-  stopCalls = 0;
-  throwOnStop = false;
-  onended: (() => void) | null = null;
-  connect<T>(node: T): T { return node; }
-  start(...args: number[]) { this.started = args; }
-  stop() { this.stopCalls += 1; if (this.throwOnStop) throw new DOMException("already stopped", "InvalidStateError"); }
-}
-let gains: Param[] = [];
-let sources: Source[] = [];
-let durations: Record<string, number> = {};
-let initialState: "running" | "suspended" = "running";
-let useHold = false;
-const resume = vi.fn();
-const disconnects: ReturnType<typeof vi.fn>[] = [];
-
-class Context {
-  state = initialState;
-  currentTime = 5;
-  destination = {};
-  resume() { resume(); this.state = "running"; return Promise.resolve(); }
-  decodeAudioData(data: ArrayBuffer) {
-    const url = new TextDecoder().decode(data);
-    const duration = durations[url];
-    return duration ? Promise.resolve({ duration, url }) : Promise.reject(new Error("not audio"));
-  }
-  createGain() {
-    const gain = useHold ? new HoldParam() : new Param();
-    gains.push(gain);
-    const disconnect = vi.fn();
-    disconnects.push(disconnect);
-    return { gain, connect: <T,>(node: T) => node, disconnect };
-  }
-  createBufferSource() { const source = new Source(); sources.push(source); return source; }
-}
+const { sources, gains, disconnects } = audio;
 
 const fetchMock = vi.fn((url: string) => Promise.resolve(
-  durations[url] ? new Response(url, { status: 200 }) : new Response("missing", { status: 404 })));
+  audio.durations[url] ? new Response(url, { status: 200 }) : new Response("missing", { status: 404 })));
 
 beforeEach(() => {
   resetOutcomeMusic();
   localStorage.clear();
-  gains = []; sources = []; disconnects.length = 0; initialState = "running"; useHold = false;
-  durations = { "/audio/placeholder/outcome-win.mp3": 6, "/audio/placeholder/outcome-draw.mp3": 6, "/audio/placeholder/outcome-loss.mp3": 6 };
-  vi.stubGlobal("AudioContext", Context);
+  installAudio();
   vi.stubGlobal("fetch", fetchMock);
 });
 afterEach(() => { resetOutcomeMusic(); vi.useRealTimers(); });
@@ -114,7 +64,8 @@ describe("music preferences edge cases", () => {
 
 describe("primeOutcomeAudio", () => {
   it("resumes a suspended context inside the gesture, once per state", () => {
-    initialState = "suspended";
+    audio.state = "suspended";
+    const resume = vi.spyOn(FakeAudioContext.prototype, "resume");
     primeOutcomeAudio();
     expect(resume).toHaveBeenCalledTimes(1);
     primeOutcomeAudio();
@@ -136,12 +87,12 @@ describe("playOutcomeMusic edge cases", () => {
   });
 
   it("plays nothing when neither file can be decoded, and tries again next time", async () => {
-    durations = {};
+    audio.durations = {};
     playOutcomeMusic("draw", 50);
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     await Promise.resolve();
     expect(sources).toHaveLength(0);
-    durations = { "/audio/placeholder/outcome-draw.mp3": 4 };
+    audio.durations = { "/audio/placeholder/outcome-draw.mp3": 4 };
     playOutcomeMusic("draw", 50);
     await vi.waitFor(() => expect(sources).toHaveLength(1));
   });
@@ -155,7 +106,7 @@ describe("playOutcomeMusic edge cases", () => {
 
   it("falls back when an excerpt starts past the end of your file", async () => {
     const original = { ...outcomeClips.win };
-    durations[original.src] = 30;
+    audio.durations[original.src] = 30;
     outcomeClips.win.start = 40;
     try {
       playOutcomeMusic("win", 50);
@@ -165,11 +116,11 @@ describe("playOutcomeMusic edge cases", () => {
   });
 
   it("splits a very short clip's fades so they never overlap", async () => {
-    durations["/audio/placeholder/outcome-win.mp3"] = 1;
+    audio.durations["/audio/placeholder/outcome-win.mp3"] = 1;
     playOutcomeMusic("win", 100);
     await vi.waitFor(() => expect(sources).toHaveLength(1));
-    // currentTime is 5; the clip is 1 s long, so the fade-in peaks at its midpoint.
-    expect(gains[0]?.calls).toEqual([["set", 0, 5], ["ramp", 1, 5.5], ["set", 1, 5.5], ["ramp", 0, 6]]);
+    // currentTime is 10; the clip is 1 s long, so the fade-in peaks at its midpoint.
+    expect(gains[0]?.calls).toEqual([["set", 0, 10], ["ramp", 1, 10.5], ["set", 1, 10.5], ["ramp", 0, 11]]);
   });
 
   it("stops the previous clip when a new one starts", async () => {
@@ -189,14 +140,14 @@ describe("playOutcomeMusic edge cases", () => {
   });
 
   it("holds the current level with cancelAndHoldAtTime where available and tolerates an ended source", async () => {
-    useHold = true;
+    audio.hold = true;
     const stop = playOutcomeMusic("win", 50);
     await vi.waitFor(() => expect(sources).toHaveLength(1));
     const source = sources[0];
     if (!source) throw new Error("no source");
     source.throwOnStop = true;
     expect(() => stop()).not.toThrow();
-    expect(gains[0]?.calls.slice(-2)).toEqual([["hold", 5], ["ramp", 0, 5.3]]);
+    expect(gains[0]?.calls.slice(-2)).toEqual([["hold", 10], ["ramp", 0, 10.3]]);
   });
 
   it("disconnects when the clip ends and lets a later stop be a no-op", async () => {
@@ -209,7 +160,7 @@ describe("playOutcomeMusic edge cases", () => {
 
   it("gives up after 500 ms when the browser never unlocks audio", async () => {
     vi.useFakeTimers();
-    class Locked extends Context {
+    class Locked extends FakeAudioContext {
       override state: "running" | "suspended" = "suspended";
       override resume() { return new Promise<void>(() => undefined); }
     }

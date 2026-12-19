@@ -1,31 +1,18 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { START_FEN } from "../api/board";
 import { ApiError } from "../api/client";
-import { GamePage } from "../pages/GamePage";
-import { authResult, FakeSocket, startBoard } from "./fixtures";
+import { auth, session } from "./authMock";
+import {
+  authResult, deferred, FakeSocket, gameId, gamePosition as position, installPointerPolyfill, liveGame as live,
+} from "./fixtures";
+import { renderGame, renderGamePage as renderAt } from "./render";
 
-const gameId = "d34b8367-7ab5-4e6f-b55a-613562b9c9f1";
+vi.mock("../auth/AuthProvider", () => import("./authMock"));
+
+const { authorized } = session;
 const newGameId = "5f0d7a52-0c39-4c5e-9d0e-2c8a1f6f4b11";
-const { authorized, session, auth } = vi.hoisted(() => {
-  const authorized = vi.fn();
-  return { authorized, session: { authorized }, auth: { user: null as unknown } };
-});
-vi.mock("../auth/AuthProvider", () => ({
-  useAuth: () => ({ user: auth.user, status: auth.user ? "authenticated" : "anonymous", session }),
-}));
-
 const sockets = FakeSocket.instances;
-const position = { fen: START_FEN, board: startBoard, turn: "w" as const, legal_moves: ["e2e3", "e2e4"], check: false, ending: null };
-const move = (n: number) => ({ uci: "e2e4", san: `m${n}`, request_id: `0707b229-57fa-4085-8a9e-229a8d3839${String(n).padStart(2, "0")}` });
-const live = {
-  type: "state", id: gameId, version: 2, color: "w", result: "*", status: "active",
-  opponent: "blackplayer", rated: false, ai_level: null, position, moves: [move(0), move(1)],
-  activity_version: 0, termination: null, draw_offer: null, presence: { white: true, black: true },
-  forfeit: null, rematch: null, watchable: false,
-};
 const ended = { ...live, version: 9, result: "0-1", status: "finished", termination: "resignation", position: { ...position, legal_moves: [] } };
 
 beforeEach(() => {
@@ -36,27 +23,9 @@ beforeEach(() => {
   vi.stubGlobal("WebSocket", FakeSocket);
   vi.stubGlobal("crypto", { randomUUID: () => "38a98108-a632-4446-816b-cc6bd08c1f86" });
   vi.spyOn(Math, "random").mockReturnValue(0);
-  HTMLElement.prototype.setPointerCapture = vi.fn();
+  installPointerPolyfill();
 });
 afterEach(() => { vi.useRealTimers(); });
-
-function renderAt(path: string) {
-  return render(<MemoryRouter initialEntries={[path]}><Routes>
-    <Route path="/games" element={<GamePage />} />
-    <Route path="/games/:id" element={<GamePage />} />
-    <Route path="/login" element={<h1>Sign in page</h1>} />
-  </Routes></MemoryRouter>);
-}
-
-async function renderGame(state: unknown = live): Promise<FakeSocket> {
-  renderAt(`/games/${gameId}`);
-  await waitFor(() => expect(sockets).toHaveLength(1));
-  const ws = sockets[0];
-  if (!ws) throw new Error("Socket missing");
-  act(() => ws.onopen?.());
-  ws.receive(state);
-  return ws;
-}
 
 // Room setup
 
@@ -89,15 +58,15 @@ it("explains who moves first for the chosen colour", async () => {
 });
 
 it("focuses a room creation error and disables both forms while creating", async () => {
-  let fail: (reason: unknown) => void = () => { throw new Error("Not initialized"); };
-  authorized.mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+  const creating = deferred<never>();
+  authorized.mockReturnValueOnce(creating.promise);
   renderAt("/games");
   fireEvent.change(screen.getByLabelText("Opponent’s username"), { target: { value: "nobody" } });
   await userEvent.click(screen.getByRole("button", { name: "Create game" }));
   expect(screen.getByRole("button", { name: "Creating game…" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Play computer" })).toBeDisabled();
   expect(screen.getByLabelText("Opponent’s username")).toBeDisabled();
-  await act(async () => { fail(new ApiError(404, "No player with that username.")); });
+  await act(async () => { creating.reject(new ApiError(404, "No player with that username.")); });
   expect(screen.getByRole("alert")).toHaveTextContent("No player with that username.");
   expect(screen.getByRole("alert")).toHaveFocus();
   expect(screen.getByLabelText("Opponent’s username")).toHaveValue("nobody");
@@ -141,7 +110,7 @@ it("keeps retrying after a server error on the ticket request", async () => {
 it("stops reconnecting and explains when the server rejects the connection (1008)", async () => {
   const ws = await renderGame();
   vi.useFakeTimers();
-  act(() => ws.onclose?.({ code: 1008 } as CloseEvent));
+  ws.close(1008);
   expect(screen.getByRole("alert")).toHaveTextContent("Connection rejected. Reload to retry.");
   expect(screen.getByText("Disconnected")).toBeVisible();
   expect(within(screen.getByRole("group", { name: "Game actions" })).getByText("Disconnected. Actions are unavailable.")).toBeVisible();
@@ -169,7 +138,7 @@ it("drops the connection to fetch a fresh snapshot when a move is never acknowle
   act(() => { vi.advanceTimersByTime(9_999); });
   expect(ws.readyState).toBe(FakeSocket.OPEN);
   act(() => { vi.advanceTimersByTime(1); });
-  expect(ws.readyState).toBe(3);
+  expect(ws.readyState).toBe(FakeSocket.CLOSED);
 });
 
 it("ignores state frames for a different game", async () => {
@@ -214,7 +183,7 @@ it("links the opponent's profile and the replay once the game is over", async ()
 // Clocks
 
 it("labels timed games and shows both clocks and the first-move deadline", async () => {
-  await renderGame({ ...live, moves: [], version: 0, clock: {
+  await renderGame({ ...live, rated: false, moves: [], version: 0, clock: {
     initial_ms: 180_000, increment_ms: 2000, white_ms: 180_000, black_ms: 175_000,
     running: false, timed: true, first_move_ms: 30_000,
   } });
@@ -251,7 +220,7 @@ it("shows a chat error frame next to the chat instead of the board", async () =>
 
 it("tells the player when a chat message could not be sent on a closed socket", async () => {
   const ws = await renderGame();
-  ws.readyState = 3;
+  ws.readyState = FakeSocket.CLOSED;
   await userEvent.type(screen.getByLabelText("Message"), "anyone there?");
   await userEvent.click(screen.getByRole("button", { name: "Send" }));
   expect(screen.getByRole("alert")).toHaveTextContent("Not connected. Your message was not sent.");

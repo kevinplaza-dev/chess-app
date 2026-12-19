@@ -5,7 +5,7 @@ import {
   defaultAppearance, loadAppearance, motionAllowed, parseAppearance, pieceSets,
   saveAppearance, storageKey, themes,
 } from "../appearance/appearance";
-import { blockStorage } from "./unitFixtures";
+import { blockStorage } from "./fixtures";
 
 beforeEach(() => { localStorage.clear(); });
 afterEach(() => {

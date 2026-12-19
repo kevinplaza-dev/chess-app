@@ -1,23 +1,14 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
-import { App } from "../App";
-import { AuthProvider } from "../auth/AuthProvider";
-import { AuthSession } from "../auth/session";
-import { authResult, json, mockServer } from "./fixtures";
+import { authResult, deferred, FakeSocket, json, mockServer } from "./fixtures";
+import { renderApp } from "./render";
 
 beforeEach(() => { vi.stubGlobal("BroadcastChannel", undefined); });
 
-function renderPage(path: string): void {
-  render(<MemoryRouter initialEntries={[path]}>
-    <AuthProvider session={new AuthSession()}><App /></AuthProvider>
-  </MemoryRouter>);
-}
-
 it("registers an account and renders the authenticated dashboard", async () => {
   const fetchMock = mockServer();
-  renderPage("/register");
+  renderApp("/register");
   const user = userEvent.setup();
   await user.type(await screen.findByLabelText("Username"), "kevin");
   await user.type(screen.getByLabelText("Email address"), "kevin@example.com");
@@ -31,18 +22,12 @@ it("registers an account and renders the authenticated dashboard", async () => {
 });
 
 it("loads the current rating when entering the account page", async () => {
-  const fetchMock = mockServer();
-  const server = fetchMock.getMockImplementation();
-  if (!server) throw new Error("Missing test server");
-  fetchMock.mockImplementation(async (input, options) => {
-    if (!String(input).endsWith("/auth/me")) return server(input, options);
-    return json({
-      ...authResult.user,
-      ratings: authResult.user.ratings.map(row =>
-        row.speed === "blitz" ? { ...row, rating: 1216, wins: 1 } : row),
-    });
-  });
-  renderPage("/login");
+  mockServer({ extra: path => path.endsWith("/auth/me") ? json({
+    ...authResult.user,
+    ratings: authResult.user.ratings.map(row =>
+      row.speed === "blitz" ? { ...row, rating: 1216, wins: 1 } : row),
+  }) : undefined });
+  renderApp("/login");
   const user = userEvent.setup();
   await user.type(await screen.findByLabelText("Email address"), "kevin@example.com");
   await user.type(screen.getByLabelText("Password"), "a safe passphrase");
@@ -53,7 +38,7 @@ it("loads the current rating when entering the account page", async () => {
 
 it("shows invalid credentials and keeps the user on the login page", async () => {
   mockServer({ rejectLogin: true });
-  renderPage("/login");
+  renderApp("/login");
   const user = userEvent.setup();
   await user.type(await screen.findByLabelText("Email address"), "kevin@example.com");
   await user.type(screen.getByLabelText("Password"), "incorrect password");
@@ -64,7 +49,7 @@ it("shows invalid credentials and keeps the user on the login page", async () =>
 
 it("toggles password visibility without submitting the form", async () => {
   const fetchMock = mockServer();
-  renderPage("/login");
+  renderApp("/login");
   const user = userEvent.setup();
   const password = await screen.findByLabelText("Password");
   expect(password).toHaveAttribute("type", "password");
@@ -75,7 +60,7 @@ it("toggles password visibility without submitting the form", async () => {
 
 it("signs out through the server and returns to the public homepage", async () => {
   mockServer();
-  renderPage("/login");
+  renderApp("/login");
   const user = userEvent.setup();
   await user.type(await screen.findByLabelText("Email address"), "kevin@example.com");
   await user.type(screen.getByLabelText("Password"), "a safe passphrase");
@@ -87,7 +72,7 @@ it("signs out through the server and returns to the public homepage", async () =
 
 it("describes invalid fields and focuses the first one without submitting", async () => {
   const fetchMock = mockServer();
-  renderPage("/register");
+  renderApp("/register");
   const user = userEvent.setup();
   await screen.findByLabelText("Username");
   await user.click(screen.getByRole("button", { name: "Create account" }));
@@ -100,7 +85,7 @@ it("describes invalid fields and focuses the first one without submitting", asyn
 
 it("connects server validation errors to their field", async () => {
   const fetchMock = mockServer();
-  renderPage("/login");
+  renderApp("/login");
   const user = userEvent.setup();
   await user.type(await screen.findByLabelText("Email address"), "kevin@example.com");
   await user.type(screen.getByLabelText("Password"), "a safe passphrase");
@@ -115,25 +100,24 @@ it("connects server validation errors to their field", async () => {
 
 it("disables the form while a login is pending", async () => {
   const fetchMock = mockServer();
-  renderPage("/login");
+  renderApp("/login");
   const user = userEvent.setup();
   await user.type(await screen.findByLabelText("Email address"), "kevin@example.com");
   await user.type(screen.getByLabelText("Password"), "a safe passphrase");
-  let finish = (_response: Response): void => { throw new Error("Not initialized"); };
-  const delayed = new Promise<Response>((resolve) => { finish = resolve; });
+  const delayed = deferred<Response>();
   fetchMock.mockImplementation(async (input) => String(input).endsWith("/csrf")
-    ? json({ csrf_token: "test-csrf" }) : delayed);
+    ? json({ csrf_token: "test-csrf" }) : delayed.promise);
   await user.click(screen.getByRole("button", { name: "Sign in" }));
   expect(screen.getByRole("button", { name: "Signing in..." })).toBeDisabled();
   expect(screen.getByLabelText("Password")).toBeDisabled();
   expect(screen.getByRole("button", { name: "Show password" })).toBeDisabled();
-  finish(json(authResult));
+  delayed.resolve(json(authResult));
   expect(await screen.findByRole("heading", { name: "Welcome, kevin." })).toBeInTheDocument();
 });
 
 it("moves focus to the heading after keyboard navigation between auth pages", async () => {
   mockServer();
-  renderPage("/login");
+  renderApp("/login");
   const user = userEvent.setup();
   await screen.findByLabelText("Email address");
   const links = screen.getAllByRole("link", { name: "Create account" });
@@ -151,7 +135,7 @@ it.each([
   ["😀".repeat(19), "too long"],
 ])("validates Unicode passwords by characters and encoded size", async (password, message) => {
   const fetchMock = mockServer();
-  renderPage("/register");
+  renderApp("/register");
   const user = userEvent.setup();
   await user.type(await screen.findByLabelText("Username"), "kevin");
   await user.type(screen.getByLabelText("Email address"), "kevin@example.com");
@@ -165,25 +149,17 @@ it.each([
 
 it("returns to a watch link after signing in, keeping its key out of the address", async () => {
   const gameId = "d34b8367-7ab5-4e6f-b55a-613562b9c9f1";
-  const sent: string[] = [];
-  vi.stubGlobal("WebSocket", class {
-    onopen: (() => void) | null = null;
-    constructor(readonly url: string) { setTimeout(() => this.onopen?.(), 0); }
-    send(value: string) { sent.push(value); }
-    close() { /* not needed */ }
-  });
+  vi.stubGlobal("WebSocket", FakeSocket);
   mockServer();
   history.replaceState(null, "", `/watch/${gameId}#k=watch-secret`);
   try {
-    renderPage(`/watch/${gameId}`);
+    renderApp(`/watch/${gameId}`);
     const user = userEvent.setup();
     await user.type(await screen.findByLabelText("Email address"), "kevin@example.com");
     expect(location.hash).toBe("");
     await user.type(screen.getByLabelText("Password"), "a safe passphrase");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
-    await waitFor(() => expect(sent).toHaveLength(1));
-    expect(JSON.parse(sent[0] ?? "null")).toEqual({
-      type: "auth", token: authResult.access_token, watch_key: "watch-secret",
-    });
+    const ws = await FakeSocket.opened();
+    expect(ws.frames()).toEqual([{ type: "auth", token: authResult.access_token, watch_key: "watch-secret" }]);
   } finally { history.replaceState(null, "", "/"); sessionStorage.clear(); }
 });

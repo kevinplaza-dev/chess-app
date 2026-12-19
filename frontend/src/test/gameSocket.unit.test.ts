@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../api/client";
 import { openGameSocket } from "../api/gameSocket";
-import { ControlledSocket, deferred } from "./unitFixtures";
+import { deferred, FakeSocket } from "./fixtures";
 
 type Options = Parameters<typeof openGameSocket>[0];
 
@@ -22,8 +22,8 @@ function open(overrides: Partial<Options> = {}) {
 const settle = () => vi.advanceTimersByTimeAsync(0);
 
 beforeEach(() => {
-  ControlledSocket.reset();
-  vi.stubGlobal("WebSocket", ControlledSocket);
+  FakeSocket.instances.length = 0;
+  vi.stubGlobal("WebSocket", FakeSocket);
   vi.useFakeTimers();
   vi.spyOn(Math, "random").mockReturnValue(0);
 });
@@ -34,7 +34,7 @@ describe("openGameSocket", () => {
     const onSocket = vi.fn();
     const socket = open({ onSocket });
     await settle();
-    const ws = ControlledSocket.latest();
+    const ws = FakeSocket.latest();
     expect(ws.url).toBe(`ws://${location.host}/api/v1/games/abc/ws`);
     expect(ws.url).not.toContain("secret");
     expect(onSocket).toHaveBeenCalledWith(ws);
@@ -47,11 +47,11 @@ describe("openGameSocket", () => {
   it("skips heartbeats and hands every other frame to onFrame", async () => {
     const socket = open();
     await settle();
-    const ws = ControlledSocket.latest();
+    const ws = FakeSocket.latest();
     ws.open();
-    ws.message({ type: "heartbeat" });
+    ws.receive({ type: "heartbeat" });
     expect(socket.onFrame).not.toHaveBeenCalled();
-    ws.message({ type: "state", version: 1 });
+    ws.receive({ type: "state", version: 1 });
     expect(socket.onFrame).toHaveBeenCalledExactlyOnceWith({ type: "state", version: 1 });
     socket.stop();
   });
@@ -62,10 +62,10 @@ describe("openGameSocket", () => {
   ])("reports %s and drops the connection", async (_name, frame, onFrame) => {
     const socket = open(onFrame ? { onFrame } : {});
     await settle();
-    const ws = ControlledSocket.latest();
-    ws.message(frame);
+    const ws = FakeSocket.latest();
+    ws.receive(frame);
     expect(socket.onError).toHaveBeenCalledWith("Invalid server message");
-    expect(ws.closed).toBe(true);
+    expect(ws.readyState).toBe(FakeSocket.CLOSED);
     expect(socket.onRetry).toHaveBeenCalledTimes(1);
     socket.stop();
   });
@@ -75,12 +75,12 @@ describe("openGameSocket", () => {
     await settle();
     const delays = [1000, 2000, 4000, 8000, 15000, 15000];
     for (const [attempt, delay] of delays.entries()) {
-      ControlledSocket.latest().serverClose(1011);
+      FakeSocket.latest().close(1011);
       expect(socket.onRetry).toHaveBeenCalledTimes(attempt + 1);
       await vi.advanceTimersByTimeAsync(delay - 1);
-      expect(ControlledSocket.instances).toHaveLength(attempt + 1);
+      expect(FakeSocket.instances).toHaveLength(attempt + 1);
       await vi.advanceTimersByTimeAsync(1);
-      expect(ControlledSocket.instances).toHaveLength(attempt + 2);
+      expect(FakeSocket.instances).toHaveLength(attempt + 2);
     }
     expect(socket.auth).toHaveBeenCalledTimes(delays.length + 1);
     socket.stop();
@@ -90,11 +90,11 @@ describe("openGameSocket", () => {
     vi.mocked(Math.random).mockReturnValue(0.5);
     const socket = open();
     await settle();
-    ControlledSocket.latest().serverClose(1006);
+    FakeSocket.latest().close(1006);
     await vi.advanceTimersByTimeAsync(1249);
-    expect(ControlledSocket.instances).toHaveLength(1);
+    expect(FakeSocket.instances).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(1);
-    expect(ControlledSocket.instances).toHaveLength(2);
+    expect(FakeSocket.instances).toHaveLength(2);
     socket.stop();
   });
 
@@ -102,15 +102,15 @@ describe("openGameSocket", () => {
     let confirm = false;
     const socket = open({ onFrame: () => confirm });
     await settle();
-    ControlledSocket.latest().serverClose(1006);
+    FakeSocket.latest().close(1006);
     await vi.advanceTimersByTimeAsync(1000);
-    ControlledSocket.latest().serverClose(1006);
+    FakeSocket.latest().close(1006);
     await vi.advanceTimersByTimeAsync(2000);
     confirm = true;
-    ControlledSocket.latest().message({ type: "state" });
-    ControlledSocket.latest().serverClose(1006);
+    FakeSocket.latest().receive({ type: "state" });
+    FakeSocket.latest().close(1006);
     await vi.advanceTimersByTimeAsync(1000);
-    expect(ControlledSocket.instances).toHaveLength(4);
+    expect(FakeSocket.instances).toHaveLength(4);
     socket.stop();
   });
 
@@ -118,11 +118,11 @@ describe("openGameSocket", () => {
     const onClose = vi.fn((code: number) => code === 4403);
     const socket = open({ onClose });
     await settle();
-    ControlledSocket.latest().serverClose(4403);
+    FakeSocket.latest().close(4403);
     expect(onClose).toHaveBeenCalledWith(4403);
     expect(socket.onRetry).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(60_000);
-    expect(ControlledSocket.instances).toHaveLength(1);
+    expect(FakeSocket.instances).toHaveLength(1);
   });
 
   it("reports a failed auth fetch and retries unless onConnectFailure stops it", async () => {
@@ -137,7 +137,7 @@ describe("openGameSocket", () => {
     await vi.advanceTimersByTimeAsync(1000);
     expect(socket.onError).toHaveBeenLastCalledWith("Please sign in again.");
     expect(socket.onRetry).toHaveBeenCalledTimes(1);
-    expect(ControlledSocket.instances).toHaveLength(0);
+    expect(FakeSocket.instances).toHaveLength(0);
   });
 
   it("uses a generic message for non-Error failures", async () => {
@@ -150,30 +150,30 @@ describe("openGameSocket", () => {
   it("closes a socket that does not answer within 10 s, and one that goes quiet for 45 s", async () => {
     const socket = open();
     await settle();
-    const first = ControlledSocket.latest();
+    const first = FakeSocket.latest();
     await vi.advanceTimersByTimeAsync(9999);
-    expect(first.closed).toBe(false);
+    expect(first.readyState).toBe(FakeSocket.OPEN);
     await vi.advanceTimersByTimeAsync(1);
-    expect(first.closed).toBe(true);
+    expect(first.readyState).toBe(FakeSocket.CLOSED);
 
     await vi.advanceTimersByTimeAsync(1000);
-    const second = ControlledSocket.latest();
+    const second = FakeSocket.latest();
     expect(second).not.toBe(first);
     second.open();
     await vi.advanceTimersByTimeAsync(5000);
-    second.message({ type: "heartbeat" });
+    second.receive({ type: "heartbeat" });
     await vi.advanceTimersByTimeAsync(44_999);
-    expect(second.closed).toBe(false);
+    expect(second.readyState).toBe(FakeSocket.OPEN);
     await vi.advanceTimersByTimeAsync(1);
-    expect(second.closed).toBe(true);
+    expect(second.readyState).toBe(FakeSocket.CLOSED);
     socket.stop();
   });
 
   it("closes on a socket error so the normal reconnect runs", async () => {
     const socket = open();
     await settle();
-    ControlledSocket.latest().onerror?.();
-    expect(ControlledSocket.latest().closed).toBe(true);
+    FakeSocket.latest().onerror?.();
+    expect(FakeSocket.latest().readyState).toBe(FakeSocket.CLOSED);
     expect(socket.onRetry).toHaveBeenCalledTimes(1);
     socket.stop();
   });
@@ -181,11 +181,11 @@ describe("openGameSocket", () => {
   it("ignores frames from a replaced socket", async () => {
     const socket = open();
     await settle();
-    const old = ControlledSocket.latest();
+    const old = FakeSocket.latest();
     const oldHandler = old.onmessage;
-    old.serverClose(1006);
+    old.close(1006);
     await vi.advanceTimersByTimeAsync(1000);
-    oldHandler?.({ data: JSON.stringify({ type: "state", stale: true }) });
+    oldHandler?.({ data: JSON.stringify({ type: "state", stale: true }) } as MessageEvent);
     expect(socket.onFrame).not.toHaveBeenCalled();
     socket.stop();
   });
@@ -193,9 +193,9 @@ describe("openGameSocket", () => {
   it("stop closes the socket, cancels a pending retry and ignores late auth", async () => {
     const socket = open();
     await settle();
-    const ws = ControlledSocket.latest();
+    const ws = FakeSocket.latest();
     socket.stop();
-    expect(ws.closed).toBe(true);
+    expect(ws.readyState).toBe(FakeSocket.CLOSED);
     expect(socket.onRetry).not.toHaveBeenCalled();
 
     const pendingAuth = deferred<Record<string, unknown>>();
@@ -203,7 +203,7 @@ describe("openGameSocket", () => {
     late.stop();
     pendingAuth.resolve({ token: "t" });
     await settle();
-    expect(ControlledSocket.instances).toHaveLength(1);
+    expect(FakeSocket.instances).toHaveLength(1);
 
     const failing = deferred<Record<string, unknown>>();
     const failed = open({ auth: () => failing.promise });
@@ -216,19 +216,19 @@ describe("openGameSocket", () => {
   it("does not reconnect after stop when a retry was already scheduled", async () => {
     const socket = open();
     await settle();
-    ControlledSocket.latest().serverClose(1006);
+    FakeSocket.latest().close(1006);
     socket.stop();
     await vi.advanceTimersByTimeAsync(20_000);
-    expect(ControlledSocket.instances).toHaveLength(1);
+    expect(FakeSocket.instances).toHaveLength(1);
   });
 
   it("ignores frames that arrive after stop", async () => {
     const socket = open();
     await settle();
-    const ws = ControlledSocket.latest();
+    const ws = FakeSocket.latest();
     const handler = ws.onmessage;
     socket.stop();
-    handler?.({ data: JSON.stringify({ type: "state" }) });
+    handler?.({ data: JSON.stringify({ type: "state" }) } as MessageEvent);
     expect(socket.onFrame).not.toHaveBeenCalled();
   });
 });

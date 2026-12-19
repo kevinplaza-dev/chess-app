@@ -3,8 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { START_FEN, type BoardState } from "../api/board";
 import { Chessboard } from "../components/Chessboard";
-import { startBoard } from "./fixtures";
-import { installDialogPolyfill, installPointerPolyfill } from "./unitFixtures";
+import { installDialogPolyfill, installPointerPolyfill, startBoard } from "./fixtures";
 
 const base: BoardState = {
   fen: START_FEN, board: startBoard, turn: "w",

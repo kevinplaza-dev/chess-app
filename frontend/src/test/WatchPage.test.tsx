@@ -3,9 +3,8 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { START_FEN } from "../api/board";
 import { WatchPage } from "../pages/WatchPage";
-import { FakeSocket, startBoard } from "./fixtures";
+import { FakeSocket, gameId, startBoard } from "./fixtures";
 
-const gameId = "d34b8367-7ab5-4e6f-b55a-613562b9c9f1";
 const hashesSeen: string[] = [];
 const accessTokenNow = vi.fn();
 const session = { accessTokenNow };
@@ -53,11 +52,10 @@ it("strips the key from the address before any request and sends it in the first
   await waitFor(() => expect(sockets).toHaveLength(1));
   expect(hashesSeen.length).toBeGreaterThan(0);
   expect(hashesSeen.every(hash => hash === "")).toBe(true);
-  const ws = sockets[0];
-  if (!ws) throw new Error("Socket missing");
+  const ws = FakeSocket.latest();
   expect(ws.url).toMatch(new RegExp(`/api/v1/games/${gameId}/watch$`));
   expect(ws.url).not.toContain("watch-secret");
-  act(() => ws.onopen?.());
+  ws.open();
   expect(JSON.parse(ws.sent[0] ?? "null")).toEqual({ type: "auth", token: "access-token", watch_key: "watch-secret" });
   ws.receive(spectatorState);
   expect(sessionStorage.length).toBe(0);
@@ -87,7 +85,7 @@ it.each([1008, 4403])("shows an invalid-link message on close %i and does not re
   renderWatch();
   await act(async () => { await Promise.resolve(); await Promise.resolve(); });
   expect(sockets).toHaveLength(1);
-  act(() => sockets[0]?.onclose?.({ code } as CloseEvent));
+  sockets[0]?.close(code);
   expect(screen.getByText("This watch link is no longer valid")).toBeVisible();
   await act(async () => { await vi.advanceTimersByTimeAsync(30000); });
   expect(sockets).toHaveLength(1);
@@ -98,11 +96,11 @@ it("reconnects after an ordinary drop with the same key", async () => {
   vi.useFakeTimers();
   renderWatch();
   await act(async () => { await Promise.resolve(); await Promise.resolve(); });
-  act(() => sockets[0]?.onclose?.({ code: 1006 } as CloseEvent));
+  sockets[0]?.close(1006);
   expect(screen.getByText("Reconnecting…")).toBeVisible();
   await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
   expect(sockets).toHaveLength(2);
-  act(() => sockets[1]?.onopen?.());
+  sockets[1]?.open();
   expect(JSON.parse(sockets[1]?.sent[0] ?? "null")).toMatchObject({ watch_key: "watch-secret" });
 });
 
@@ -110,17 +108,17 @@ it("keeps the key and retries with backoff when the server is busy (1013)", asyn
   vi.useFakeTimers();
   renderWatch();
   await act(async () => { await Promise.resolve(); await Promise.resolve(); });
-  act(() => sockets[0]?.onclose?.({ code: 1013 } as CloseEvent));
+  sockets[0]?.close(1013);
   expect(screen.queryByText("This watch link is no longer valid")).not.toBeInTheDocument();
   expect(screen.getByText("Reconnecting…")).toBeVisible();
   await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
   expect(sockets).toHaveLength(2);
-  act(() => sockets[1]?.onclose?.({ code: 1013 } as CloseEvent));
+  sockets[1]?.close(1013);
   await act(async () => { await vi.advanceTimersByTimeAsync(1999); });
   expect(sockets).toHaveLength(2); // Backs off: the second retry waits twice as long.
   await act(async () => { await vi.advanceTimersByTimeAsync(1); });
   expect(sockets).toHaveLength(3);
-  act(() => sockets[2]?.onopen?.());
+  sockets[2]?.open();
   expect(JSON.parse(sockets[2]?.sent[0] ?? "null")).toMatchObject({ watch_key: "watch-secret" });
 });
 

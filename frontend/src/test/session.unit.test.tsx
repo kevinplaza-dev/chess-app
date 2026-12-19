@@ -3,29 +3,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider, useAuth } from "../auth/AuthProvider";
 import { AuthSession, errorMessage } from "../auth/session";
 import { userSchema } from "../types/api";
-import { authResult, json, mockServer } from "./fixtures";
-import { deferred } from "./unitFixtures";
+import { authResult, deferred, FakeBroadcastChannel, json, mockServer, stubFetch, withCsrf } from "./fixtures";
 
 const login = { email: "kevin@example.com", password: "a safe passphrase" };
 const refreshCalls = (mock: ReturnType<typeof vi.fn<typeof fetch>>) =>
   mock.mock.calls.filter(([path]) => String(path).endsWith("/refresh")).length;
 
-/** In-memory BroadcastChannel that delivers to the other instances with the same name. */
-class Channel {
-  static instances: Channel[] = [];
-  onmessage: ((event: MessageEvent<unknown>) => void) | null = null;
-  closed = false;
-  constructor(public readonly name: string) { Channel.instances.push(this); }
-  postMessage(data: unknown): void {
-    for (const other of Channel.instances) {
-      if (other !== this && !other.closed && other.name === this.name) other.onmessage?.(new MessageEvent("message", { data }));
-    }
-  }
-  close(): void { this.closed = true; }
-}
-
 beforeEach(() => {
-  Channel.instances = [];
+  FakeBroadcastChannel.instances = [];
   vi.stubGlobal("BroadcastChannel", undefined);
 });
 
@@ -39,14 +24,13 @@ describe("AuthSession", () => {
   });
 
   it("goes back to loading when retrying after an error", async () => {
-    const fetchMock = vi.fn<typeof fetch>().mockRejectedValue(new TypeError("offline"));
-    vi.stubGlobal("fetch", fetchMock);
+    stubFetch(() => { throw new TypeError("offline"); });
     const session = new AuthSession();
     await session.restore();
     expect(session.getSnapshot().status).toBe("error");
     const seen: string[] = [];
     session.subscribe(() => seen.push(session.getSnapshot().status));
-    fetchMock.mockImplementation(async (input) => String(input).endsWith("/csrf") ? json({ csrf_token: "t" }) : json(authResult));
+    mockServer({ signedIn: true });
     await session.restore();
     expect(seen[0]).toBe("loading");
     expect(session.getSnapshot().status).toBe("authenticated");
@@ -83,13 +67,11 @@ describe("AuthSession", () => {
 
   it("refreshes a token that is about to expire before handing it out", async () => {
     let issued = 0;
-    const fetchMock = vi.fn<typeof fetch>(async (input) => {
-      if (String(input).endsWith("/csrf")) return json({ csrf_token: "t" });
+    const fetchMock = stubFetch(withCsrf(() => {
       issued += 1;
       // The first token expires within the 15 s refresh margin.
       return json({ ...authResult, access_token: `token-${issued}`, expires_in: issued === 1 ? 10 : 300 });
-    });
-    vi.stubGlobal("fetch", fetchMock);
+    }));
     const session = new AuthSession();
     await session.login(login);
     await expect(session.accessTokenNow()).resolves.toBe("token-2");
@@ -197,13 +179,8 @@ describe("AuthSession", () => {
 
   it("drops a refresh that finishes after a newer login", async () => {
     const pendingRefresh = deferred<Response>();
-    const fetchMock = vi.fn<typeof fetch>(async (input) => {
-      const path = String(input);
-      if (path.endsWith("/csrf")) return json({ csrf_token: "t" });
-      if (path.endsWith("/refresh")) return pendingRefresh.promise;
-      return json({ ...authResult, user: { ...authResult.user, username: "newer" } });
-    });
-    vi.stubGlobal("fetch", fetchMock);
+    const fetchMock = stubFetch(withCsrf(path => path.endsWith("/refresh")
+      ? pendingRefresh.promise : json({ ...authResult, user: { ...authResult.user, username: "newer" } })));
     // Use the in-tab queue so the login is not blocked behind the refresh.
     const session = new AuthSession();
     const users: (string | undefined)[] = [];
@@ -220,28 +197,28 @@ describe("AuthSession", () => {
   });
 
   it("opens one channel for several consumers and closes it after the last", async () => {
-    vi.stubGlobal("BroadcastChannel", Channel);
+    vi.stubGlobal("BroadcastChannel", FakeBroadcastChannel);
     mockServer();
     const session = new AuthSession();
     const stopA = session.start();
     const stopB = session.start();
-    expect(Channel.instances).toHaveLength(1);
-    expect(Channel.instances[0]?.name).toBe("chess-auth-events");
+    expect(FakeBroadcastChannel.instances).toHaveLength(1);
+    expect(FakeBroadcastChannel.instances[0]?.name).toBe("chess-auth-events");
     stopA();
-    expect(Channel.instances[0]?.closed).toBe(false);
+    expect(FakeBroadcastChannel.instances[0]?.closed).toBe(false);
     stopB();
-    expect(Channel.instances[0]?.closed).toBe(true);
+    expect(FakeBroadcastChannel.instances[0]?.closed).toBe(true);
     await vi.waitFor(() => expect(session.getSnapshot().status).toBe("anonymous"));
   });
 
   it("ignores unrelated or malformed cross-tab messages", async () => {
-    vi.stubGlobal("BroadcastChannel", Channel);
+    vi.stubGlobal("BroadcastChannel", FakeBroadcastChannel);
     const fetchMock = mockServer();
     const session = new AuthSession();
     const stop = session.start();
     await vi.waitFor(() => expect(session.getSnapshot().status).toBe("anonymous"));
     const before = refreshCalls(fetchMock);
-    const sender = new Channel("chess-auth-events");
+    const sender = new FakeBroadcastChannel("chess-auth-events");
     for (const data of [null, "changed", { type: "other" }, { kind: "changed" }]) sender.postMessage(data);
     expect(refreshCalls(fetchMock)).toBe(before);
     expect(session.getSnapshot().status).toBe("anonymous");

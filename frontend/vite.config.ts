@@ -24,17 +24,11 @@ export default defineConfig({
     clearMocks: true,
     coverage: {
       provider: "v8",
-      include: ["src/**"],
-      exclude: [
-        "src/test/**",
-        "src/**/*.test.{ts,tsx}",
-        "src/main.tsx",
-        "src/vite-env.d.ts",
-        "src/assets/**",
-        "src/**/*.css",
-      ],
+      include: ["src/**/*.{ts,tsx}"],
+      exclude: ["src/test/**", "src/main.tsx", "src/vite-env.d.ts"],
       reporter: ["text", "html", "json-summary"],
-      reportsDirectory: "coverage",
+      // About 1 point under the measured coverage (Phase 13: 99.8 / 96.4 / 97.8 / 98.4).
+      thresholds: { lines: 98, branches: 95, functions: 96, statements: 97 },
     },
   },
 });
