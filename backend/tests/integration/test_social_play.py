@@ -217,6 +217,7 @@ def test_chat_is_masked_idempotent_and_replayed(auth_client: TestClient) -> None
             [message] = frame(ws, "chat")["messages"]
             assert message["color"] == "w" and message["text"] == "good game, ****"
             assert isinstance(message["id"], int) and message["sent_at"]
+            assert message["request_id"] == request_id
         w.send_json({"type": "chat", "request_id": request_id, "text": "good game, shit"})
         assert frame(w)["activity_version"] == 3
         w.send_json({"type": "chat", "request_id": request_id, "text": "different"})
@@ -241,6 +242,8 @@ def test_chat_is_masked_idempotent_and_replayed(auth_client: TestClient) -> None
         replay = frame(again, "chat")["messages"]
         assert [m["text"] for m in replay] == ["good game, ****", "<img onerror=x>"]
         assert replay[0]["id"] < replay[1]["id"]
+        assert replay[0]["request_id"] == request_id
+        assert str(UUID(replay[1]["request_id"])) == replay[1]["request_id"] != request_id
 
 
 def test_chat_limits_keep_the_socket_open(auth_client: TestClient) -> None:
@@ -510,6 +513,85 @@ def test_frame_cap_counts_bytes(auth_client: TestClient) -> None:
         with pytest.raises(WebSocketDisconnect) as closed:
             w.receive_json()
         assert closed.value.code == 1008
+
+
+def error_frame(ws: WebSocketTestSession) -> dict[str, object]:
+    """The error frame itself; the resynchronising state after it is consumed."""
+    message = frame(ws, "error")
+    frame(ws)
+    return message
+
+
+def test_error_frames_name_the_action_and_request(auth_client: TestClient) -> None:
+    with pair(auth_client, room(auth_client)) as (w, b):
+        chat_id = str(uuid4())
+        w.send_json({"type": "chat", "request_id": chat_id, "text": "hi"})
+        for ws in (w, b):
+            frame(ws)
+            frame(ws, "chat")
+        w.send_json({"type": "chat", "request_id": chat_id, "text": "changed"})
+        assert error_frame(w) == {
+            "type": "error",
+            "code": "conflict",
+            "message": "Request ID already used",
+            "action": "chat",
+            "request_id": chat_id,
+        }
+        illegal = move(0, "e2e5")
+        w.send_json(illegal)
+        assert error_frame(w) == {
+            "type": "error",
+            "code": "invalid",
+            "message": "Invalid or illegal move",
+            "action": "move",
+            "request_id": illegal["request_id"],
+        }
+        for message in (
+            {"type": "draw", "action": "accept"},
+            {"type": "rematch", "action": "offer"},
+        ):
+            w.send_json(message)
+            reply = error_frame(w)
+            assert (reply["code"], reply["action"]) == ("conflict", message["type"])
+            assert "request_id" not in reply
+        # Frames that fail validation carry no action: there is nothing to route them to.
+        for bad in (
+            "not json",
+            json.dumps({"type": "shout"}),
+            json.dumps({"type": "resign", "x": 1}),
+        ):
+            w.send_text(bad)
+            assert error_frame(w) == {
+                "type": "error",
+                "code": "invalid",
+                "message": "Invalid message",
+            }
+        w.send_json(move(0, "e2e4"))
+        both(w, b)
+        w.send_json({"type": "resign"})
+        both(w, b)
+        w.send_json({"type": "resign"})
+        reply = error_frame(w)
+        assert (reply["code"], reply["action"]) == ("ended", "resign")
+        assert "request_id" not in reply
+
+
+def test_chat_rate_limit_error_names_the_request(auth_client: TestClient) -> None:
+    game_id, white, _ = room(auth_client)
+    with connect(auth_client, game_id, white) as w:
+        frame(w)
+        for _ in range(5):
+            w.send_json({"type": "chat", "request_id": str(uuid4()), "text": "hello"})
+            frame(w)
+            frame(w, "chat")
+        request_id = str(uuid4())
+        w.send_json({"type": "chat", "request_id": request_id, "text": "hello"})
+        reply = error_frame(w)
+        assert (reply["code"], reply["action"], reply["request_id"]) == (
+            "rate_limited",
+            "chat",
+            request_id,
+        )
 
 
 def race_frames(

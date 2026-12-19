@@ -102,13 +102,20 @@ CLIENT_MESSAGE = TypeAdapter[ClientMessage](ClientMessage)
 ERROR_CODES = {403: "forbidden", 404: "not_found", 409: "conflict", 429: "rate_limited"}
 
 
-def error_frame(exc: Exception) -> dict[str, str]:
+def error_frame(exc: Exception, message: ClientMessage | None = None) -> dict[str, str]:
+    """A refusal; a reply to a parsed frame names its type and any request ID."""
     if isinstance(exc, HTTPException):
         code = "ended" if exc.detail == GAME_ENDED else ERROR_CODES.get(exc.status_code, "invalid")
-        return {"type": "error", "code": code, "message": str(exc.detail)}
-    if isinstance(exc, ChessError):
-        return {"type": "error", "code": "invalid", "message": "Invalid or illegal move"}
-    return {"type": "error", "code": "invalid", "message": "Invalid message"}
+        reply = {"type": "error", "code": code, "message": str(exc.detail)}
+    elif isinstance(exc, ChessError):
+        reply = {"type": "error", "code": "invalid", "message": "Invalid or illegal move"}
+    else:
+        reply = {"type": "error", "code": "invalid", "message": "Invalid message"}
+    if message is not None:
+        reply["action"] = message.type
+        if isinstance(message, MoveMessage | ChatMessage):
+            reply["request_id"] = str(message.request_id)
+    return reply
 
 
 async def act(
@@ -335,10 +342,14 @@ async def game_socket(ws: WebSocket, game_id: UUID) -> None:
                 user = await session_user(session, claims)
                 try:
                     message = CLIENT_MESSAGE.validate_json(raw)
-                    await act(session, security, database, game_id, user.id, message)
-                    notifications.notify(game_id)
-                except (ValidationError, ChessError, HTTPException) as exc:
+                except ValidationError as exc:
                     await send_json(ws, error_frame(exc))
+                else:
+                    try:
+                        await act(session, security, database, game_id, user.id, message)
+                        notifications.notify(game_id)
+                    except (ValidationError, ChessError, HTTPException) as exc:
+                        await send_json(ws, error_frame(exc, message))
                 sent = (-1, -1)
     except WebSocketDisconnect:
         pass

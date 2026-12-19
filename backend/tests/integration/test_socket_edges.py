@@ -77,12 +77,15 @@ def test_full_server_refuses_before_accepting(auth_client: TestClient) -> None:
 def test_illegal_move_is_invalid_and_keeps_the_socket(auth_client: TestClient) -> None:
     game = room(auth_client)
     with pair(auth_client, game) as (w, b):
-        w.send_json(move(0, "e2e5"))
+        illegal = move(0, "e2e5")
+        w.send_json(illegal)
         message = frame(w, "error")
         assert message == {
             "type": "error",
             "code": "invalid",
             "message": "Invalid or illegal move",
+            "action": "move",
+            "request_id": illegal["request_id"],
         }
         assert frame(w)["version"] == 0
         # Moving the opponent's piece is illegal too, not "not your turn".
