@@ -5,17 +5,6 @@ x-api: &api
   env_file: .env
   init: true
 
-x-api-healthcheck: &api-healthcheck
-  test:
-    - CMD
-    - python
-    - -c
-    - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=4)"
-  interval: 10s
-  timeout: 5s
-  retries: 3
-  start_period: 10s
-
 x-frontend: &frontend
   build:
     context: ./frontend
@@ -63,7 +52,16 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
-    healthcheck: *api-healthcheck
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=4)"
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     restart: unless-stopped
 
   frontend:
