@@ -2,7 +2,8 @@
 
 Phase 13 adds no new screens. It makes the existing app provable: every
 browser check now runs in Playwright on a throwaway stack, GitHub Actions
-runs it on every push, coverage is measured and ratcheted on both sides,
+runs it on pushes to `main`, pull requests, manual runs and a weekly run,
+coverage is measured and ratcheted on both sides,
 and every earlier phase was re-checked against its own docs.
 
 ## What was built
@@ -18,7 +19,9 @@ and every earlier phase was re-checked against its own docs.
   (rooms, moves, matchmaking pairing, resign), `contrast.ts` (one WCAG
   contrast measure shared by both contrast specs) and `images.ts`.
   The contrast specs check every theme (Classic, Gilded, Nitro) in light
-  and dark on desktop and phone; `APPEARANCE=gilded` narrows to one.
+  and dark on desktop and phone. To check one, set `APPEARANCE` to a saved
+  appearance JSON, e.g. `APPEARANCE='{"theme":"gilded","pieces":"classic","effects":true}'`
+  (see `docs/THEMES.md`).
 - **Disposable e2e stack** in `compose.e2e.yaml`: its own Compose project
   (`chess-e2e`), a tmpfs PostgreSQL, the API on `127.0.0.1:8100` and the
   site on `127.0.0.1:5180`. It never touches the development database, and
@@ -41,9 +44,9 @@ and every earlier phase was re-checked against its own docs.
   timezone regressions are caught locally too.
 - **Coverage tooling**: `pytest-cov` (opt-in, `pytest --cov`) with greenlet
   and subprocess tracking, and `@vitest/coverage-v8` (`npm run test:coverage`).
-- **Tests**: backend 776 → 834 passed (9 deep perft skipped by default;
-  415 pass with `--runslow`); Vitest 234 → 609. Backend coverage 98.9%,
-  frontend lines 99.8% / branches 96.4%.
+- **Tests**: backend 776 → 834<!-- COUNT --> passed (9<!-- COUNT --> deep perft skipped by default;
+  415<!-- COUNT --> pass with `--runslow`); Vitest 234 → 609<!-- COUNT -->. Backend coverage 98.9%<!-- COUNT -->,
+  frontend lines 99.8%<!-- COUNT --> / branches 96.4%<!-- COUNT -->.
 
 ## Every-phase review
 
@@ -84,7 +87,9 @@ focus after "Cancel search" (small a11y item), the 500 kB JS chunk
 
 ## Run it
 
-Linux or Mac, from the repository root:
+Linux or Mac, from the repository root. These commands start only the e2e
+stack; the development stack also needs `python3 scripts/configure_env.py`
+first (it writes `.env`).
 
 ```bash
 docker compose -f compose.e2e.yaml up -d --build --wait
@@ -106,14 +111,14 @@ Run on Linux (cloud container, Docker 29) on the final branch:
 
 | Check | Result |
 | --- | --- |
-| Backend (`test` profile: migrate, `alembic check`, pytest) | 834 passed, 9 skipped |
-| Backend with coverage | 98.85% (required 97.8%) |
-| Deep perft (`--runslow`) | 415 passed |
-| Frontend (`tsc`, `vite build`, Vitest) | 609 passed in 37 files |
-| Frontend coverage | lines 99.79%, branches 96.39%, functions 97.56%, statements 98.33% (all above thresholds) |
-| `typecheck:e2e`, Ruff, mypy, `alembic check`, env helper tests | clean / 4 OK |
+| Backend (`test` profile: migrate, `alembic check`, pytest) | 834<!-- COUNT --> passed, 9<!-- COUNT --> skipped |
+| Backend with coverage | 98.85%<!-- COUNT --> (required 97.8%) |
+| Deep perft (`--runslow`) | 415<!-- COUNT --> passed |
+| Frontend (`tsc`, `vite build`, Vitest) | 609<!-- COUNT --> passed in 37<!-- COUNT --> files |
+| Frontend coverage | lines 99.79%<!-- COUNT -->, branches 96.39%<!-- COUNT -->, functions 97.56%<!-- COUNT -->, statements 98.33%<!-- COUNT --> (all above thresholds) |
+| `typecheck:e2e`, Ruff, mypy, `alembic check`, env helper tests | clean / 4<!-- COUNT --> OK |
 | Migration round trip (test DB; dev DB) | passed |
-| Playwright on a fresh e2e stack | 8 passed (2.1 min), then 8 passed again on the same stack without a reset |
+| Playwright on a fresh e2e stack | 8<!-- COUNT --> passed (2.1 min), then 8<!-- COUNT --> passed again on the same stack without a reset |
 | Network smokes on the e2e API (wire, history, computer, matchmaking) | passed; live move 22.3 ms, Hard reply 1.52 s |
 | Delivery (100 ms limit), one / two workers | max 26.4 ms / 20.9 ms |
 | `/code-review` (high) of the full diff | no important findings |
@@ -121,3 +126,13 @@ Run on Linux (cloud container, Docker 29) on the final branch:
 Not run: macOS (Kevin's Mac run is the next step), the GitHub `e2e` job
 itself until the PR's CI runs, Playwright's own Chromium 1254 build (the
 container uses its preinstalled Chromium).
+
+## Later changes (Phase 13.1)
+
+- The intro first said CI runs "on every push". It runs on pushes to
+  `main`, pull requests, manual runs and a weekly schedule; `perft-slow`
+  runs only in the weekly and manual runs.
+- `APPEARANCE=gilded` never worked: the contrast specs parse `APPEARANCE`
+  as JSON. Use the JSON form above.
+- The Phase 13.1 stabilization review and its numbers are in
+  `docs/PHASE13_1_REVIEW.md`. The numbers above are the Phase 13 record.
