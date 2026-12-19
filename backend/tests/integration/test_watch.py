@@ -7,6 +7,8 @@ import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from itertools import count
+from types import SimpleNamespace
 from typing import Any
 from uuid import uuid4
 
@@ -23,6 +25,7 @@ from tests.integration.helpers import (
     connect,
     execute,
     frame,
+    game_row,
     move,
     pair,
     player,
@@ -404,3 +407,34 @@ def test_spectator_seats_carry_avatar_keys(auth_client: TestClient) -> None:
         first = frame(ws)
         assert first["white"]["avatar_key"] is None
         assert first["black"]["avatar_key"] == "ab" * 8
+
+
+@pytest.mark.parametrize("payload", ['{"type": "resign"}', b"\x00"])
+def test_a_spectator_frame_closes_the_socket(auth_client: TestClient, payload: str | bytes) -> None:
+    game_id, white, _ = room(auth_client)
+    key = new_key(auth_client, game_id, white)
+    viewer = player(auth_client, "spectator")
+    with watcher(auth_client, game_id, viewer, key) as ws:
+        frame(ws)
+        if isinstance(payload, bytes):
+            ws.send_bytes(payload)
+        else:
+            ws.send_text(payload)
+        closed_with(ws, 1008)
+    assert game_row(game_id, "status") == ("active",)
+    assert auth_client.app.state.game_connections == {}
+    assert auth_client.app.state.spectator_connections == 0
+
+
+def test_idle_spectators_get_a_heartbeat(
+    auth_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    game_id, white, _ = room(auth_client)
+    key = new_key(auth_client, game_id, white)
+    viewer = player(auth_client, "spectator")
+    # Only the watch module's clock jumps 20 s per reading, so no real waiting is needed.
+    ticks = count(step=20)
+    monkeypatch.setattr(watch, "time", SimpleNamespace(monotonic=lambda: next(ticks)))
+    with watcher(auth_client, game_id, viewer, key) as ws:
+        assert frame(ws)["version"] == 0
+        assert ws.receive_json() == {"type": "heartbeat"}

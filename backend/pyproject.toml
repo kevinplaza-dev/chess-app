@@ -59,3 +59,27 @@ python_version = "3.12"
 strict = true
 files = ["app"]
 plugins = ["pydantic.mypy"]
+
+# Coverage is opt-in: `pytest --cov` (addopts stays fast and unchanged).
+[tool.coverage.run]
+source = ["app"]
+branch = true
+# SQLAlchemy asyncio runs through greenlet; without this, lines after awaits go untracked.
+concurrency = ["greenlet", "thread"]
+# Measure `python -m app.chess` runs started by engine_tests/test_cli.py.
+patch = ["subprocess"]
+
+[tool.coverage.report]
+# A ratchet about one point under the measured total (line + branch). Raise it as
+# coverage grows; never lower it to make a change pass.
+fail_under = 97.8
+precision = 1
+show_missing = true
+skip_covered = true
+exclude_also = [
+  "if TYPE_CHECKING:",
+  "raise NotImplementedError",
+  "@overload",
+  "if __name__ == .__main__.:",
+  "\\.\\.\\.$",
+]
