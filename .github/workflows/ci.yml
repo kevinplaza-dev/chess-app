@@ -102,8 +102,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # compose.e2e.yaml carries its own test-only settings; it needs no .env.
+      # Every e2e command passes -p chess-e2e: a COMPOSE_PROJECT_NAME in .env or the
+      # environment would otherwise override the file's `name:`.
       - name: Build and start the e2e stack
-        run: docker compose -f compose.e2e.yaml up -d --build --wait
+        run: docker compose -p chess-e2e -f compose.e2e.yaml up -d --build --wait
       - uses: actions/setup-node@v4
         with:
           node-version: "24"  # same major as frontend/Dockerfile
@@ -139,7 +141,7 @@ jobs:
         run: |
           for smoke in wire history computer matchmaking; do
             echo "::group::${smoke}_smoke.py"
-            docker compose -f compose.e2e.yaml exec -T api_e2e python scripts/${smoke}_smoke.py
+            docker compose -p chess-e2e -f compose.e2e.yaml exec -T api_e2e python scripts/${smoke}_smoke.py
             echo "::endgroup::"
           done
       - name: Upload Playwright report
@@ -153,10 +155,10 @@ jobs:
           retention-days: 14
       - name: Compose logs
         if: failure()
-        run: docker compose -f compose.e2e.yaml logs --no-color --tail=300
+        run: docker compose -p chess-e2e -f compose.e2e.yaml logs --no-color --tail=300
       - name: Stop the e2e stack
         if: always()
-        run: docker compose -f compose.e2e.yaml down -v
+        run: docker compose -p chess-e2e -f compose.e2e.yaml down -v
 
   perft-slow:
     name: Deep perft trees (weekly)

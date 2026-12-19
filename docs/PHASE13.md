@@ -25,7 +25,7 @@ and every earlier phase was re-checked against its own docs.
 - **Disposable e2e stack** in `compose.e2e.yaml`: its own Compose project
   (`chess-e2e`), a tmpfs PostgreSQL, the API on `127.0.0.1:8100` and the
   site on `127.0.0.1:5180`. It never touches the development database, and
-  `docker compose -f compose.e2e.yaml down -v` is always safe.
+  `docker compose -p chess-e2e -f compose.e2e.yaml down -v` is always safe.
 - **`REGISTER_RATE_LIMIT_PER_HOUR`** setting (default 10). The e2e stack
   raises it so a full run can register many accounts; settings refuse any
   value above 10 when `APP_ENV=production`.
@@ -92,13 +92,13 @@ stack; the development stack also needs `python3 scripts/configure_env.py`
 first (it writes `.env`).
 
 ```bash
-docker compose -f compose.e2e.yaml up -d --build --wait
+docker compose -p chess-e2e -f compose.e2e.yaml up -d --build --wait
 cd frontend
 npm ci
 npx playwright install chromium
 npm run e2e
 cd ..
-docker compose -f compose.e2e.yaml down -v
+docker compose -p chess-e2e -f compose.e2e.yaml down -v
 ```
 
 Coverage: `cd frontend && npm run test:coverage`, and

@@ -207,7 +207,7 @@ cd ..
 2. Build and start the e2e stack. It returns when every service is ready.
 
 ```bash
-docker compose -f compose.e2e.yaml up -d --build --wait
+docker compose -p chess-e2e -f compose.e2e.yaml up -d --build --wait
 ```
 
 3. Run the browser tests. They cover the practice board, a timed game, history
@@ -231,10 +231,10 @@ cd ..
    move** and **Hard reply** timings.
 
 ```bash
-docker compose -f compose.e2e.yaml exec api_e2e python scripts/wire_smoke.py
-docker compose -f compose.e2e.yaml exec api_e2e python scripts/history_smoke.py
-docker compose -f compose.e2e.yaml exec api_e2e python scripts/computer_smoke.py
-docker compose -f compose.e2e.yaml exec api_e2e python scripts/matchmaking_smoke.py
+docker compose -p chess-e2e -f compose.e2e.yaml exec api_e2e python scripts/wire_smoke.py
+docker compose -p chess-e2e -f compose.e2e.yaml exec api_e2e python scripts/history_smoke.py
+docker compose -p chess-e2e -f compose.e2e.yaml exec api_e2e python scripts/computer_smoke.py
+docker compose -p chess-e2e -f compose.e2e.yaml exec api_e2e python scripts/matchmaking_smoke.py
 ```
 
 5. Run the delivery smoke against one worker. Expect **Opponent delivery:
@@ -242,7 +242,7 @@ docker compose -f compose.e2e.yaml exec api_e2e python scripts/matchmaking_smoke
    your Mac: CI's shared machines are too noisy for it.
 
 ```bash
-docker compose -f compose.e2e.yaml exec api_e2e python scripts/delivery_smoke.py
+docker compose -p chess-e2e -f compose.e2e.yaml exec api_e2e python scripts/delivery_smoke.py
 ```
 
 6. Run the delivery smoke again across two workers. The first command starts a
@@ -251,9 +251,9 @@ docker compose -f compose.e2e.yaml exec api_e2e python scripts/delivery_smoke.py
    stops the extra worker.
 
 ```bash
-docker compose -f compose.e2e.yaml exec -d api_e2e uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8001
-docker compose -f compose.e2e.yaml exec -e SMOKE_PEER_URL=http://127.0.0.1:8001 api_e2e python scripts/delivery_smoke.py
-docker compose -f compose.e2e.yaml restart api_e2e
+docker compose -p chess-e2e -f compose.e2e.yaml exec -d api_e2e uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8001
+docker compose -p chess-e2e -f compose.e2e.yaml exec -e SMOKE_PEER_URL=http://127.0.0.1:8001 api_e2e python scripts/delivery_smoke.py
+docker compose -p chess-e2e -f compose.e2e.yaml restart api_e2e
 ```
 
 If a delivery run fails on a busy Mac, close other apps and run it once more.
@@ -263,7 +263,7 @@ Save the printed numbers either way. Do not change the 100 ms limit.
    development database is not affected.
 
 ```bash
-docker compose -f compose.e2e.yaml down -v
+docker compose -p chess-e2e -f compose.e2e.yaml down -v
 ```
 
 ## 7. Finish for the day

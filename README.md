@@ -123,13 +123,13 @@ docker compose exec api alembic check
 Browser tests (Playwright) run against a disposable e2e stack with its own in-memory database on ports 8100 and 5180, so the development database is never touched. `down -v` here only removes the e2e stack's own data:
 
 ```bash
-docker compose -f compose.e2e.yaml up -d --build --wait
+docker compose -p chess-e2e -f compose.e2e.yaml up -d --build --wait
 cd frontend
 npm ci
 npx playwright install chromium
 npm run e2e
 cd ..
-docker compose -f compose.e2e.yaml down -v
+docker compose -p chess-e2e -f compose.e2e.yaml down -v
 ```
 
 The tests refuse a non-loopback `E2E_BASE_URL` (default `http://127.0.0.1:5180`). Set `E2E_SCREENSHOTS=1` to save review screenshots under `frontend/test-results/`, and `APPEARANCE` to a saved appearance JSON to run the contrast tests in one theme, for example `APPEARANCE='{"theme":"gilded","pieces":"classic","effects":true}' npx playwright test history-contrast` (see [`docs/THEMES.md`](docs/THEMES.md)). The full local gate, including the network and delivery smokes, is step 6 of [`docs/DOCKER_MAC.md`](docs/DOCKER_MAC.md).
