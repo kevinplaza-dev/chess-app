@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAppearance } from "../appearance/AppearanceProvider";
-import { pieceSets, themes, type PieceSetId, type ThemeId } from "../appearance/appearance";
+import { pieceSets, themes } from "../appearance/appearance";
 import { Piece } from "../components/Piece";
 import { playOutcomeMusic, useMusicPrefs, type Outcome } from "../audio/outcomeMusic";
 
@@ -101,7 +101,7 @@ export function AppearancePage() {
             {themes.map(theme => <label key={theme.id} className="theme-option">
               <input type="radio" name="theme" value={theme.id} checked={appearance.theme === theme.id}
                 aria-label={theme.name} aria-describedby={`theme-${theme.id}-help`}
-                onChange={() => update({ theme: theme.id as ThemeId })} />
+                onChange={() => update({ theme: theme.id })} />
               <span className="theme-swatch" data-swatch={theme.id} aria-hidden="true" />
               <span className="option-row">
                 <span className="option-name">{theme.name}</span>
@@ -119,7 +119,7 @@ export function AppearancePage() {
             {pieceSets.map(set => <label key={set.id} className="piece-option">
               <input type="radio" name="pieces" value={set.id} checked={appearance.pieces === set.id}
                 aria-label={`${set.name} pieces`} aria-describedby={`pieces-${set.id}-help`}
-                onChange={() => update({ pieces: set.id as PieceSetId })} />
+                onChange={() => update({ pieces: set.id })} />
               <span className="piece-sample" aria-hidden="true">
                 <Piece piece="N" set={set.id} /><Piece piece="q" set={set.id} />
               </span>
