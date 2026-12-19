@@ -100,6 +100,8 @@ class Settings(BaseSettings):
             not origin.startswith("https://") for origin in self.cors_origins
         ):
             raise ValueError("Production CORS origins must use HTTPS")
+        if self.app_env == "production" and "e2e-only" in self.jwt_secret.get_secret_value():
+            raise ValueError("JWT_SECRET is the published e2e key; generate a random secret")
         if (
             self.app_env == "production"
             and self.register_rate_limit_per_hour > DEFAULT_REGISTER_RATE_LIMIT_PER_HOUR
