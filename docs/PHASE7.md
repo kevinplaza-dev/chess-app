@@ -156,3 +156,10 @@ The independent reviewer subsequently passed both browser smokes, the layout
 assertions and a real two-browser timeout on the baseline. See REVIEW_FIXES.md
 for the latest patch's separate verification results. Repeat browser acceptance
 after upgrading to this patch.
+
+## Later changes
+
+The `node scripts/*-smoke.mjs` browser scripts above were later replaced by the
+Playwright tests in `frontend/e2e/` (run against `compose.e2e.yaml`; see README).
+Games became rated in Phase 8; aborted games stay unrated. In Phase 13 the
+browser clock stopped ticking its 100 ms interval while a clock is paused.
