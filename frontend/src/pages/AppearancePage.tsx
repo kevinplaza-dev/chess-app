@@ -56,12 +56,12 @@ function SoundSettings() {
     <legend><h2>Sound</h2></legend>
     <label className="effects-toggle">
       <span className="piece-text">
-        <span className="option-name">Outcome music</span>
+        <span className="option-name" id="music-label">Outcome music</span>
         <span className="option-description" id="music-help">
           Music plays once when a game you played ends: triumphant for a win, calm for a draw or a loss. Leaving the game stops it.
         </span>
       </span>
-      <input type="checkbox" role="switch" checked={music.enabled} aria-describedby="music-help"
+      <input type="checkbox" role="switch" checked={music.enabled} aria-labelledby="music-label" aria-describedby="music-help"
         onChange={event => { if (!event.target.checked) stopPreview.current?.(); update({ enabled: event.target.checked }); }} />
     </label>
     <div className="field-group music-volume">
@@ -142,12 +142,12 @@ export function AppearancePage() {
           <legend><h2>Effects</h2></legend>
           <label className="effects-toggle">
             <span className="piece-text">
-              <span className="option-name">Animated effects</span>
+              <span className="option-name" id="effects-label">Animated effects</span>
               <span className="option-description" id="effects-help">
                 Sliding pieces, a glowing selection, shine and moving borders in Gilded and Nitro.
               </span>
             </span>
-            <input type="checkbox" role="switch" checked={appearance.effects} aria-describedby="effects-help"
+            <input type="checkbox" role="switch" checked={appearance.effects} aria-labelledby="effects-label" aria-describedby="effects-help"
               onChange={event => update({ effects: event.target.checked })} />
           </label>
           {reducedMotion && appearance.effects && <p className="effects-note" role="status">
