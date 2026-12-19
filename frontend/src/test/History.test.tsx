@@ -139,6 +139,8 @@ it("numbers a black-to-move custom starting position correctly", () => {
   render(<ReplayBoard game={{ ...game, initial_fen: "4k3/8/8/8/8/8/7p/4K3 b - - 0 23",
     moves: [{ uci: "h2h1q", san: "h1=Q+", fen_after: "4k3/8/8/8/8/8/8/4K2q w - - 0 24" }] }} />);
   expect(screen.getByRole("button", { name: "Go to move 23... h1=Q+" })).toBeVisible();
+  // The two-column move list keeps White's moves on the left, so Black's first move starts in the right column.
+  expect(screen.getByRole("button", { name: "Go to move 23... h1=Q+" }).closest("li")).toHaveStyle({ gridColumn: "2" });
 });
 
 it("downloads canonical PGN using a blob without putting auth tokens in URLs", async () => {
