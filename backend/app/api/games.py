@@ -43,7 +43,7 @@ from app.services.games import (
     snapshot,
 )
 from app.services.notifications import GameNotifications
-from app.services.rate_limit import enforce_rate_limit
+from app.services.rate_limit import charge_limit, enforce_rate_limit
 from app.services.security import AuthError, Security
 
 router = APIRouter(prefix="/api/v1/games", tags=["games"])
@@ -119,27 +119,14 @@ async def act(
     user_id: UUID,
     message: ClientMessage,
 ) -> None:
-    """Apply one client frame. Rate limits open their own transactions, so charge them
-    before taking the game lock; a due flag wins over a game-ending action."""
-    charges: list[tuple[str, UUID, int, int]] = []
+    """Apply one client frame. Per-player action limits commit before the game lock;
+    create-game is charged under it, only for the frame that starts the rematch. A due
+    flag wins over a game-ending action."""
     if isinstance(message, ChatMessage):
-        charges.append(("chat", user_id, 5, 10))
+        await enforce_rate_limit(session, security.throttle_key("chat", str(user_id)), 5, 10)
     elif isinstance(message, DrawMessage | RematchMessage):
-        charges.append(("game-action", user_id, 20, 60))
-    if isinstance(message, RematchMessage) and message.action in ("accept", "offer"):
-        # Unlocked pre-read: charge both players only when this frame would create a game.
-        # rematch() rechecks under the write lock and returns unchanged if one exists.
-        async with session.begin():
-            game = await session.scalar(select(Game).where(Game.id == game_id))
-            if game is not None and rematch_creates(game, user_id):
-                charges.extend(
-                    ("create-game", player, 10, 3600)
-                    for player in (game.white_user_id, game.black_user_id)
-                    if player is not None
-                )
-    for scope, identifier, limit, window in charges:
         await enforce_rate_limit(
-            session, security.throttle_key(scope, str(identifier)), limit, window
+            session, security.throttle_key("game-action", str(user_id)), 20, 60
         )
     flagged = False
     async with session.begin():
@@ -159,6 +146,13 @@ async def act(
         if isinstance(message, ChatMessage):
             await post_message(session, game, user_id, message.request_id, message.text, now)
         elif isinstance(message, RematchMessage):
+            if message.action in ("accept", "offer") and rematch_creates(game, user_id):
+                # Charge both players inside this transaction, so a refusal also undoes the
+                # rematch. Budgets lock after the game row, in user-id order.
+                players = (game.white_user_id, game.black_user_id)
+                for player in sorted(p for p in players if p is not None):
+                    key = security.throttle_key("create-game", str(player))
+                    await charge_limit(session, key, 10, 3600)
             await rematch(session, game, user_id, message.action, now)
         elif await settle_due_flag(session, game, now):
             flagged = True

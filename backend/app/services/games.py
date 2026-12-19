@@ -75,7 +75,13 @@ async def locked_game(
 ) -> Game:
     # Shared locks keep game and move rows in one snapshot while allowing both
     # players to reconnect concurrently. Applying a move takes an exclusive lock.
-    statement = select(Game).where(Game.id == game_id).with_for_update(read=not write)
+    # populate_existing: a row already in this session is refreshed from the locked read.
+    statement = (
+        select(Game)
+        .where(Game.id == game_id)
+        .with_for_update(read=not write)
+        .execution_options(populate_existing=True)
+    )
     game = await session.scalar(statement)
     if game is None or user_id not in (game.white_user_id, game.black_user_id):
         raise HTTPException(404, "Game not found")

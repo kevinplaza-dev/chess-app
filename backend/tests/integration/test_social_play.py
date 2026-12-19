@@ -7,8 +7,10 @@ from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from starlette.testclient import WebSocketTestSession
 from starlette.websockets import WebSocketDisconnect
 
+from app.api import games
 from app.db.models import Game
 from app.services.chat import post_message
 from app.services.clocks import database_now, sweep_once
@@ -508,3 +510,83 @@ def test_frame_cap_counts_bytes(auth_client: TestClient) -> None:
         with pytest.raises(WebSocketDisconnect) as closed:
             w.receive_json()
         assert closed.value.code == 1008
+
+
+def race_frames(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    game_id: str,
+    frames: list[tuple[UUID, games.ClientMessage]],
+) -> None:
+    """Run frames through games.act() at once: each waits at the write lock for the others."""
+    state = client.app.state  # type: ignore[attr-defined]
+    original = games.locked_game
+    waiting = len(frames)
+
+    async def race() -> None:
+        barrier = asyncio.Barrier(len(frames))
+
+        async def gated(*args: object, **kwargs: object) -> Game:
+            nonlocal waiting
+            # Only the raced frames' write locks wait; the sockets' reads pass straight through.
+            if kwargs.get("write") and waiting:
+                waiting -= 1
+                await asyncio.wait_for(barrier.wait(), timeout=5)
+            return await original(*args, **kwargs)  # type: ignore[arg-type]
+
+        monkeypatch.setattr(games, "locked_game", gated)
+
+        async def send(user: UUID, message: games.ClientMessage) -> None:
+            async with state.database.sessions() as session:
+                await games.act(
+                    session, state.security, state.database, UUID(game_id), user, message
+                )
+
+        await asyncio.gather(*(send(user, message) for user, message in frames))
+
+    assert client.portal is not None
+    client.portal.call(race)
+
+
+def rematch_seen(ws: WebSocketTestSession) -> str:
+    """The rematch game this socket is sent once the race settles."""
+    for _ in range(10):
+        state = frame(ws)
+        if state["rematch"]["game_id"] is not None:
+            return str(state["rematch"]["game_id"])
+    raise AssertionError("no rematch reached the socket")
+
+
+@pytest.mark.parametrize("crossing", [False, True], ids=["accept-accept", "offer-offer"])
+def test_simultaneous_rematch_frames_create_one_game(
+    auth_client: TestClient, monkeypatch: pytest.MonkeyPatch, crossing: bool
+) -> None:
+    game = finished_room(auth_client)
+    game_id = game[0]
+    white, black = user_id("whiteplayer"), user_id("blackplayer")
+    if crossing:
+        frames = [
+            (white, games.RematchMessage(type="rematch", action="offer")),
+            (black, games.RematchMessage(type="rematch", action="offer")),
+        ]
+    else:
+        execute("UPDATE games SET rematch_offer_from='w' WHERE id=:id", id=game_id)
+        accept = games.RematchMessage(type="rematch", action="accept")
+        frames = [(black, accept), (black, accept)]
+    assert create_game_charges(auth_client) == (1, 0)
+    with pair(auth_client, game) as (w, b):
+        race_frames(auth_client, monkeypatch, game_id, frames)
+        [(count,)] = execute("SELECT count(*) FROM games")
+        [(rematch_id, offer)] = execute(
+            "SELECT rematch_game_id::text, rematch_offer_from FROM games WHERE id=:id",
+            id=game_id,
+        )
+        assert (count, offer) == (2, None)
+        assert game_row(rematch_id, "white_user_id, black_user_id, rated") == (
+            black,
+            white,
+            False,
+        )
+        # Each player is charged once, for the one game that exists.
+        assert create_game_charges(auth_client) == (2, 1)
+        assert rematch_seen(w) == rematch_seen(b) == rematch_id
