@@ -16,8 +16,9 @@ on profiles and beside the names in games, watch pages and replays.
   "provisional" for screen readers. Ties share a rank (1, 2, 2, 4). A
   signed-in player sees **Your rank** with a **Show my row** link to the page
   that holds their row, which is marked **You**. 25 rows per page, up to
-  page 1000 (the API serves no page past 1000, so `has_more` is false there
-  and `me.page` is capped at 1000).
+  page 1000 (the API serves no page past 1000, so `has_more` is false there,
+  the page count stops at 1000, and a viewer whose row is past page 1000
+  sees their rank without the **Show my row** link; `me.page` is `null`).
 - **Public profiles** at `/players/{username}`. The header shows the avatar,
   the username and "Member since Month YYYY". Each speed lists rating, peak,
   rank, wins, losses, draws and win rate. The rank links to
@@ -88,7 +89,7 @@ and the rows disagree.
 | `total` | Qualifying players in that speed. |
 | `has_more` | The server reads 26 rows; a 26th row means another page exists. Always `false` on page 1000, the last page the API accepts. |
 | `provisional` | `games < 5`. |
-| `me` | `null` when anonymous or when the viewer does not qualify in that speed. `me.page` is the page that holds the viewer's row, by position, not by rank, capped at 1000. |
+| `me` | `null` when anonymous or when the viewer does not qualify in that speed. `me.page` is the page that holds the viewer's row, by position, not by rank; `null` when that page is past 1000. |
 
 A page past the end returns `items: []` with the real `total`.
 
