@@ -96,7 +96,7 @@ def test_fen_rejects_inconsistent_inputs(fen: object) -> None:
 )
 def test_position_constructor_checks(field: str, value: object) -> None:
     with pytest.raises(ChessError):
-        replace(Position.start(), **{field: value})
+        replace(Position.start(), **{field: value})  # type: ignore[arg-type]
 
 
 def test_frozen_values_and_history_snapshots() -> None:

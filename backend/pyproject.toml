@@ -57,7 +57,7 @@ known-first-party = ["app", "alembic"]
 [tool.mypy]
 python_version = "3.12"
 strict = true
-files = ["app"]
+files = ["app", "engine_tests"]
 plugins = ["pydantic.mypy"]
 
 # Coverage is opt-in: `pytest --cov` (addopts stays fast and unchanged).
