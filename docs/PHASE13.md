@@ -45,9 +45,9 @@ and every earlier phase was re-checked against its own docs.
   timezone regressions are caught locally too.
 - **Coverage tooling**: `pytest-cov` (opt-in, `pytest --cov`) with greenlet
   and subprocess tracking, and `@vitest/coverage-v8` (`npm run test:coverage`).
-- **Tests**: backend 776 → 834<!-- COUNT --> passed (9<!-- COUNT --> deep perft skipped by default;
-  415<!-- COUNT --> pass with `--runslow`); Vitest 234 → 609<!-- COUNT -->. Backend coverage 98.9%<!-- COUNT -->,
-  frontend lines 99.8%<!-- COUNT --> / branches 96.4%<!-- COUNT -->.
+- **Tests**: backend 776 → 834 passed (9 deep perft skipped by default;
+  415 pass with `--runslow`); Vitest 234 → 609. Backend coverage 98.9%,
+  frontend lines 99.8% / branches 96.4%.
 
 ## Every-phase review
 
@@ -113,14 +113,14 @@ Run on Linux (cloud container, Docker 29) on the final branch:
 
 | Check | Result |
 | --- | --- |
-| Backend (`test` profile: migrate, `alembic check`, pytest) | 834<!-- COUNT --> passed, 9<!-- COUNT --> skipped |
-| Backend with coverage | 98.85%<!-- COUNT --> (required 97.8%) |
-| Deep perft (`--runslow`) | 415<!-- COUNT --> passed |
-| Frontend (`tsc`, `vite build`, Vitest) | 609<!-- COUNT --> passed in 37<!-- COUNT --> files |
-| Frontend coverage | lines 99.79%<!-- COUNT -->, branches 96.39%<!-- COUNT -->, functions 97.56%<!-- COUNT -->, statements 98.33%<!-- COUNT --> (all above thresholds) |
-| `typecheck:e2e`, Ruff, mypy, `alembic check`, env helper tests | clean / 4<!-- COUNT --> OK |
+| Backend (`test` profile: migrate, `alembic check`, pytest) | 834 passed, 9 skipped |
+| Backend with coverage | 98.85% (required 97.8%) |
+| Deep perft (`--runslow`) | 415 passed |
+| Frontend (`tsc`, `vite build`, Vitest) | 609 passed in 37 files |
+| Frontend coverage | lines 99.79%, branches 96.39%, functions 97.56%, statements 98.33% (all above thresholds) |
+| `typecheck:e2e`, Ruff, mypy, `alembic check`, env helper tests | clean / 4 OK |
 | Migration round trip (test DB; dev DB) | passed |
-| Playwright on a fresh e2e stack | 8<!-- COUNT --> passed (2.1 min), then 8<!-- COUNT --> passed again on the same stack without a reset |
+| Playwright on a fresh e2e stack | 8 passed (2.1 min), then 8 passed again on the same stack without a reset |
 | Network smokes on the e2e API (wire, history, computer, matchmaking) | passed; live move 22.3 ms, Hard reply 1.52 s |
 | Delivery (100 ms limit), one / two workers | max 26.4 ms / 20.9 ms |
 | `/code-review` (high) of the full diff | no important findings |
@@ -142,8 +142,9 @@ container uses its preinstalled Chromium).
   last move and the focus ring (3:1) on both square colours in light and
   dark, with its own sampler in `e2e/support/board-contrast.ts`.
 - Three room-invite tests in `game.spec.ts`: a signed-out invitee returns to
-  the room after signing in or registering, and one arriving after the
-  first-move window sees the aborted room. The suite is now 14<!-- COUNT -->
-  tests in 9 files.
+  the room after signing in; a new account registered from the room link
+  returns to it and sees it unavailable (it is not a player there); and an
+  invitee arriving after the first-move window sees the aborted room. The
+  suite is now 14 tests in 9 files.
 - The Phase 13.1 stabilization review and its numbers are in
   `docs/PHASE13_1_REVIEW.md`. The numbers above are the Phase 13 record.

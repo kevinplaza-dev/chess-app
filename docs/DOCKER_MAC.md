@@ -159,8 +159,8 @@ python3 -m unittest discover -s scripts -p 'test_*.py' -v
 
 Look for passed tests, a successful frontend build, clean Ruff and mypy
 reports, no new upgrade operations and the final helper result **OK**.
-After Phase 13 the backend run ends with `834 passed, 9 skipped`<!-- COUNT --> and the
-frontend run with `Tests  609 passed (609)`<!-- COUNT --> (these are the Linux numbers; a
+After Phase 13.1 the backend run ends with `869 passed, 9 skipped` and the
+frontend run with `Tests  664 passed (664)`<!-- COUNT --> (these are the Linux numbers; a
 Mac should match).
 The phase notes list additional browser checks. A working site alone
 does not verify these test containers.
@@ -214,8 +214,10 @@ docker compose -p chess-e2e -f compose.e2e.yaml up -d --build --wait
 ```
 
 3. Run the browser tests. They cover the practice board, a timed game, room
-   invitations (a signed-out invitee signing in or creating an account from
-   the room link and landing back in the room, and an invitee arriving after
+   invitations (a signed-out invitee signing in from the room link and
+   landing back in the room; a new account registered from the room link,
+   which lands back on the room and sees it unavailable because it is not a
+   player there; and an invitee arriving after
    the 30-second first-move window and seeing the aborted room), history
    import and replay, history contrast, computer play, social play (watch
    links, chat, draws, rematch, presence), profiles and avatars, leaderboard
@@ -223,7 +225,7 @@ docker compose -p chess-e2e -f compose.e2e.yaml up -d --build --wait
    selection, legal-move dots, capture rings, check, last move and the focus
    ring, in Classic, Gilded and Nitro, light and dark). They take about five
    to six minutes; the aborted-room test alone waits out the 30-second
-   window. Expect **14 passed**<!-- COUNT -->. The last command returns to the project root.
+   window. Expect **14 passed**. The last command returns to the project root.
 
 ```bash
 cd frontend
