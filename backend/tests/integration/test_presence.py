@@ -1,16 +1,21 @@
 """Player presence and the rated disconnect forfeit. Time is moved with direct UPDATEs."""
 
-from typing import Any
+import asyncio
+import time
+from typing import Any, cast
 from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.exc import OperationalError
 
 from app.db.models import Game
-from app.services import clocks
+from app.db.session import Database
+from app.services import clocks, presence
 from app.services.clocks import sweep_once
 from tests.integration.helpers import (
     bearer,
+    cancel,
     connect,
     create,
     execute,
@@ -356,3 +361,42 @@ def test_one_failing_forfeit_keeps_the_rest_of_the_sweep(
     assert game_row(good, "status, result, termination") == ("finished", "1-0", "abandoned")
     assert game_row(flagged, "status, termination") == ("finished", "timeout")
     assert execute("SELECT game_id::text FROM rating_changes GROUP BY game_id") == [(good,)]
+
+
+def test_open_sockets_keep_refreshing_last_seen(
+    auth_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(presence, "REFRESH_SECONDS", 0.02)
+    game_id, white, _ = room(auth_client)
+    with connect(auth_client, game_id, white) as ws:
+        frame(ws)
+        execute("UPDATE game_presence SET last_seen=clock_timestamp()-interval '1 hour'")
+        # Bounded wait for the next refresh; no fixed sleep.
+        deadline = time.monotonic() + 5
+        while execute(
+            "SELECT count(*) FROM game_presence "
+            "WHERE last_seen < clock_timestamp()-interval '1 minute'"
+        ) != [(0,)]:
+            assert time.monotonic() < deadline, "presence was never refreshed"
+            time.sleep(0.02)
+    assert execute("SELECT count(*) FROM game_presence") == [(0,)]
+
+
+async def test_a_failing_refresh_is_logged_and_retried(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(presence, "REFRESH_SECONDS", 0)
+    attempts: list[int] = []
+
+    class Down:
+        def sessions(self) -> Any:
+            attempts.append(1)
+            raise OperationalError("UPDATE game_presence", {}, Exception("down"))
+
+    task = asyncio.create_task(presence.keep_alive(cast(Database, Down()), uuid4()))
+    async with asyncio.timeout(5):
+        while len(attempts) < 3:
+            await asyncio.sleep(0)
+    assert not task.done()
+    await cancel(task)
+    assert caplog.text.count("Presence refresh failed") >= 2

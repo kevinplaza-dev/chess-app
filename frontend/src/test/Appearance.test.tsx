@@ -178,6 +178,12 @@ describe("AppearancePage", () => {
     await userEvent.click(screen.getByRole("switch", { name: /Animated effects/ }));
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
+  it("names each switch once and reads its explanation as the description", () => {
+    mockMotion(false);
+    renderPage();
+    expect(screen.getByRole("switch", { name: "Animated effects" })).toHaveAccessibleDescription(/Sliding pieces/);
+    expect(screen.getByRole("switch", { name: "Outcome music" })).toHaveAccessibleDescription(/Music plays once/);
+  });
   it("hides the reduced-motion note otherwise", () => {
     mockMotion(false);
     renderPage();

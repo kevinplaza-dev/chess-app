@@ -49,8 +49,8 @@ def test_repetition_undo_branch_and_replay() -> None:
     game.push("f6g8")
     assert game.claimable_draws() == ("threefold_repetition",)
     replay = Game(game.positions[0])
-    for move in game.moves:
-        replay.push(move)
+    for played in game.moves:
+        replay.push(played)
     assert replay.positions == game.positions
     assert replay.claimable_draws() == game.claimable_draws()
     loaded_fen = Game(Position.from_fen(game.position.fen()))

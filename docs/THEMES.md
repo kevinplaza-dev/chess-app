@@ -64,12 +64,19 @@ read-only replays never slide. Animate only `transform`, `opacity`, `filter` or 
 
 ## Checking contrast
 
-`frontend/scripts/history-contrast.mjs` measures text, coordinates, pieces and square indicators in
-light and dark schemes. It runs with the default (Classic) appearance. To check another theme, pass
-the saved appearance JSON in `APPEARANCE`; the script seeds it before the page loads. From `frontend`:
+`frontend/e2e/history-contrast.spec.ts` (a Playwright test) measures text, coordinates, pieces and
+square indicators in light and dark schemes, and `frontend/e2e/profile-contrast.spec.ts` checks the
+leaderboard and profile pages. `frontend/e2e/board-contrast.spec.ts` measures every board indicator
+(coordinates, last move, selection, check, legal-move dots, capture rings, focus) and their
+combinations on the practice board, at desktop and phone sizes, with Nitro's pulse at its peak, and
+checks they stay visible in forced colours. Computer, multiplayer and watch boards use the same
+board CSS; the replay board's small-board rules are measured by `history-contrast.spec.ts`.
+All three run in every theme; to check one, pass its saved appearance JSON
+(`theme`, `pieces`, `effects`) in `APPEARANCE`. Start the disposable e2e stack first
+(`docker compose -p chess-e2e -f compose.e2e.yaml up -d --build --wait`), then from `frontend`:
 
 ```bash
-APPEARANCE='{"theme":"nitro","pieces":"classic","effects":false}' node scripts/history-contrast.mjs
+APPEARANCE='{"theme":"nitro","pieces":"classic","effects":false}' npx playwright test history-contrast
 ```
 
 Targets: text and coordinates 4.5:1, pieces and square indicators 3:1.

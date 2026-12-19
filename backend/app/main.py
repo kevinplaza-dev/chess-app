@@ -2,22 +2,21 @@ import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
-from typing import Annotated, Literal
+from typing import Literal
 
 from anyio import CapacityLimiter
-from fastapi import Depends, FastAPI, HTTPException, Request, status
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.auth import router as auth_router
 from app.api.avatars import router as avatars_router
 from app.api.board import router as board_router
-from app.api.dependencies import clear_refresh_cookie
+from app.api.dependencies import SessionDep, clear_refresh_cookie
 from app.api.games import router as games_router
 from app.api.history import router as history_router
 from app.api.leaderboard import router as leaderboard_router
@@ -25,7 +24,7 @@ from app.api.matchmaking import router as matchmaking_router
 from app.api.players import router as players_router
 from app.api.watch import router as watch_router
 from app.config import Settings, get_settings
-from app.db.session import Database, get_session
+from app.db.session import Database
 from app.middleware import SecurityHeadersMiddleware
 from app.services.clocks import clock_worker
 from app.services.computer import ComputerPlayer
@@ -128,18 +127,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return HealthResponse()
 
     @application.get("/health/ready", response_model=HealthResponse, tags=["health"])
-    async def ready(
-        session: Annotated[AsyncSession, Depends(get_session)],
-    ) -> HealthResponse:
+    async def ready(session: SessionDep) -> HealthResponse:
         try:
             async with asyncio.timeout(3):
                 await session.execute(text("SELECT 1"))
         except (SQLAlchemyError, TimeoutError) as exc:
             logger.warning("Database readiness check failed")
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Database unavailable",
-            ) from exc
+            raise HTTPException(503, "Database unavailable") from exc
         return HealthResponse()
 
     return application

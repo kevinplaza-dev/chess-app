@@ -34,15 +34,15 @@ colors:
   board-dark: '#64836c'
   board-frame: '#304c3b'
   board-coord-light: '#304c3b'
-  board-coord-dark: '#f7f8ed'
-  board-coord-strong: '#081008'
+  board-coord-dark: '#081008'
   board-last: '#dfc64a55'
   board-last-outline: '#183321'
   board-selected: '#e1ad28'
   board-check: '#b83239'
   board-focus: '#142d54'
-  board-dot: '#18332188'
-  board-ring: '#18332199'
+  board-ink: '#081008'
+  board-dot: '#081008d9'
+  board-ring: '#081008d9'
   board-backdrop: '#102018aa'
   piece-white-fill: '#fffdf0'
   piece-white-stroke: '#17291e'
@@ -65,14 +65,14 @@ colors:
   gilded-board-frame: '#8a6512'
   gilded-board-coord-light: '#5a420c'
   gilded-board-coord-dark: '#241a05'
-  gilded-board-coord-strong: '#241a05'
   gilded-board-last: '#fff1b866'
   gilded-board-last-outline: '#2b1f08'
   gilded-board-selected: '#2b1f08'
   gilded-board-check: '#b3261e'
   gilded-board-focus: '#241a05'
-  gilded-board-dot: '#3a2a0880'
-  gilded-board-ring: '#3a2a0899'
+  gilded-board-ink: '#241a05'
+  gilded-board-dot: '#241a05cc'
+  gilded-board-ring: '#241a05cc'
   gilded-board-backdrop: '#1d150699'
   gilded-piece-white-fill: '#fffaf0'
   gilded-piece-white-stroke: '#3a2a08'
@@ -112,14 +112,14 @@ colors:
   nitro-board-frame: '#a78bfa'
   nitro-board-coord-light: '#2a1a66'
   nitro-board-coord-dark: '#ffffff'
-  nitro-board-coord-strong: '#ffffff'
   nitro-board-last: '#c026d366'
   nitro-board-last-outline: '#1e1147'
   nitro-board-selected: '#67e8f9'
   nitro-board-check: '#ff4d6d'
   nitro-board-focus: '#0b0720'
-  nitro-board-dot: '#1e1147a0'
-  nitro-board-ring: '#1e1147b0'
+  nitro-board-ink: '#0b0720'
+  nitro-board-dot: '#0b0720e6'
+  nitro-board-ring: '#0b0720e6'
   nitro-board-backdrop: '#05030dcc'
   nitro-piece-white-fill: '#faf8ff'
   nitro-piece-white-stroke: '#1e1147'
@@ -308,15 +308,15 @@ Board and piece colors are CSS custom properties declared in `:root` in `fronten
 | `--board-dark` | `#64836c` | Dark square fill |
 | `--board-frame` | `#304c3b` | 1px board border (Classic) |
 | `--board-coord-light` | `#304c3b` | Rank/file labels on light squares |
-| `--board-coord-dark` | `#f7f8ed` | Rank/file labels on dark squares |
-| `--board-coord-strong` | `#081008` | Dark-square labels on the computer-game board |
+| `--board-coord-dark` | `#081008` | Rank/file labels on dark squares (4.6:1; light text cannot reach 4.5:1 on `#64836c`) |
 | `--board-last` | `#dfc64a55` | Translucent last-move overlay |
-| `--board-last-outline` | `#183321` | Last-move outline on the computer-game board |
-| `--board-selected` | `#e1ad28` | Inset ring on the selected square |
-| `--board-check` | `#b83239` | Inset ring on a king in check |
+| `--board-last-outline` | `#183321` | 2px last-move outline (the tint alone is under 3:1) |
+| `--board-selected` | `#e1ad28` | Outer 3px of the selected square's inset ring |
+| `--board-check` | `#b83239` | Outer 3px of the inset ring on a king in check |
 | `--board-focus` | `#142d54` | Keyboard focus outline on a square |
-| `--board-dot` | `#18332188` | Legal-move dot |
-| `--board-ring` | `#18332199` | Legal-capture ring |
+| `--board-ink` | `#081008` | Inner 2px band of the selection and check rings, 3:1 on both square colours |
+| `--board-dot` | `#081008d9` | Legal-move dot |
+| `--board-ring` | `#081008d9` | Legal-capture ring |
 | `--board-backdrop` | `#102018aa` | Promotion dialog backdrop |
 | `--piece-white-fill` | `#fffdf0` | Classic white piece fill; white player disc |
 | `--piece-white-stroke` | `#17291e` | Classic white piece outline |
@@ -346,14 +346,14 @@ Light scheme (also the base for dark):
 | `--subtle` | `#f0e8d6` | `--board-frame` | `#8a6512` |
 | `--text` | `#2a2112` | `--board-coord-light` | `#5a420c` |
 | `--muted` | `#6b5d43` | `--board-coord-dark` | `#241a05` |
-| `--line` | `#e2d6bb` | `--board-coord-strong` | `#241a05` |
+| `--line` | `#e2d6bb` | `--board-ink` | `#241a05` |
 | `--field-line` | `#9a8a68` | `--board-last` | `#fff1b866` |
 | `--accent` | `#8a6512` | `--board-last-outline` | `#2b1f08` |
 | `--accent-hover` | `#6f500c` | `--board-selected` | `#2b1f08` |
 | `--on-accent` | `#fffaf0` | `--board-check` | `#b3261e` |
 | `--focus` | `#8a6512` | `--board-focus` | `#241a05` |
-| `--piece-white-fill` | `#fffaf0` | `--board-dot` | `#3a2a0880` |
-| `--piece-white-stroke` | `#3a2a08` | `--board-ring` | `#3a2a0899` |
+| `--piece-white-fill` | `#fffaf0` | `--board-dot` | `#241a05cc` |
+| `--piece-white-stroke` | `#3a2a08` | `--board-ring` | `#241a05cc` |
 | `--piece-black-fill` | `#2b1f08` | `--board-backdrop` | `#1d150699` |
 | `--piece-black-stroke` | `#f6e7c1` | `--disc-line` | `#8a7a58` |
 | `--piece-stroke-width` | `2.1` | | |
@@ -383,14 +383,14 @@ One set of values for both system schemes:
 | `--subtle` | `#211c3b` | `--board-frame` | `#a78bfa` |
 | `--text` | `#f1edff` | `--board-coord-light` | `#2a1a66` |
 | `--muted` | `#b8b0dc` | `--board-coord-dark` | `#ffffff` |
-| `--line` | `#2f2852` | `--board-coord-strong` | `#ffffff` |
+| `--line` | `#2f2852` | `--board-ink` | `#0b0720` |
 | `--field-line` | `#7c72b0` | `--board-last` | `#c026d366` |
 | `--accent` | `#a78bfa` | `--board-last-outline` | `#1e1147` |
 | `--accent-hover` | `#c4b5fd` | `--board-selected` | `#67e8f9` |
 | `--on-accent` | `#150f2e` | `--board-check` | `#ff4d6d` |
 | `--focus` | `#67e8f9` | `--board-focus` | `#0b0720` |
-| `--error` | `#ffb5c0` | `--board-dot` | `#1e1147a0` |
-| `--error-surface` | `#3a1a2a` | `--board-ring` | `#1e1147b0` |
+| `--error` | `#ffb5c0` | `--board-dot` | `#0b0720e6` |
+| `--error-surface` | `#3a1a2a` | `--board-ring` | `#0b0720e6` |
 | `--error-line` | `#7a3b55` | `--board-backdrop` | `#05030dcc` |
 | `--piece-white-fill` | `#faf8ff` | `--piece-black-fill` | `#120d26` |
 | `--piece-white-stroke` | `#1e1147` | `--piece-black-stroke` | `#f0abfc` |
@@ -398,7 +398,9 @@ One set of values for both system schemes:
 
 Nitro also defines `--fx-neon`, a conic gradient (pink, violet, cyan, yellow) driven by the registered `--fx-angle` property, and gives the primary button a violet-to-pink gradient fill.
 
-**The Contrast Rule.** Every theme, in every scheme it supports, must keep text and coordinates at 4.5:1 or better against their background (3:1 for large headings), and pieces, square indicators (last move, selection, focus) and other non-text controls at 3:1 or better. These are the thresholds `frontend/scripts/history-contrast.mjs` applies. That script emulates the system light and dark schemes and measures Classic by default; check another theme by passing it in the `APPEARANCE` environment variable, for example `APPEARANCE='{"theme":"nitro","pieces":"classic","effects":false}' node scripts/history-contrast.mjs` (see `docs/THEMES.md`).
+**The Contrast Rule.** Every theme, in every scheme it supports, must keep text and coordinates at 4.5:1 or better against their background (3:1 for large headings), and pieces, square indicators (last move, selection, check, legal-move dots, capture rings, focus) and other non-text controls at 3:1 or better against the square under them. These are the thresholds the Playwright contrast tests apply, in all three themes and in the system light and dark schemes: `frontend/e2e/history-contrast.spec.ts` (history and replays), `profile-contrast.spec.ts` (leaderboard and profiles) and `board-contrast.spec.ts`, which measures every board indicator, alone and in the combinations play produces (a selected king in check, focus on a selected or checked square, a dot or capture ring on a last-move square). To check one theme, pass it in the `APPEARANCE` environment variable, for example (from `frontend/`) `APPEARANCE='{"theme":"nitro","pieces":"classic","effects":false}' npx playwright test history-contrast` (see `docs/THEMES.md`).
+
+A selected king in check shows both inset rings, check outermost, each ending in its `--board-ink` band (10px in all). On a square with a ring, the keyboard focus outline moves just inside the ring, onto the square colour, so it keeps its 3:1 whatever the ring colours are. In forced-colours mode (Windows High Contrast), where box shadows and author backgrounds are dropped, the selected square gets a 4px `Highlight` border, a king in check a 6px double `CanvasText` ring and legal-move dots `CanvasText`; the last-move and focus outlines and the capture ring keep working with the system colours.
 
 ## Typography
 
@@ -445,7 +447,7 @@ A single **Animated effects** switch on `/appearance` sets `data-effects="on"` o
 
 - **Every theme:** a piece lifts slightly under the pointer (140ms transform transition), and pieces slide between squares.
 - **Gilded:** a slow sheen crosses the board and brand mark every 7 seconds; the selected piece lifts with a soft gold drop shadow.
-- **Nitro:** the neon frame and brand mark rotate (6s loop); the selected piece floats with a pink and violet glow; legal-move dots pulse with a cyan halo; the signed-in username shows a moving gradient.
+- **Nitro:** the neon frame and brand mark rotate (6s loop); the selected piece floats with a pink and violet glow; legal-move dots pulse in size with a cyan halo (they keep full opacity, so they stay at 3:1); the signed-in username shows a moving gradient.
 
 Motion animates only `transform`, `opacity`, `filter`, background position, or the registered `--fx-angle` custom property. Never animate layout properties (width, height, margin, padding, top/left, grid tracks). Classic's own surfaces get no sheen, glow, or pulsing.
 

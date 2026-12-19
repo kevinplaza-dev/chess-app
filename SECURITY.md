@@ -3,7 +3,7 @@
 Chess Room is a portfolio project, not a production service.
 
 If you find a vulnerability, please report it privately through
-[GitHub security advisories](https://github.com/kplaza1009-create/chess-app/security/advisories/new)
+[GitHub security advisories](https://github.com/kevinplaza-dev/chess-app/security/advisories/new)
 rather than opening a public issue.
 
 ## Avatar uploads
@@ -40,7 +40,8 @@ as untrusted input (see [`docs/PHASE12.md`](docs/PHASE12.md) for details):
   from the stored key without reading the image.
 - **Rate and work limits.** 10 uploads per user per hour; one image decodes
   at a time per API process, off the event loop. Public profile and
-  leaderboard reads are limited to 600 per minute per client IP.
+  leaderboard reads share one budget of 600 per minute per ASGI peer
+  address. Behind a proxy that is one site-wide budget (see Known limits).
 
 ## Known limits
 

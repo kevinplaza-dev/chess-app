@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { boardSchema } from "../api/board";
 
-export const ratingSchema = z.object({
+const ratingSchema = z.object({
   speed: z.enum(["bullet", "blitz", "rapid"]),
   rating: z.number().int().nonnegative(),
   wins: z.number().int().nonnegative(),
@@ -61,7 +61,8 @@ export const gameStateSchema = z.object({
   }).nullable().optional(),
   position: boardSchema,
   clock: clockSchema.optional(),
-  moves: z.array(z.object({ uci: z.string(), san: z.string(), request_id: z.uuid() })).max(20000),
+  // Server-echoed request ids: the backend accepts any 128-bit UUID, so no RFC version/variant check (z.guid).
+  moves: z.array(z.object({ uci: z.string(), san: z.string(), request_id: z.guid() })).max(20000),
   activity_version: z.number().int().nonnegative().optional(),
   termination: z.string().nullable().optional(),
   draw_offer: colorSchema.nullable().optional(),
@@ -80,8 +81,9 @@ export function isNewer(next: Versioned, previous: Versioned | null): boolean {
   return (next.activity_version ?? 0) >= (previous.activity_version ?? 0);
 }
 
-export const chatMessageSchema = z.object({
+const chatMessageSchema = z.object({
   id: z.number().int().nonnegative(), color: colorSchema, text: z.string(), sent_at: z.string(),
+  request_id: z.guid(),
 });
 export const chatFrameSchema = z.object({ type: z.literal("chat"), messages: z.array(chatMessageSchema).max(200) });
 export type ChatMessage = z.infer<typeof chatMessageSchema>;
@@ -89,6 +91,8 @@ export type ChatMessage = z.infer<typeof chatMessageSchema>;
 export const heartbeatFrameSchema = z.object({ type: z.literal("heartbeat") });
 export const errorFrameSchema = z.object({
   type: z.literal("error"), code: z.string().optional(), message: z.string(),
+  /** Which client frame failed, when the server could parse it. */
+  action: z.string().optional(), request_id: z.guid().optional(),
 });
 
 const seatSchema = z.object({

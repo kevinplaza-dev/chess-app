@@ -117,3 +117,6 @@ preferences (defaults, bad values, persistence, the settings controls), the
 fade schedule, whole song and excerpt, play-once and stop, the autoplay lock,
 and the game room (repeated frames, reconnects, unmount, aborted games, old
 results, music turned off).
+`frontend/src/test/outcomeMusic.unit.test.ts` adds the edge cases: missing or
+undecodable files, network errors, very short clips, stopping while loading and
+the 500 ms autoplay give-up.

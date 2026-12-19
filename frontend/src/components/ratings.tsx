@@ -12,6 +12,9 @@ export function mostPlayedSpeed(entries: readonly { speed: Speed; games: number 
   return best;
 }
 
+export const monthYear = (iso: string): string =>
+  new Intl.DateTimeFormat("en", { month: "long", year: "numeric" }).format(new Date(iso));
+
 export const shortDate = (iso: string): string =>
   new Date(iso).toLocaleDateString("en", { year: "numeric", month: "short", day: "numeric" });
 

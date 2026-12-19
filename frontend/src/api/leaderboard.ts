@@ -1,9 +1,8 @@
 import { z } from "zod";
 import type { AuthSession } from "../auth/session";
-import { request } from "./client";
-import { speedSchema, type Speed } from "./players";
+import { publicRead, speedSchema, type Speed } from "./players";
 
-export const PAGE_SIZE = 25;
+const PAGE_SIZE = 25;
 export const MAX_PAGE = 1000;
 
 const count = z.number().int().nonnegative();
@@ -24,7 +23,8 @@ export const leaderboardSchema = z.object({
   })).max(PAGE_SIZE),
   me: z.object({
     rank: z.number().int().positive(),
-    page: z.number().int().positive(),
+    // null when the viewer's row is past the last page the API serves.
+    page: z.number().int().min(1).max(MAX_PAGE).nullable(),
     rating: count,
     games: count,
     provisional: z.boolean(),
@@ -37,6 +37,5 @@ export type LeaderboardRow = Leaderboard["items"][number];
 export function getLeaderboard(
   session: Pick<AuthSession, "authorized">, signedIn: boolean, speed: Speed, page: number,
 ): Promise<Leaderboard> {
-  const path = `/leaderboard?speed=${speed}&page=${page}`;
-  return signedIn ? session.authorized(path, leaderboardSchema) : request(path, leaderboardSchema);
+  return publicRead(`/leaderboard?speed=${speed}&page=${page}`, leaderboardSchema, signedIn ? session : null);
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { ChatMessage } from "../types/api";
 
 const MAX_CHARACTERS = 200;
@@ -7,18 +7,24 @@ type Props = {
   messages: ChatMessage[];
   color: "w" | "b";
   opponent: string;
-  /** Changes each time the server confirms one of our messages; the draft is then cleared. */
-  sentCount: number;
+  /** Counts the server's confirmations of our messages; each one clears the draft unless it was edited after sending. */
+  confirmed: number;
   sending: boolean;
   error: string | null;
   disabledReason: string | null;
-  onSend: (text: string) => void;
+  /** Returns whether the message went out; only a sent draft is cleared by a later confirmation. */
+  onSend: (text: string) => boolean;
 };
 
-export function GameChat({ messages, color, opponent, sentCount, sending, error, disabledReason, onSend }: Props) {
+export function GameChat({ messages, color, opponent, confirmed, sending, error, disabledReason, onSend }: Props) {
   const [draft, setDraft] = useState("");
   const [muted, setMuted] = useState(false);
-  useEffect(() => { setDraft(""); }, [sentCount]);
+  const input = useRef<HTMLInputElement>(null);
+  // True while the draft is still the text last sent; any edit (even retyping the same text) makes it a new draft.
+  const draftSent = useRef(false);
+  useEffect(() => {
+    if (confirmed && draftSent.current) { draftSent.current = false; setDraft(""); }
+  }, [confirmed]);
   const left = MAX_CHARACTERS - Array.from(draft).length;
   const visible = muted ? messages.filter(message => message.color === color) : messages;
   const blocked = disabledReason !== null || sending;
@@ -27,7 +33,9 @@ export function GameChat({ messages, color, opponent, sentCount, sending, error,
     event.preventDefault();
     const text = draft.trim();
     if (blocked || !text) return;
-    onSend(text);
+    draftSent.current = onSend(text);
+    // The Send button disables while the message is in flight; keep typing focus in the field.
+    input.current?.focus();
   }
 
   return <section className="game-chat" aria-labelledby="chat-title">
@@ -42,10 +50,10 @@ export function GameChat({ messages, color, opponent, sentCount, sending, error,
     <form className="chat-form" onSubmit={submit}>
       <label htmlFor="chat-message">Message</label>
       <div className="chat-entry">
-        <input id="chat-message" className="field" value={draft} autoComplete="off"
+        <input ref={input} id="chat-message" className="field" value={draft} autoComplete="off"
           aria-describedby={`chat-count${error ? " chat-error" : ""}${disabledReason ? " chat-disabled" : ""}`}
           aria-invalid={error !== null}
-          onChange={event => setDraft(Array.from(event.target.value).slice(0, MAX_CHARACTERS).join(""))} />
+          onChange={event => { draftSent.current = false; setDraft(Array.from(event.target.value).slice(0, MAX_CHARACTERS).join("")); }} />
         <button className="button-quiet" type="submit" disabled={blocked || !draft.trim()}>Send</button>
       </div>
       <p id="chat-count" className="board-hint">{left} characters left</p>

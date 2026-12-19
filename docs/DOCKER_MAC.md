@@ -35,8 +35,8 @@ A version number means the engine answered. Continue to step 2.
    and retry. The Terminal equivalent is `docker desktop restart`.
 4. If it still fails, open [Docker's troubleshooting guide](https://docs.docker.com/desktop/troubleshoot-and-support/troubleshoot/).
    Save the exact error from the version check. Avoid **Clean / Purge data**,
-   **Reset to factory defaults**, and `docker compose down -v`. They can
-   remove local databases. Never paste passwords or your `.env` file in a chat.
+   **Reset to factory defaults**, and `docker compose down -v` on the
+   development stack. They can remove local databases. Never paste passwords or your `.env` file in a chat.
 
 ## 2. Open the right folder
 
@@ -159,8 +159,8 @@ python3 -m unittest discover -s scripts -p 'test_*.py' -v
 
 Look for passed tests, a successful frontend build, clean Ruff and mypy
 reports, no new upgrade operations and the final helper result **OK**.
-After Phase 12 the backend run ends with `772 passed, 9 skipped` and the
-frontend run with `Tests  204 passed (204)` (these are the Linux numbers; a
+After Phase 13.1 the backend run ends with `869 passed, 9 skipped` and the
+frontend run with `Tests  669 passed (669)` (these are the Linux numbers; a
 Mac should match).
 The phase notes list additional browser checks. A working site alone
 does not verify these test containers.
@@ -186,84 +186,99 @@ docker compose exec api alembic current
 docker compose exec api alembic check
 ```
 
-## 6. Run the browser and delivery smokes
+## 6. Run the browser tests and the network smokes
 
-These create disposable accounts and games in your **development** database.
-Keep Chess Room running from step 4. Run each command on its own line in the
-same project tab, and wait for each to finish.
+These run against a separate, disposable **e2e stack**: its own database kept
+in memory, its own API on port 8100 and its own site on port 5180. Your
+development database is never touched, and Chess Room from step 4 can keep
+running. Every e2e start begins with an empty database. Run each command on
+its own line in the same project tab, and wait for each to finish.
 
 1. Install the frontend tools and the test browser. This needs Node.js 22.12
-   or later (`node --version`).
+   or later (`node --version`). The last command returns to the project root.
 
 ```bash
 cd frontend
 npm ci
 npx playwright install chromium
-```
-
-2. Run the earlier browser smokes. Each ends with a line containing
-   **passed**.
-
-```bash
-node scripts/board-smoke.mjs
-node scripts/game-smoke.mjs
-node scripts/history-smoke.mjs
-node scripts/history-contrast.mjs
-node scripts/computer-smoke.mjs
-```
-
-3. Run the social smoke. It opens three browsers (White, Black and a
-   spectator) and takes about two minutes. Expect a final line starting with
-   **Social smoke passed**.
-
-```bash
-node scripts/social-smoke.mjs
-```
-
-4. Run the profile smoke (Phase 12). It opens three browsers, plays one rated
-   blitz game, checks the leaderboard and profile pages, uploads and removes
-   a generated avatar, checks that an SVG is refused, and checks the layout at
-   three widths in light and dark. Expect a final line starting with
-   **Profile smoke passed**.
-
-```bash
-node scripts/profile-smoke.mjs
-```
-
-5. Run the leaderboard and profile contrast check. It checks contrast at
-   phone and desktop widths in light and dark in every theme. Expect a final
-   line starting with **Leaderboard and profile contrast passed**. It
-   registers two more accounts; if it stops on a "Too many attempts" error
-   from sign-up, wait an hour and run it again. The second command returns to
-   the project root.
-
-```bash
-node scripts/profile-contrast.mjs
 cd ..
 ```
 
-6. Run the computer smoke and the delivery smoke inside the API container
-   against one worker. Expect **Live move** and **Hard reply** timings, then
-   **Opponent delivery: n=30** with a maximum under 100 ms.
+2. Build and start the e2e stack. It returns when every service is ready. It
+   needs no `.env`: `compose.e2e.yaml` lists every setting it uses. The
+   `-p chess-e2e` keeps it in its own Compose project even though you
+   exported `COMPOSE_PROJECT_NAME` for the development stack.
 
 ```bash
-docker compose exec api python scripts/computer_smoke.py
-docker compose exec api python scripts/delivery_smoke.py
+docker compose -p chess-e2e -f compose.e2e.yaml up -d --build --wait
 ```
 
-7. Run the delivery smoke again across two workers. The first command starts a second
-   worker on port 8001 inside the same container. Wait five seconds before the
-   second command. The third command restarts the API, which stops the extra
-   worker.
+3. Run the browser tests. They cover the practice board, a timed game, room
+   invitations (a signed-out invitee signing in from the room link and
+   landing back in the room; a new account registered from the room link,
+   which lands back on the room and sees it unavailable because it is not a
+   player there; and an invitee arriving after
+   the 30-second first-move window and seeing the aborted room), history
+   import and replay, history contrast, computer play, social play (watch
+   links, chat, draws, rematch, presence), profiles and avatars, leaderboard
+   and profile contrast in every theme, and board contrast (coordinates,
+   selection, legal-move dots, capture rings, check, last move and the focus
+   ring, in Classic, Gilded and Nitro, light and dark). They take about five
+   to six minutes; the aborted-room test alone waits out the 30-second
+   window. Expect **14 passed**. The last command returns to the project root.
 
 ```bash
-docker compose exec -d api uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8001
-docker compose exec -e SMOKE_PEER_URL=http://127.0.0.1:8001 api python scripts/delivery_smoke.py
-docker compose restart api
+cd frontend
+npm run e2e
+cd ..
+```
+
+   If a test fails, open the report with `npx playwright show-report` from
+   the `frontend` folder. Screenshots and traces of the failure are in
+   `frontend/test-results`.
+
+4. Run the network smokes inside the e2e API container. Each ends with a line
+   containing **passed**, except the computer smoke, which prints **Live
+   move** and **Hard reply** timings. The smokes create accounts and games,
+   so they refuse any API or origin URL that is not a loopback address
+   unless `SMOKE_ALLOW_REMOTE=1` is set; use that only for a disposable
+   server you own.
+
+```bash
+docker compose -p chess-e2e -f compose.e2e.yaml exec api_e2e python scripts/wire_smoke.py
+docker compose -p chess-e2e -f compose.e2e.yaml exec api_e2e python scripts/history_smoke.py
+docker compose -p chess-e2e -f compose.e2e.yaml exec api_e2e python scripts/computer_smoke.py
+docker compose -p chess-e2e -f compose.e2e.yaml exec api_e2e python scripts/matchmaking_smoke.py
+```
+
+5. Run the delivery smoke against one worker. Expect **Opponent delivery:
+   n=30** with a maximum under 100 ms. This latency check runs only here, on
+   your Mac: CI's shared machines are too noisy for it.
+
+```bash
+docker compose -p chess-e2e -f compose.e2e.yaml exec api_e2e python scripts/delivery_smoke.py
+```
+
+6. Run the delivery smoke again across two workers. The first command starts a
+   second worker on port 8001 inside the same container. Wait five seconds
+   before the second command. The third command restarts the e2e API, which
+   stops the extra worker.
+
+```bash
+docker compose -p chess-e2e -f compose.e2e.yaml exec -d api_e2e uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8001
+docker compose -p chess-e2e -f compose.e2e.yaml exec -e SMOKE_PEER_URL=http://127.0.0.1:8001 api_e2e python scripts/delivery_smoke.py
+docker compose -p chess-e2e -f compose.e2e.yaml restart api_e2e
 ```
 
 If a delivery run fails on a busy Mac, close other apps and run it once more.
 Save the printed numbers either way. Do not change the 100 ms limit.
+
+7. Stop and remove the e2e stack. Its in-memory database goes with it; your
+   development database is not affected.
+
+```bash
+docker compose -p chess-e2e -f compose.e2e.yaml down -v
+```
 
 ## 7. Finish for the day
 

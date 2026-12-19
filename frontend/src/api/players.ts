@@ -13,12 +13,12 @@ const count = z.number().int().nonnegative();
 const timestamp = z.iso.datetime({ offset: true });
 const avatarKey = z.string().nullable();
 
-export const profileRatingSchema = z.object({
+const profileRatingSchema = z.object({
   speed: speedSchema, rating: count, games: count, wins: count, losses: count, draws: count,
   peak: count, rank: z.number().int().positive().nullable(), provisional: z.boolean(),
 });
 
-export const recentGameSchema = z.object({
+const recentGameSchema = z.object({
   id: z.uuid(), speed: speedSchema, time_control: z.string().nullable(), color: z.enum(["white", "black"]),
   opponent: z.string(), opponent_avatar_key: avatarKey,
   // Optional so an older server's profile responses still parse.
@@ -48,7 +48,7 @@ export type RatingPoint = z.infer<typeof ratingHistorySchema>["points"][number];
  * the bearer token so `me`, `is_me` and `viewer_can_replay` reflect the viewer. */
 type Viewer = Pick<AuthSession, "authorized"> | null | undefined;
 
-function publicRead<T>(path: string, schema: z.ZodType<T>, viewer: Viewer): Promise<T> {
+export function publicRead<T>(path: string, schema: z.ZodType<T>, viewer: Viewer): Promise<T> {
   return viewer ? viewer.authorized(path, schema) : request(path, schema);
 }
 

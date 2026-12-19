@@ -154,3 +154,10 @@ python3 -m unittest discover -s scripts -p 'test_*.py' -v
 Approximately 12–24 focused hours for an experienced engineer, or 25–45 hours
 for a student learning test design and perft diagnostics. Phase 5, the chessboard
 UI with drag-and-drop and legal-move highlighting, is next.
+
+## Later changes
+
+Counts above are the Phase 4 snapshot. Later phases added `test_notation.py`,
+`test_pgn.py`, `test_copy.py` and `test_search.py`; in Phase 13 the routine run
+is `406 passed, 9 skipped` and `--runslow` runs 415 cases. The perft references
+and the nine slow cases are unchanged. Strict mypy now also checks `engine_tests`.

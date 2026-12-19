@@ -10,12 +10,9 @@ import { errorMessage } from "../auth/session";
 import { Avatar } from "../components/Avatar";
 import { AvatarEditor } from "../components/AvatarEditor";
 import { RatingChart } from "../components/RatingChart";
-import { mostPlayedSpeed, Provisional, shortDate } from "../components/ratings";
+import { monthYear, mostPlayedSpeed, Provisional, shortDate } from "../components/ratings";
 
 const OUTCOME: Record<RecentGame["outcome"], string> = { win: "Win", loss: "Loss", draw: "Draw" };
-
-const monthYear = (iso: string): string =>
-  new Intl.DateTimeFormat("en", { month: "long", year: "numeric" }).format(new Date(iso));
 
 /** "+16", "−8" (true minus sign) or "±0". */
 function ratingChange(game: RecentGame): string {

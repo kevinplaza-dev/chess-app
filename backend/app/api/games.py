@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from anyio import move_on_after
-from fastapi import APIRouter, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
@@ -43,7 +43,7 @@ from app.services.games import (
     snapshot,
 )
 from app.services.notifications import GameNotifications
-from app.services.rate_limit import enforce_rate_limit
+from app.services.rate_limit import TOO_MANY_ATTEMPTS, charge_limit, enforce_rate_limit
 from app.services.security import AuthError, Security
 
 router = APIRouter(prefix="/api/v1/games", tags=["games"])
@@ -99,16 +99,24 @@ type ClientMessage = Annotated[
     Field(discriminator="type"),
 ]
 CLIENT_MESSAGE = TypeAdapter[ClientMessage](ClientMessage)
+OPPONENT_AT_LIMIT = "Your opponent can't start another game right now. Try again later."
 ERROR_CODES = {403: "forbidden", 404: "not_found", 409: "conflict", 429: "rate_limited"}
 
 
-def error_frame(exc: Exception) -> dict[str, str]:
+def error_frame(exc: Exception, message: ClientMessage | None = None) -> dict[str, str]:
+    """A refusal; a reply to a parsed frame names its type and any request ID."""
     if isinstance(exc, HTTPException):
         code = "ended" if exc.detail == GAME_ENDED else ERROR_CODES.get(exc.status_code, "invalid")
-        return {"type": "error", "code": code, "message": str(exc.detail)}
-    if isinstance(exc, ChessError):
-        return {"type": "error", "code": "invalid", "message": "Invalid or illegal move"}
-    return {"type": "error", "code": "invalid", "message": "Invalid message"}
+        reply = {"type": "error", "code": code, "message": str(exc.detail)}
+    elif isinstance(exc, ChessError):
+        reply = {"type": "error", "code": "invalid", "message": "Invalid or illegal move"}
+    else:
+        reply = {"type": "error", "code": "invalid", "message": "Invalid message"}
+    if message is not None:
+        reply["action"] = message.type
+        if isinstance(message, MoveMessage | ChatMessage):
+            reply["request_id"] = str(message.request_id)
+    return reply
 
 
 async def act(
@@ -119,27 +127,14 @@ async def act(
     user_id: UUID,
     message: ClientMessage,
 ) -> None:
-    """Apply one client frame. Rate limits open their own transactions, so charge them
-    before taking the game lock; a due flag wins over a game-ending action."""
-    charges: list[tuple[str, UUID, int, int]] = []
+    """Apply one client frame. Per-player action limits commit before the game lock;
+    create-game is charged under it, only for the frame that starts the rematch. A due
+    flag wins over every frame but a move or chat."""
     if isinstance(message, ChatMessage):
-        charges.append(("chat", user_id, 5, 10))
+        await enforce_rate_limit(session, security.throttle_key("chat", str(user_id)), 5, 10)
     elif isinstance(message, DrawMessage | RematchMessage):
-        charges.append(("game-action", user_id, 20, 60))
-    if isinstance(message, RematchMessage) and message.action in ("accept", "offer"):
-        # Unlocked pre-read: charge both players only when this frame would create a game.
-        # rematch() rechecks under the write lock and returns unchanged if one exists.
-        async with session.begin():
-            game = await session.scalar(select(Game).where(Game.id == game_id))
-            if game is not None and rematch_creates(game, user_id):
-                charges.extend(
-                    ("create-game", player, 10, 3600)
-                    for player in (game.white_user_id, game.black_user_id)
-                    if player is not None
-                )
-    for scope, identifier, limit, window in charges:
         await enforce_rate_limit(
-            session, security.throttle_key(scope, str(identifier)), limit, window
+            session, security.throttle_key("game-action", str(user_id)), 20, 60
         )
     flagged = False
     async with session.begin():
@@ -158,10 +153,18 @@ async def act(
         now = await database_now(session)
         if isinstance(message, ChatMessage):
             await post_message(session, game, user_id, message.request_id, message.text, now)
-        elif isinstance(message, RematchMessage):
-            await rematch(session, game, user_id, message.action, now)
         elif await settle_due_flag(session, game, now):
             flagged = True
+        elif isinstance(message, RematchMessage):
+            if message.action in ("accept", "offer") and rematch_creates(game, user_id):
+                # Charge both players inside this transaction, so a refusal also undoes the
+                # rematch. Budgets lock after the game row, in user-id order.
+                players = (game.white_user_id, game.black_user_id)
+                for player in sorted(p for p in players if p is not None):
+                    key = security.throttle_key("create-game", str(player))
+                    detail = TOO_MANY_ATTEMPTS if player == user_id else OPPONENT_AT_LIMIT
+                    await charge_limit(session, key, 10, 3600, detail)
+            await rematch(session, game, user_id, message.action, now)
         elif isinstance(message, DrawMessage):
             await draw(session, game, user_id, message.action, now)
         else:
@@ -218,7 +221,6 @@ async def create_computer_game(
 async def socket_ticket(
     game_id: UUID,
     request: Request,
-    response: Response,
     user: UserDep,
     session: SessionDep,
     security: SecurityDep,
@@ -228,7 +230,7 @@ async def socket_ticket(
         await locked_game(session, game_id, user.id)
     # Reuse the short-lived access credential, sent only in the first WS frame.
     # No token in URLs, logs, localStorage, or new refresh-session semantics.
-    response.headers["Cache-Control"] = "no-store"
+    # SecurityHeadersMiddleware marks it no-store like every API response.
     return {"token": request.headers["authorization"].split(" ", 1)[1]}
 
 
@@ -342,10 +344,14 @@ async def game_socket(ws: WebSocket, game_id: UUID) -> None:
                 user = await session_user(session, claims)
                 try:
                     message = CLIENT_MESSAGE.validate_json(raw)
-                    await act(session, security, database, game_id, user.id, message)
-                    notifications.notify(game_id)
-                except (ValidationError, ChessError, HTTPException) as exc:
+                except ValidationError as exc:
                     await send_json(ws, error_frame(exc))
+                else:
+                    try:
+                        await act(session, security, database, game_id, user.id, message)
+                        notifications.notify(game_id)
+                    except (ValidationError, ChessError, HTTPException) as exc:
+                        await send_json(ws, error_frame(exc, message))
                 sent = (-1, -1)
     except WebSocketDisconnect:
         pass

@@ -6,11 +6,13 @@ import { outcomeFor, playOutcomeMusic, primeOutcomeAudio, useMusicPrefs } from "
 import { openGameSocket } from "../api/gameSocket";
 import { useAuth } from "../auth/AuthProvider";
 import { errorMessage } from "../auth/session";
+import { isReturnPath } from "../components/AuthForm";
 import { Avatar } from "../components/Avatar";
 import { Chessboard } from "../components/Chessboard";
 import { formatClock, GameClock } from "../components/GameClock";
 import { GameChat } from "../components/GameChat";
 import { SessionStatus } from "../components/SessionStatus";
+import { timeControls } from "./MatchmakingPage";
 import {
   chatFrameSchema, errorFrameSchema, gameStateSchema, isNewer, levelSchema, resultHeading,
   type ChatMessage, type GameStateFrame,
@@ -20,8 +22,21 @@ export { gameStateSchema };
 const difficulties = { 1: "Easy", 2: "Medium", 3: "Hard" };
 const colorSchema = z.enum(["w", "b"]);
 type GameState = GameStateFrame & { receivedAt: number };
-type Action = "move" | "chat" | "draw" | "resign" | "rematch";
+const ACTIONS = ["move", "chat", "draw", "resign", "rematch"] as const;
+type Action = typeof ACTIONS[number];
+const isAction = (value: string | null | undefined): value is Action => ACTIONS.some(action => action === value);
 const FOCUSABLE = "button:not(:disabled), a[href]";
+
+/**
+ * What changes once the action behind an error succeeds, which clears that error.
+ * Move and resign errors last until the game ends (or a retry or Dismiss); chat errors live in the chat.
+ */
+function progressMark(action: Action, state: GameStateFrame | null): string {
+  if (!state) return "";
+  if (action === "draw") return `${state.draw_offer}/${state.result}`;
+  if (action === "rematch") return `${state.rematch?.offer_from}/${state.rematch?.game_id}`;
+  return state.result;
+}
 
 /** True when nothing useful holds focus: the body, a removed node or a control that just became disabled. */
 function focusLost(container: HTMLElement | null): boolean {
@@ -100,11 +115,7 @@ function GameSetup() {
         <div className="field-group">
           <label htmlFor="time-control">Time control</label>
           <select className="field" id="time-control" value={timeControl} disabled={busy} onChange={event => setTimeControl(event.target.value)}>
-            <option value="1+0">Bullet · 1 minute</option>
-            <option value="3+2">Blitz · 3 minutes + 2 seconds per move</option>
-            <option value="5+0">Blitz · 5 minutes</option>
-            <option value="10+0">Rapid · 10 minutes</option>
-            <option value="15+10">Rapid · 15 minutes + 10 seconds per move</option>
+            {Object.entries(timeControls).map(([value, { label }]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </div>
         <button className="button-primary" disabled={busy}>{creating === "private" ? "Creating game…" : "Create game"}</button>
@@ -117,8 +128,11 @@ function GameSetup() {
 export function GamePage() {
   const { id } = useParams();
   const { user, status } = useAuth();
+  // The server sends lowercase ids; an uppercase link would never match its state frames.
+  if (id && id !== id.toLowerCase()) return <Navigate replace to={`/games/${id.toLowerCase()}`} />;
   if (status === "loading" || status === "error") return <SessionStatus />;
-  if (!user) return <section className="practice page-width"><h1>Online rooms</h1><Link to="/login">Sign in to play</Link></section>;
+  if (!user) return <section className="practice page-width"><h1>Online rooms</h1><Link to="/login"
+    state={isReturnPath(`/games/${id}`) ? { from: `/games/${id}` } : undefined}>Sign in to play</Link></section>;
   if (!id) return <GameSetup key={user.id} />;
   // A rematch navigates to a new id; keying resets every piece of per-game state.
   return <GameRoom key={`${user.id}-${id}`} id={id} />;
@@ -186,13 +200,10 @@ function SpectatorPanel({ gameId, watchable, disabledReason }: { gameId: string;
       ? "Watching is on. Create a new link to get one you can share; the old link stops working."
       : "Watching is off. Create a link to let signed-in friends follow the game."}</p>}
     <div className="board-actions">
-      {watchable || key
-        ? <><button type="button" className="button-quiet" disabled={blocked} aria-describedby={describedBy}
-          onClick={() => { void change("POST"); }}>New link</button>
-          <button type="button" className="button-quiet" disabled={blocked} aria-describedby={describedBy}
-            onClick={() => { void change("DELETE"); }}>Turn off watching</button></>
-        : <button type="button" className="button-quiet" disabled={blocked} aria-describedby={describedBy}
-          onClick={() => { void change("POST"); }}>Create watch link</button>}
+      <button type="button" className="button-quiet" disabled={blocked} aria-describedby={describedBy}
+        onClick={() => { void change("POST"); }}>{watchable || key ? "New link" : "Create watch link"}</button>
+      {(watchable || key) && <button type="button" className="button-quiet" disabled={blocked} aria-describedby={describedBy}
+        onClick={() => { void change("DELETE"); }}>Turn off watching</button>}
     </div>
     {disabledReason && <p id="spectator-reason" className="board-hint">{disabledReason}</p>}
     <p className="board-hint" role="status">{copyStatus}</p>
@@ -210,8 +221,12 @@ function GameRoom({ id }: { id: string }) {
   const [actionBusy, setActionBusy] = useState(false);
   const [chat, setChat] = useState<ChatMessage[]>([]);
   const [chatBusy, setChatBusy] = useState(false);
-  const chatSending = useRef(false);
-  const [chatSent, setChatSent] = useState(0);
+  // The last message the server has not confirmed; a resend of the same text reuses its request_id.
+  const chatRequest = useRef<{ id: string; text: string } | null>(null);
+  const [chatConfirmed, setChatConfirmed] = useState(0);
+  // Kept through the state frame the server sends after every error; `attempt` remounts the alert so repeats are announced.
+  const [actionError, setActionError] = useState<{ action: Action; message: string; attempt: number; mark: string } | null>(null);
+  const errorAttempt = useRef(0);
   const [chatError, setChatError] = useState<string | null>(null);
   const [drawDeclinedAt, setDrawDeclinedAt] = useState<number | null>(null);
   const [rematchDeclined, setRematchDeclined] = useState(false);
@@ -232,13 +247,13 @@ function GameRoom({ id }: { id: string }) {
   const resultHeadingRef = useRef<HTMLHeadingElement>(null);
   // Set only by the player's own action button; incoming opponent events never move focus.
   const focusAfterAction = useRef(false);
+  const endChatWait = () => { setChatBusy(false); clearTimeout(chatTimer.current); };
 
   useEffect(() => {
     if (!user) return;
     if (!z.uuid().safeParse(id).success) { setError("Invalid game link"); return; }
     const reset = () => {
-      setBusy(false); setActionBusy(false); pending.current = null;
-      chatSending.current = false; setChatBusy(false); clearTimeout(chatTimer.current);
+      setBusy(false); setActionBusy(false); pending.current = null; endChatWait();
     };
     const handleOffline = () => {
       setConnection("Reconnecting…"); reset();
@@ -262,16 +277,18 @@ function GameRoom({ id }: { id: string }) {
       const value = { ...next, receivedAt: performance.now() };
       latest.current = value;
       setState(value);
+      setActionError(current => current && progressMark(current.action, next) !== current.mark ? null : current);
     }
     function receiveChat(messages: ChatMessage[]) {
-      const color = latest.current?.color;
       setChat(previous => {
         const last = previous.at(-1)?.id ?? -1;
         const fresh = messages.filter(message => message.id > last).sort((a, b) => a.id - b.id);
         return fresh.length ? [...previous, ...fresh].slice(-200) : previous;
       });
-      if (chatSending.current && messages.some(message => message.color === color)) {
-        chatSending.current = false; setChatBusy(false); setChatSent(count => count + 1); clearTimeout(chatTimer.current);
+      const request = chatRequest.current;
+      // Only this tab's own request_id confirms its send (live or in reconnect history).
+      if (request && messages.some(message => message.request_id === request.id)) {
+        chatRequest.current = null; endChatWait(); setChatError(null); setChatConfirmed(count => count + 1);
       }
     }
     const stop = openGameSocket({
@@ -293,16 +310,24 @@ function GameRoom({ id }: { id: string }) {
           return true;
         }
         const failure = errorFrameSchema.parse(data);
-        if (lastAction.current === "chat") {
-          setChatError(failure.message); chatSending.current = false; setChatBusy(false); clearTimeout(chatTimer.current);
-        } else {
-          setError(failure.message); setBusy(false); setActionBusy(false); pending.current = null;
+        const action = failure.action ?? lastAction.current;
+        if (action === "chat") {
+          // An error for an older message than the one pending is stale.
+          if (!failure.request_id || failure.request_id === chatRequest.current?.id) { setChatError(failure.message); endChatWait(); }
+          return false;
         }
+        setBusy(false); setActionBusy(false); pending.current = null;
+        if (!isAction(action)) { setError(failure.message); return false; }
+        errorAttempt.current += 1;
+        setActionError({ action, message: failure.message, attempt: errorAttempt.current, mark: progressMark(action, latest.current) });
         return false;
       },
       onError: setError,
       onRetry: () => { setConnection("Reconnecting…"); reset(); },
       onClose: code => {
+        if (code === 1013) {
+          setError("Too many game tabs are open, or the server is busy. Close another game tab; retrying…"); return false;
+        }
         if (code !== 1008) return false;
         setConnection("Disconnected"); setError("Connection rejected. Reload to retry."); reset(); return true;
       },
@@ -382,9 +407,13 @@ function GameRoom({ id }: { id: string }) {
     return true;
   }
   function act(action: Exclude<Action, "move" | "chat">, frame: object) {
-    setError(null);
+    setError(null); setActionError(null);
     focusAfterAction.current = true;
     if (send(action, frame)) setActionBusy(true);
+  }
+  function dismissActionError() {
+    setActionError(null);
+    (actionGroup.current?.querySelector<HTMLElement>(FOCUSABLE) ?? resultHeadingRef.current)?.focus();
   }
   function cancelResign() {
     const active = document.activeElement;
@@ -421,6 +450,9 @@ function GameRoom({ id }: { id: string }) {
   const drawDeclinedVisible = drawDeclinedAt !== null && plies === drawDeclinedAt && drawOffer == null;
   const rematch = state?.rematch ?? null;
   const forfeit = state?.forfeit ?? null;
+  const clockLabel = state?.clock?.timed ? `${state.clock.initial_ms / 60000}+${state.clock.increment_ms / 1000}` : null;
+  const rematchHint = gameOver && rematch && !rematch.game_id
+    ? `Rematches are unrated. You swap colours and keep the ${clockLabel ? `${clockLabel} clock` : "same time control"}.` : null;
   const opponentPresent = presence ? presence[opponentColor === "w" ? "white" : "black"] : null;
 
   function clock(color: "w" | "b") {
@@ -456,15 +488,16 @@ function GameRoom({ id }: { id: string }) {
     {gameOver && rematch && (rematch.game_id
       ? <Link className="button-primary" to={`/games/${rematch.game_id}`}>Go to rematch</Link>
       : rematch.offer_from === opponentColor ? <>
-        <button type="button" className="button-primary" disabled={actionsDisabled}
+        <button type="button" className="button-primary" disabled={actionsDisabled} aria-describedby="rematch-hint"
           onClick={() => act("rematch", { type: "rematch", action: "accept" })}>Accept rematch</button>
         <button type="button" className="button-quiet" disabled={actionsDisabled}
           onClick={() => act("rematch", { type: "rematch", action: "decline" })}>Decline rematch</button>
       </> : rematch.offer_from === state.color
         ? <button type="button" className="button-quiet" disabled={actionsDisabled}
           onClick={() => { cancelledRematch.current = true; act("rematch", { type: "rematch", action: "cancel" }); }}>Cancel rematch</button>
-        : <button type="button" className="button-quiet" disabled={actionsDisabled}
+        : <button type="button" className="button-quiet" disabled={actionsDisabled} aria-describedby="rematch-hint"
           onClick={() => { cancelledRematch.current = false; setRematchDeclined(false); act("rematch", { type: "rematch", action: "offer" }); }}>Offer rematch</button>)}
+    {rematchHint && <p id="rematch-hint" className="board-hint actions-reason">{rematchHint}</p>}
     {drawHint && <p id="draw-hint" className="board-hint actions-reason">{drawHint}</p>}
     {disabledReason && <p id="actions-reason" className="board-hint actions-reason">{disabledReason}</p>}
   </div> : null;
@@ -476,7 +509,7 @@ function GameRoom({ id }: { id: string }) {
 
   return <section className="practice page-width">
     <div className="practice-heading"><h1 tabIndex={-1}>Your game</h1>
-      <span>{!state ? "Loading…" : <>{state.rated ? "Rated" : "Unrated"} · {state.clock?.timed ? `${state.clock.initial_ms / 60000}+${state.clock.increment_ms / 1000}` : "No clock"}</>}</span>
+      <span>{!state ? "Loading…" : <>{state.rated ? "Rated" : "Unrated"} · {clockLabel ?? "No clock"}</>}</span>
     </div>
     {error && <p className="error-banner" role="alert">{error}</p>}
     <div className="board-toolbar"><div role="status"><h2 ref={resultHeadingRef} className="turn-status" tabIndex={gameOver ? -1 : undefined}>{heading}</h2></div><span role="status">{connection}</span></div>
@@ -502,7 +535,7 @@ function GameRoom({ id }: { id: string }) {
         lastMove={state.moves.at(-1)?.uci ?? null} onMove={uci => {
           if (locked || pending.current || socket.current?.readyState !== WebSocket.OPEN) return;
           const requestId = crypto.randomUUID(); pending.current = requestId; pendingVersion.current = state.version;
-          setBusy(true); setError(null);
+          setBusy(true); setError(null); setActionError(null);
           send("move", { type: "move", version: state.version, request_id: requestId, uci });
           // A missing acknowledgement triggers a fresh snapshot; never blindly replay a move.
           moveTimer.current = setTimeout(() => { if (pending.current === requestId) socket.current?.close(); }, 10000);
@@ -518,6 +551,10 @@ function GameRoom({ id }: { id: string }) {
       {/* Actions and banners lead the sidebar: above the fold on desktop, straight after the board on phones. */}
       {state && <div className="game-controls">
       {actionRow}
+      {actionError && <div className="action-error">
+        <p key={actionError.attempt} className="field-error" role="alert">{actionError.message}</p>
+        <button type="button" className="button-quiet" onClick={dismissActionError}>Dismiss</button>
+      </div>}
       {multiplayer && <div className="game-banners">
         <p id="game-banner" className="game-banner" role="status">{drawBanner || rematchBanner}</p>
         <p className="presence-line" role="status">{opponentPresent == null ? "" : `${opponentName} is ${opponentPresent ? "online" : "offline"}`}</p>
@@ -533,17 +570,21 @@ function GameRoom({ id }: { id: string }) {
         : "Share this page’s URL with your opponent. Only the two players can open this room."} Reloading restores confirmed moves.</p>}
       <p id="board-help">Use the arrow keys to move between squares and Enter to select. Escape clears your selection.</p>
       <h2>Moves</h2>{state?.moves.length === 0 && <p>No moves yet. White starts.</p>}<ol className="game-moves" aria-label="Move history">{state?.moves.map((move, index) => <li key={move.request_id}>{index % 2 === 0 ? "White" : "Black"}: {move.san}</li>)}</ol>
-      {multiplayer && <GameChat messages={chat} color={state.color} opponent={opponentName} sentCount={chatSent}
+      {multiplayer && <GameChat messages={chat} color={state.color} opponent={opponentName} confirmed={chatConfirmed}
         sending={chatBusy} error={chatError} disabledReason={disabledReason} onSend={text => {
           setChatError(null);
-          if (!send("chat", { type: "chat", request_id: crypto.randomUUID(), text })) {
-            setChatError("Not connected. Your message was not sent."); return;
+          const request = chatRequest.current?.text === text ? chatRequest.current : { id: crypto.randomUUID(), text };
+          // The new request replaces an older pending one even if it fails, so a late ack of the older one leaves this draft and its error alone.
+          chatRequest.current = request;
+          if (!send("chat", { type: "chat", request_id: request.id, text })) {
+            setChatError("Not connected. Your message was not sent."); return false;
           }
-          chatSending.current = true; setChatBusy(true);
+          setChatBusy(true);
           clearTimeout(chatTimer.current);
           chatTimer.current = setTimeout(() => {
-            chatSending.current = false; setChatBusy(false); setChatError("The server did not confirm your message. Try again.");
+            endChatWait(); setChatError("The server did not confirm your message. Try again.");
           }, 10000);
+          return true;
         }} />}
       {multiplayer && <SpectatorPanel gameId={id} watchable={state.watchable ?? false} disabledReason={disabledReason} />}
     </aside></div>

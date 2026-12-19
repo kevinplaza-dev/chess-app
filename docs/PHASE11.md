@@ -68,7 +68,9 @@ Errors are `{"type":"error","code","message"}` with code `invalid`,
 `conflict`, `forbidden`, `rate_limited`, `ended` or `not_found`. The socket
 stays open. Limits: chat 5 per 10 s and 60 per game per user; draw, rematch
 and watch-link changes share `game-action` at 20 per 60 s; rematch accept
-also charges `create-game` for both players.
+also charges `create-game` for both players. Phase 13.1 added `action` and
+`request_id` to error frames and changed when the rematch charge happens;
+see Later changes at the end.
 
 New additive `state` fields:
 
@@ -83,7 +85,8 @@ New additive `state` fields:
 | `watchable` | `true` while a watch link exists. |
 
 Chat travels in separate frames:
-`{"type":"chat","messages":[{"id","color","text","sent_at"}]}`. The last 50
+`{"type":"chat","messages":[{"id","color","text","sent_at"}]}` (items gain
+`request_id` in Phase 13.1, see Later changes). The last 50
 are sent once after auth, then only messages with higher IDs.
 
 ### Watch-link REST
@@ -113,6 +116,10 @@ the 128 slots. The socket closes 60 s after the game ends.
 | 1008 | Unknown game, wrong key, watching off, or a bad first frame. All look the same. | "This watch link is no longer valid", no retry. |
 | 4403 | The link was rotated or turned off while watching. | Same message, no retry. |
 | 4401 | The access token failed after the socket was accepted. | Reconnects with a fresh token. |
+
+Later change (Phase 13): the normal 1000 close sent 60 s after the game ends now
+stops the watch page with the final position shown. Before, it reconnected
+about once a second for as long as the page stayed open.
 
 ## Decisions the plan left open
 
@@ -209,3 +216,19 @@ merge. Fixed, each with a test:
   presence line always rendered; forfeit timer labelled; empty chat text inside
   the log; quiet buttons next to fields use the field border; a malformed watch
   key no longer crashes the page.
+
+## Later changes (Phase 13.1)
+
+- Error frames replying to a parsed frame also carry `"action"` (that frame's
+  `type`), and `"request_id"` when it was a move or chat frame:
+  `{"type":"error","code","message","action"?,"request_id"?}`.
+- Chat items carry the sender's `request_id`:
+  `{"id","request_id","color","text","sent_at"}`, so a client can match its
+  own message to the send it made.
+- A rematch charges `create-game` once per player, only for the frame that
+  creates the game (an accept, or an offer that crosses the opponent's), inside
+  the game transaction: a 429 rolls the rematch back, and concurrent accepts
+  create one game.
+- Resignation (including a resign before the first move, which aborts) and
+  agreed draws freeze both clocks at the end time; before,
+  the final state showed the mover's clock back at its turn-start balance.

@@ -5,7 +5,7 @@ import { SPEEDS, speedLabel } from "../api/players";
 import { useAuth } from "../auth/AuthProvider";
 import { Avatar } from "../components/Avatar";
 import { ChessArtwork } from "../components/ChessArtwork";
-import { SPEED_ICONS } from "../components/ratings";
+import { monthYear, SPEED_ICONS } from "../components/ratings";
 import { SessionStatus } from "../components/SessionStatus";
 
 const speeds = SPEEDS.map((name) => ({ name, label: speedLabel(name), icon: SPEED_ICONS[name] }));
@@ -29,7 +29,6 @@ export function HomePage() {
     <ChessArtwork compact />
   </section>;
 
-  const created = new Intl.DateTimeFormat("en", { month: "long", year: "numeric" }).format(new Date(user.created_at));
   return <section className="account-page page-width">
     <header className="account-heading">
       <div>
@@ -65,7 +64,7 @@ export function HomePage() {
         <dl>
           <div><dt>Username</dt><dd>@{user.username}</dd></div>
           <div><dt>Email address</dt><dd>{user.email}</dd></div>
-          <div><dt>Member since</dt><dd>{created}</dd></div>
+          <div><dt>Member since</dt><dd>{monthYear(user.created_at)}</dd></div>
         </dl>
         <p className="account-profile-link"><Link className="text-link" to={`/players/${user.username}`}>View public profile</Link></p>
       </aside>

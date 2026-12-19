@@ -107,6 +107,7 @@ async def messages_after(session: AsyncSession, game: Game, after_id: int) -> li
     return [
         {
             "id": row.id,
+            "request_id": str(row.request_id),
             "color": color_of(game, row.user_id),
             "text": row.body,
             "sent_at": row.created_at.isoformat(),
