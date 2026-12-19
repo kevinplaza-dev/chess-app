@@ -3,6 +3,9 @@
 Creates two test accounts and one unrated game. Use only a development database.
 Run from backend: python scripts/wire_smoke.py
 
+SMOKE_API_URL, SMOKE_PEER_URL and SMOKE_ORIGIN must be loopback addresses; set
+SMOKE_ALLOW_REMOTE=1 only for a disposable server you own.
+
 The other *_smoke.py scripts import their HTTP and WebSocket helpers from here.
 """
 
@@ -10,16 +13,34 @@ import json
 import os
 from http.cookiejar import CookieJar
 from typing import Any
+from urllib.parse import urlsplit
 from urllib.request import HTTPCookieProcessor, Request, build_opener
 from uuid import uuid4
 
 from websockets.sync.client import ClientConnection, connect
 
-BASE = os.getenv("SMOKE_API_URL", "http://127.0.0.1:8000")
+LOOPBACK = {"localhost", "127.0.0.1", "::1"}
+
+
+def require_loopback(name: str, url: str) -> str:
+    """Return url, or exit when it is not a loopback address (same rule as playwright.config.ts)."""
+    if urlsplit(url).hostname not in LOOPBACK and os.getenv("SMOKE_ALLOW_REMOTE") != "1":
+        raise SystemExit(
+            f"{name}={url} is not a loopback address. The smokes create accounts and games; "
+            "set SMOKE_ALLOW_REMOTE=1 only for a disposable server you own."
+        )
+    return url
+
+
+BASE = require_loopback("SMOKE_API_URL", os.getenv("SMOKE_API_URL", "http://127.0.0.1:8000"))
+# A second API process for the cross-process checks (matchmaking, delivery).
+PEER = require_loopback("SMOKE_PEER_URL", os.getenv("SMOKE_PEER_URL", BASE))
 # An origin the server allows: SMOKE_ORIGIN, else the first CORS_ORIGINS entry (a JSON list).
-ORIGIN = os.getenv("SMOKE_ORIGIN") or json.loads(
-    os.getenv("CORS_ORIGINS") or '["http://localhost:5173"]'
-)[0]
+ORIGIN = require_loopback(
+    "SMOKE_ORIGIN",
+    os.getenv("SMOKE_ORIGIN")
+    or json.loads(os.getenv("CORS_ORIGINS") or '["http://localhost:5173"]')[0],
+)
 
 
 def account(name: str) -> str:

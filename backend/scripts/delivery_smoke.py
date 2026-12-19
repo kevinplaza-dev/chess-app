@@ -12,7 +12,7 @@ import time
 from uuid import uuid4
 
 from websockets.sync.client import connect
-from wire_smoke import BASE, ORIGIN, account, api, send_move, state, ws_url
+from wire_smoke import ORIGIN, PEER, account, api, send_move, state, ws_url
 
 
 def main() -> None:
@@ -20,7 +20,7 @@ def main() -> None:
     white, black = account("w_" + suffix), account("b_" + suffix)
     game_id = api("/games", white, {"opponent": "b_" + suffix})["id"]
     url = ws_url(game_id)
-    peer = ws_url(game_id, os.getenv("SMOKE_PEER_URL", BASE))
+    peer = ws_url(game_id, PEER)
     samples = []
     rng = random.Random(17)
     with (
