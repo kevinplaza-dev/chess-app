@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, until } from "./fixtures";
+import { expect } from "./fixtures";
 
 export const gamePath = /^\/games\/[0-9a-f-]{36}$/;
 
@@ -53,7 +53,7 @@ export async function pairByMatchmaking<P extends { page: Page }>(first: P, seco
   await Promise.all([first, second].map(({ page }) => page.waitForURL(url => gamePath.test(url.pathname), { timeout: 20_000 })));
   expect(first.page.url(), "Matchmaking paired the players into different games").toBe(second.page.url());
   await Promise.all([connected(first.page), connected(second.page)]);
-  await until(async () => (await colour(first.page)) !== (await colour(second.page)), "Players never saw opposite colours");
+  await expect.poll(async () => (await colour(first.page)) !== (await colour(second.page)), { message: "Players never saw opposite colours" }).toBe(true);
   return (await colour(first.page)) === "white" ? [first, second] : [second, first];
 }
 
