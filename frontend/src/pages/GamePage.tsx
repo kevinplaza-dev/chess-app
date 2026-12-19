@@ -11,6 +11,7 @@ import { Chessboard } from "../components/Chessboard";
 import { formatClock, GameClock } from "../components/GameClock";
 import { GameChat } from "../components/GameChat";
 import { SessionStatus } from "../components/SessionStatus";
+import { timeControls } from "./MatchmakingPage";
 import {
   chatFrameSchema, errorFrameSchema, gameStateSchema, isNewer, levelSchema, resultHeading,
   type ChatMessage, type GameStateFrame,
@@ -100,11 +101,7 @@ function GameSetup() {
         <div className="field-group">
           <label htmlFor="time-control">Time control</label>
           <select className="field" id="time-control" value={timeControl} disabled={busy} onChange={event => setTimeControl(event.target.value)}>
-            <option value="1+0">Bullet · 1 minute</option>
-            <option value="3+2">Blitz · 3 minutes + 2 seconds per move</option>
-            <option value="5+0">Blitz · 5 minutes</option>
-            <option value="10+0">Rapid · 10 minutes</option>
-            <option value="15+10">Rapid · 15 minutes + 10 seconds per move</option>
+            {Object.entries(timeControls).map(([value, { label }]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </div>
         <button className="button-primary" disabled={busy}>{creating === "private" ? "Creating game…" : "Create game"}</button>
