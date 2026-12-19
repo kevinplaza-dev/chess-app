@@ -387,6 +387,8 @@ async def settle_due_flag(session: AsyncSession, game: Game, now: datetime) -> b
 async def end_game(
     session: AsyncSession, game: Game, result: str, termination: str, now: datetime
 ) -> None:
+    """Resignation, abort or agreement: the running clock stops at `now`."""
+    game.white_remaining_ms, game.black_remaining_ms = remaining(game, now)
     finish_game(game, result, termination, now)
     await settle_ratings(session, game)
     await session.flush()

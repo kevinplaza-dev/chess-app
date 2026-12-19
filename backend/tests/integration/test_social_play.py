@@ -590,3 +590,63 @@ def test_simultaneous_rematch_frames_create_one_game(
         # Each player is charged once, for the one game that exists.
         assert create_game_charges(auth_client) == (2, 1)
         assert rematch_seen(w) == rematch_seen(b) == rematch_id
+
+
+@pytest.mark.parametrize(
+    ("ending", "plies"),
+    [
+        ("resignation", 2),
+        ("resignation", 3),
+        ("accept", 2),
+        ("crossing", 2),
+        ("checkmate", 3),
+    ],
+)
+def test_final_snapshot_freezes_the_clock(auth_client: TestClient, ending: str, plies: int) -> None:
+    game = room(auth_client)
+    with pair(auth_client, game) as (w, b):
+        line = (
+            ["f2f3", "e7e5", "g2g4", "d8h4"] if ending == "checkmate" else ["e2e4", "e7e5", "g1f3"]
+        )
+        moves(w, b, line[:plies])
+        mover = "w" if plies % 2 == 0 else "b"
+        column = f"{'white' if mover == 'w' else 'black'}_remaining_ms"
+        execute(
+            f"UPDATE games SET turn_started_at=clock_timestamp()-interval '25 seconds', "
+            f"{column}=180000 WHERE id=:id",
+            id=game[0],
+        )
+        on_move, other = (w, b) if mover == "w" else (b, w)
+        if ending == "resignation":
+            on_move.send_json({"type": "resign"})
+        elif ending == "checkmate":
+            on_move.send_json(move(plies, line[plies]))
+        else:
+            other.send_json({"type": "draw", "action": "offer"})
+            both(w, b)
+            on_move.send_json(
+                {"type": "draw", "action": "accept" if ending == "accept" else "offer"}
+            )
+        finals = both(w, b)
+        expected = {"checkmate": "checkmate", "resignation": "resignation"}.get(ending, "agreement")
+        [(white_ms, black_ms, elapsed, termination)] = execute(
+            "SELECT white_remaining_ms, black_remaining_ms, "
+            "EXTRACT(EPOCH FROM ended_at-turn_started_at), termination FROM games WHERE id=:id",
+            id=game[0],
+        )
+        assert termination == expected
+        persisted = {"w": white_ms, "b": black_ms}
+        if ending != "checkmate":
+            # The side on move is charged up to the ending's own timestamp.
+            assert elapsed >= 25
+            # Within 1 ms: the epoch arrives as a decimal; the server truncates a timedelta.
+            assert abs(persisted[mover] - (180000 - int(float(elapsed) * 1000))) <= 1
+        else:
+            assert persisted[mover] <= 180000 - 25000
+        for final in finals:
+            assert final["termination"] == expected and final["clock"]["running"] is False
+            assert (final["clock"]["white_ms"], final["clock"]["black_ms"]) == (white_ms, black_ms)
+    # A later snapshot shows the same frozen balances.
+    with connect(auth_client, game[0], game[1]) as again:
+        clock = frame(again)["clock"]
+        assert (clock["white_ms"], clock["black_ms"]) == (white_ms, black_ms)
