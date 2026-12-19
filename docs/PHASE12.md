@@ -358,9 +358,11 @@ merge.
 Known and left for later: nginx matches the avatar regex on the normalised
 URI while the API receives the raw one. It is harmless today, because the
 API 404s such paths and its middleware still adds `no-store`; Phase 14 can
-add `limit_except GET` and forward the normalised path. The frontend does
-not read `opponent_active` yet, so a deactivated opponent's name in a
-profile's recent games still links to a profile that answers 404.
+add `limit_except GET` and forward the normalised path.
+
+Later changes (Phase 13 audit): the frontend does read `opponent_active`. A
+deactivated opponent's name in a profile's recent games is plain text, not
+a link (`Profile.test.tsx`, "…and a deactivated opponent").
 
 ## Upgrade and verify on a Mac
 
