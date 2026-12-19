@@ -38,13 +38,25 @@
 .square.selected { box-shadow: inset 0 0 0 3px var(--board-selected), inset 0 0 0 5px var(--board-ink); }
 .square.checked { box-shadow: inset 0 0 0 3px var(--board-check), inset 0 0 0 5px var(--board-ink); }
 .square:focus-visible { outline: 3px solid var(--board-focus); outline-offset: -4px; z-index: 2; }
+/* A selected king in check shows both rings, check outermost; each ends in an ink band. */
+.square.selected.checked { box-shadow: inset 0 0 0 3px var(--board-check), inset 0 0 0 5px var(--board-ink), inset 0 0 0 8px var(--board-selected), inset 0 0 0 10px var(--board-ink); }
+/* Focus on a ring sits just inside it, on the square colour, where it keeps the focus ring's 3:1 in every theme. */
+.chessboard > .square:is(.selected, .checked):focus-visible { outline-offset: -9px; }
+.chessboard > .square.selected.checked:focus-visible { outline-offset: -14px; }
 .piece { width: 86%; height: 86%; z-index: 1; pointer-events: none; }
 .rank, .file { position: absolute; font-size: clamp(9px, 1vw, 12px); font-weight: 700; pointer-events: none; }
 .rank { top: 3px; left: 4px; }.file { bottom: 2px; right: 4px; }
 /* Keep the labels clear of the 5px selection and check bands. */
 .square:is(.selected, .checked) .rank { top: 6px; left: 7px; }.square:is(.selected, .checked) .file { bottom: 5px; right: 7px; }
+.square.selected.checked .rank { top: 11px; left: 12px; }.square.selected.checked .file { bottom: 10px; right: 12px; }
 .move-dot { position: absolute; width: 23%; height: 23%; border-radius: 50%; background: var(--board-dot); pointer-events: none; }
 .capture-ring { position: absolute; inset: 4%; border: 5px solid var(--board-ring); border-radius: 50%; pointer-events: none; }
+/* Forced colours drop box shadows and author backgrounds, so the rings and dots use borders and system colours. */
+@media (forced-colors: active) {
+  .square.selected { border: 4px solid Highlight; }
+  .square.checked::after { content: ""; position: absolute; inset: 0; border: 6px double CanvasText; border-radius: inherit; pointer-events: none; }
+  .move-dot { background: CanvasText; }
+}
 .dragging { opacity: .25; }.drag-piece { position: fixed; width: 64px; height: 64px; transform: translate(-50%, -50%); z-index: 100; }
 .player-strip { display: flex; align-items: center; gap: 10px; padding-block: 12px; font-size: .9rem; font-weight: 650; }
 .player-strip > span:last-child { margin-left: auto; font-size: .75rem; color: var(--muted); font-weight: 400; }

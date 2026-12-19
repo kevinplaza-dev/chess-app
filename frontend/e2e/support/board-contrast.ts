@@ -13,7 +13,7 @@ function luminance(rgb: number[]) {
   const linear = (c: number) => (c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
   return 0.2126 * linear(rgb[0]!) + 0.7152 * linear(rgb[1]!) + 0.0722 * linear(rgb[2]!);
 }
-export function contrast(a: number[], b: number[]) {
+function contrast(a: number[], b: number[]) {
   const [x, y] = [luminance(a), luminance(b)];
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
@@ -46,8 +46,9 @@ async function geometry(page: Page, name: string) {
 
 /** Where each indicator is sampled: a line of pixels crossing its band (or its centre, for a dot). */
 const profiles = {
-  // Inset rings and outlines: down from the top edge at the square's horizontal centre.
-  edge: (g: { x: number; y: number; w: number }): Point[] => Array.from({ length: 10 }, (_, i) => [g.x + g.w / 2, g.y + i + 0.5]),
+  // Inset rings and outlines: down from the top edge at the square's horizontal centre, deep enough
+  // for the double ring of a selected king in check and the focus ring just inside it.
+  edge: (g: { x: number; y: number; w: number }): Point[] => Array.from({ length: 16 }, (_, i) => [g.x + g.w / 2, g.y + i + 0.5]),
   // Capture ring: in from the left edge at mid-height, past the 4% inset and the 5px border.
   ring: (g: { x: number; y: number; w: number; h: number }): Point[] =>
     Array.from({ length: Math.ceil(g.w * 0.04) + 9 }, (_, i) => [g.x + i + 0.5, g.y + g.h / 2]),
