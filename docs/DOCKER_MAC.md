@@ -35,8 +35,8 @@ A version number means the engine answered. Continue to step 2.
    and retry. The Terminal equivalent is `docker desktop restart`.
 4. If it still fails, open [Docker's troubleshooting guide](https://docs.docker.com/desktop/troubleshoot-and-support/troubleshoot/).
    Save the exact error from the version check. Avoid **Clean / Purge data**,
-   **Reset to factory defaults**, and `docker compose down -v`. They can
-   remove local databases. Never paste passwords or your `.env` file in a chat.
+   **Reset to factory defaults**, and `docker compose down -v` on the
+   development stack. They can remove local databases. Never paste passwords or your `.env` file in a chat.
 
 ## 2. Open the right folder
 
@@ -159,8 +159,8 @@ python3 -m unittest discover -s scripts -p 'test_*.py' -v
 
 Look for passed tests, a successful frontend build, clean Ruff and mypy
 reports, no new upgrade operations and the final helper result **OK**.
-After Phase 13 the backend run ends with `834 passed, 9 skipped` and the
-frontend run with `Tests  609 passed (609)` (these are the Linux numbers; a
+After Phase 13 the backend run ends with `834 passed, 9 skipped`<!-- COUNT --> and the
+frontend run with `Tests  609 passed (609)`<!-- COUNT --> (these are the Linux numbers; a
 Mac should match).
 The phase notes list additional browser checks. A working site alone
 does not verify these test containers.
@@ -214,7 +214,7 @@ docker compose -f compose.e2e.yaml up -d --build --wait
    import and replay, history contrast, computer play, social play (watch
    links, chat, draws, rematch, presence), profiles and avatars, and
    leaderboard and profile contrast in every theme. They take about three
-   minutes. Expect **8 passed**. The last command returns to the project root.
+   minutes. Expect **8 passed**<!-- COUNT -->. The last command returns to the project root.
 
 ```bash
 cd frontend
