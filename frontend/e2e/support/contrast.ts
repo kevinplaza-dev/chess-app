@@ -137,6 +137,30 @@ async function measure({ png, rules }: { png: string; rules: Rules }): Promise<C
   return checks;
 }
 
+/**
+ * The page's layout as the audit sees it: scroll position, page size and every audited element's box in page
+ * coordinates. Runs in the page. run() reads it before the capture and after the measurement, so a late layout
+ * shift (data arriving, an image loading) fails loudly instead of sampling the wrong pixels.
+ */
+function layout(roots: string[]): string[] {
+  const page = document.documentElement;
+  const boxes = [`page ${page.scrollWidth}x${page.scrollHeight} scrolled ${scrollX},${scrollY}`];
+  for (const el of document.querySelectorAll(roots.map(root => `${root} *`).join(", "))) {
+    const r = el.getBoundingClientRect();
+    const name = el.localName + (typeof el.className === "string" && el.className ? "." + el.className.split(" ")[0] : "");
+    boxes.push(`${name} "${(el.textContent ?? "").trim().slice(0, 24)}" at ${Math.round(r.left + scrollX)},`
+      + `${Math.round(r.top + scrollY)} ${Math.round(r.width)}x${Math.round(r.height)}`);
+  }
+  return boxes;
+}
+
+/** The first difference between two layout() readings, or null when they match. */
+function layoutChange(before: string[], after: string[]): string | null {
+  if (before.length !== after.length) return `${before[0]} with ${before.length - 1} elements, now ${after[0]} with ${after.length - 1}`;
+  const i = before.findIndex((box, index) => box !== after[index]);
+  return i < 0 ? null : `${before[i]}, now ${after[i]}`;
+}
+
 interface AuditOptions {
   /** Hovered during the capture (else the mouse is parked at 0,0). */
   hover?: Locator;
@@ -176,12 +200,23 @@ export class ContrastAudit {
         const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
         if (scrollWidth > width) this.failures.set(`${theme} ${state} overflow`, `${theme} ${state}: ${scrollWidth}px wide at ${width}px`);
         if (this.options.screenshots) await screenshot(page, this.testInfo, `${theme}-${state}-${width}-${colorScheme}`);
+        const before = await page.evaluate(layout, rules.roots);
         // scale "css": one image pixel per CSS pixel, whatever the context's deviceScaleFactor.
         const capture = await page.screenshot({
           fullPage: true, animations: "disabled", scale: "css",
           style: `${ink} { -webkit-text-fill-color: transparent !important } ${art} { visibility: hidden !important }`,
         });
-        const checks = await page.evaluate(measure, { png: capture.toString("base64"), rules });
+        // measure() reads the boxes in a later round trip; its own error (e.g. "Outside screenshot") only counts
+        // once the layout is known not to have moved since the capture.
+        const measured = await page.evaluate(measure, { png: capture.toString("base64"), rules })
+          .then(checks => ({ checks }), (error: unknown) => ({ error }));
+        const change = layoutChange(before, await page.evaluate(layout, rules.roots));
+        if (change) {
+          throw Error(`Layout changed between capture and measurement (${theme} ${state} ${width}px ${colorScheme}): `
+            + `${change}. Wait for the page's content before auditing it.`);
+        }
+        if ("error" in measured) throw measured.error;
+        const { checks } = measured;
         expect(checks.length, `No visible content in ${state}`).toBeGreaterThan(0);
         inspect?.(checks);
         const stats = (this.minima[`${theme} ${colorScheme}`] ??= {});
