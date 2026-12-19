@@ -121,16 +121,6 @@ export async function register(request: APIRequestContext, base: string, prefix:
   return { username, token: (await response.json()).access_token };
 }
 
-/** Polls `check` every 200 ms until it is true, or fails with `message`. */
-export async function until(check: () => Promise<boolean> | boolean, message: string, timeout = 10_000) {
-  const end = Date.now() + timeout;
-  while (Date.now() < end) {
-    if (await check()) return;
-    await sleep(200);
-  }
-  throw new Error(message);
-}
-
 export const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 /** The page never scrolls sideways. */
