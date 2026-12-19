@@ -342,6 +342,10 @@ merge.
   Phase 14 trusted-proxy work.
 - **Pages stop at 1000.** `has_more` is false on page 1000 and `me.page` is
   capped at 1000, so no link points at a page the API rejects.
+  Later changes (Phase 13.1): the cap pointed viewers past position 25,000
+  at page 1000, which did not hold their row. `me.page` is now `null` there;
+  the page shows the rank without a "Show my row" link, and the page count
+  stops at 1000.
 - **`recent_games[].opponent_active`** is a new, additive field.
 - **The profile's rank link** goes to `/leaderboard?speed=X` without a page.
 - **Snapshot reads.** Leaderboard and profile reads use `REPEATABLE READ`.
