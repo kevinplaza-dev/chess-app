@@ -9,6 +9,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import String, cast, func, literal, or_, select, union_all
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.api.dependencies import SecurityDep, SessionDep, UserDep, client_address
@@ -193,13 +194,12 @@ def imported_replay(archive: ImportedGame) -> Replay:
     )
 
 
-async def load_replay(session: SessionDep, user: UserDep, source: Source, game_id: UUID) -> Replay:
+async def load_replay(session: AsyncSession, user: User, source: Source, game_id: UUID) -> Replay:
     async with session.begin():
         if source == "import":
             archive = await session.scalar(
                 select(ImportedGame).where(
-                    ImportedGame.id == game_id,
-                    ImportedGame.owner_id == user.id,
+                    ImportedGame.id == game_id, ImportedGame.owner_id == user.id
                 )
             )
             if archive is None:
@@ -239,14 +239,9 @@ async def load_replay(session: SessionDep, user: UserDep, source: Source, game_i
             else "-",
             "Termination": PGN_TERMINATIONS.get(game.termination or "", "normal"),
         }
-        changes = (
-            await session.scalars(
-                select(RatingChange).where(
-                    RatingChange.game_id == game.id,
-                )
-            )
-        ).all()
-        for change in changes:
+        for change in await session.scalars(
+            select(RatingChange).where(RatingChange.game_id == game.id)
+        ):
             color = "White" if change.user_id == game.white_user_id else "Black"
             headers[f"{color}Elo"] = str(change.rating_before)
         return Replay(
