@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { authenticate, signOut } from "../api/auth";
 import { boardSchema, loadPosition, squareName, START_FEN, uciSchema } from "../api/board";
-import { ApiError, request } from "../api/client";
+import { request } from "../api/client";
 import { historySchema, replayPosition, replaySchema, resultLabel } from "../api/history";
 import { getLeaderboard, leaderboardSchema } from "../api/leaderboard";
 import {
@@ -10,25 +10,10 @@ import {
   getRatingHistory, speedLabel, SPEEDS, uploadAvatar,
 } from "../api/players";
 import { messageSchema } from "../types/api";
-import { authResult, json, startBoard } from "./fixtures";
-import { deferred } from "./unitFixtures";
+import { authResult, deferred, json, startBoard, stubFetch, withCsrf } from "./fixtures";
 
 const lastInit = (mock: ReturnType<typeof vi.fn<typeof fetch>>, index = -1) => mock.mock.calls.at(index)?.[1];
 const paths = (mock: ReturnType<typeof vi.fn<typeof fetch>>) => mock.mock.calls.map(([path]) => String(path));
-
-async function failure(promise: Promise<unknown>): Promise<ApiError> {
-  try { await promise; } catch (error: unknown) {
-    if (error instanceof ApiError) return error;
-    throw error;
-  }
-  throw new Error("Expected the request to fail");
-}
-
-function stubFetch(handler: (path: string, init?: RequestInit) => Response | Promise<Response>) {
-  const mock = vi.fn<typeof fetch>(async (input, init) => handler(String(input), init));
-  vi.stubGlobal("fetch", mock);
-  return mock;
-}
 
 afterEach(() => {
   Reflect.deleteProperty(navigator, "locks");
@@ -57,11 +42,9 @@ describe("request", () => {
 
   it("turns a network failure into a friendly status-0 error", async () => {
     stubFetch(() => { throw new TypeError("Failed to fetch"); });
-    const error = await failure(request("/ping", messageSchema));
-    expect(error.status).toBe(0);
-    expect(error.name).toBe("ApiError");
-    expect(error.message).toContain("Could not reach the server");
-    expect(error.message).not.toContain("Failed to fetch");
+    await expect(request("/ping", messageSchema)).rejects.toMatchObject({
+      name: "ApiError", status: 0, message: "Could not reach the server. Check your connection and try again.",
+    });
   });
 
   it("treats an aborted request like a lost connection", async () => {
@@ -69,9 +52,9 @@ describe("request", () => {
     stubFetch((_path, init) => new Promise<Response>((_resolve, reject) => {
       init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
     }));
-    const pending = failure(request("/slow", messageSchema, { signal: controller.signal }));
+    const pending = expect(request("/slow", messageSchema, { signal: controller.signal })).rejects.toMatchObject({ name: "ApiError", status: 0 });
     controller.abort();
-    expect((await pending).status).toBe(0);
+    await pending;
   });
 
   it("returns undefined for 204 No Content without reading a body", async () => {
@@ -81,8 +64,9 @@ describe("request", () => {
 
   it("uses the server's string detail and keeps the status", async () => {
     stubFetch(() => json({ detail: "That game is already over." }, 409));
-    const error = await failure(request("/games/1/move", messageSchema));
-    expect(error).toMatchObject({ status: 409, message: "That game is already over.", fields: {} });
+    await expect(request("/games/1/move", messageSchema)).rejects.toMatchObject({
+      name: "ApiError", status: 409, message: "That game is already over.", fields: {},
+    });
   });
 
   it.each([
@@ -91,9 +75,9 @@ describe("request", () => {
     ["a non-string detail", { detail: { nested: true } }],
   ])("falls back to a generic message for %s", async (_name, body) => {
     stubFetch(() => json(body, 400));
-    const error = await failure(request("/x", messageSchema));
-    expect(error.status).toBe(400);
-    expect(error.message).toBe("Check the highlighted fields and try again.");
+    await expect(request("/x", messageSchema)).rejects.toMatchObject({
+      name: "ApiError", status: 400, message: "Check the highlighted fields and try again.",
+    });
   });
 
   it("maps every known body field of a 422 and skips malformed entries", async () => {
@@ -101,41 +85,38 @@ describe("request", () => {
       null, "text", { msg: "no loc" }, { loc: "body" },
       { loc: ["body", "username"] }, { loc: ["body", "password"] }, { loc: ["body", "email"] },
     ] }, 422));
-    const error = await failure(request("/auth/register", messageSchema));
-    expect(error.status).toBe(422);
-    expect(error.fields).toEqual({
+    await expect(request("/auth/register", messageSchema)).rejects.toMatchObject({ name: "ApiError", status: 422, fields: {
       username: "Use 3-24 letters, numbers, or underscores.",
       email: "Enter a valid email address.",
       password: expect.stringContaining("password's length") as string,
-    });
+    } });
   });
 
   it("only reads field errors from 422 responses", async () => {
     stubFetch(() => json({ detail: [{ loc: ["body", "email"] }] }, 400));
-    expect((await failure(request("/x", messageSchema))).fields).toEqual({});
+    await expect(request("/x", messageSchema)).rejects.toMatchObject({ name: "ApiError", fields: {} });
   });
 
   it.each(["0", "-3", "1.5", "soon", "86401"])("ignores an out-of-range Retry-After of %s", async (value) => {
     stubFetch(() => new Response(JSON.stringify({ detail: "Slow down." }), { status: 429, headers: { "Retry-After": value } }));
-    expect((await failure(request("/x", messageSchema))).message).toBe("Slow down.");
+    await expect(request("/x", messageSchema)).rejects.toMatchObject({ name: "ApiError", message: "Slow down." });
   });
 
   it("ignores Retry-After on statuses other than 429", async () => {
     stubFetch(() => new Response(JSON.stringify({ detail: "Busy." }), { status: 503, headers: { "Retry-After": "30" } }));
-    expect((await failure(request("/x", messageSchema))).message).toBe("Busy.");
+    await expect(request("/x", messageSchema)).rejects.toMatchObject({ name: "ApiError", message: "Busy." });
   });
 
   it("reports a bad JSON body on an error status with that status", async () => {
     stubFetch(() => new Response("<html>gateway</html>", { status: 504 }));
-    const error = await failure(request("/x", messageSchema));
-    expect(error.status).toBe(504);
-    expect(error.message).not.toContain("gateway");
+    await expect(request("/x", messageSchema)).rejects.toMatchObject({ name: "ApiError", status: 504, message: expect.not.stringContaining("gateway") as string });
   });
 
   it("rejects a successful body that fails the schema as a 502", async () => {
     stubFetch(() => json({ message: 42 }));
-    const error = await failure(request("/x", messageSchema));
-    expect(error).toMatchObject({ status: 502, message: "The server returned an invalid response." });
+    await expect(request("/x", messageSchema)).rejects.toMatchObject({
+      name: "ApiError", status: 502, message: "The server returned an invalid response.",
+    });
   });
 });
 
@@ -152,7 +133,7 @@ describe("authenticate and signOut", () => {
   });
 
   it("sends no body for a refresh", async () => {
-    const mock = stubFetch((path) => path.endsWith("/csrf") ? json({ csrf_token: "t" }) : json(authResult));
+    const mock = stubFetch(withCsrf(() => json(authResult)));
     await authenticate("refresh");
     expect(lastInit(mock)?.body).toBeUndefined();
     expect(new Headers(lastInit(mock)?.headers).has("Content-Type")).toBe(false);
@@ -165,7 +146,7 @@ describe("authenticate and signOut", () => {
   });
 
   it("rejects an auth response with the wrong shape", async () => {
-    stubFetch((path) => path.endsWith("/csrf") ? json({ csrf_token: "t" }) : json({ ...authResult, token_type: "mac" }));
+    stubFetch(withCsrf(() => json({ ...authResult, token_type: "mac" })));
     await expect(authenticate("refresh")).rejects.toMatchObject({ status: 502 });
   });
 
@@ -179,11 +160,10 @@ describe("authenticate and signOut", () => {
   it("serializes cookie-changing requests in this tab when Web Locks are unavailable", async () => {
     const firstLogin = deferred<Response>();
     let logins = 0;
-    const mock = stubFetch((path) => {
-      if (path.endsWith("/csrf")) return json({ csrf_token: "t" });
+    const mock = stubFetch(withCsrf(() => {
       logins += 1;
       return logins === 1 ? firstLogin.promise : json(authResult);
-    });
+    }));
     const first = authenticate("login", { email: "a@b.co", password: "x" });
     const second = authenticate("refresh");
     await vi.waitFor(() => expect(logins).toBe(1));
@@ -199,7 +179,7 @@ describe("authenticate and signOut", () => {
   it("uses a cross-tab Web Lock when the browser has one", async () => {
     const lock = vi.fn((_name: string, run: () => Promise<unknown>) => run());
     Object.defineProperty(navigator, "locks", { configurable: true, value: { request: lock } });
-    stubFetch((path) => path.endsWith("/csrf") ? json({ csrf_token: "t" }) : json({ message: "Signed out" }));
+    stubFetch(withCsrf(() => json({ message: "Signed out" })));
     await signOut();
     expect(lock).toHaveBeenCalledExactlyOnceWith("chess-auth-cookie", expect.any(Function));
   });

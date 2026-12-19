@@ -3,13 +3,12 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
 import { HomePage } from "../pages/HomePage";
 import type { User } from "../types/api";
+import { auth, session } from "./authMock";
 import { authResult } from "./fixtures";
 
-const { reloadUser, auth } = vi.hoisted(() => ({ reloadUser: vi.fn(), auth: { user: null as unknown } }));
-const session = { reloadUser };
-vi.mock("../auth/AuthProvider", () => ({
-  useAuth: () => ({ user: auth.user, status: auth.user ? "authenticated" : "anonymous", session }),
-}));
+vi.mock("../auth/AuthProvider", () => import("./authMock"));
+
+const { reloadUser } = session;
 
 beforeEach(() => { reloadUser.mockReset(); reloadUser.mockResolvedValue(undefined); auth.user = authResult.user; });
 

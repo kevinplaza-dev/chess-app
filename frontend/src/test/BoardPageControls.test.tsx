@@ -4,7 +4,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { BoardPage } from "../pages/BoardPage";
 import { ApiError } from "../api/client";
 import { loadPosition, START_FEN, type BoardState } from "../api/board";
-import { startBoard } from "./fixtures";
+import { deferred, installPointerPolyfill, startBoard } from "./fixtures";
 
 vi.mock("../api/board", async importOriginal => ({ ...await importOriginal<typeof import("../api/board")>(), loadPosition: vi.fn() }));
 
@@ -16,7 +16,7 @@ const afterE4: BoardState = {
   board: afterE4Board, turn: "b", check: false, ending: null, legal_moves: ["e7e5"],
 };
 
-beforeEach(() => { vi.mocked(loadPosition).mockReset(); HTMLElement.prototype.setPointerCapture = vi.fn(); });
+beforeEach(() => { vi.mocked(loadPosition).mockReset(); installPointerPolyfill(); });
 
 async function playE4() {
   await userEvent.click(await screen.findByRole("button", { name: "e2, White pawn" }));
@@ -67,8 +67,8 @@ it("resets to the starting position after moves", async () => {
 });
 
 it("disables the controls and announces the check while the engine is working", async () => {
-  let finish: (state: BoardState) => void = () => { throw new Error("Not initialized"); };
-  vi.mocked(loadPosition).mockResolvedValueOnce(start).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const checking = deferred<BoardState>();
+  vi.mocked(loadPosition).mockResolvedValueOnce(start).mockReturnValueOnce(checking.promise);
   render(<BoardPage />);
   await screen.findByRole("heading", { name: "White to move" });
   await userEvent.click(screen.getByRole("button", { name: "Reset board" }));
@@ -77,7 +77,7 @@ it("disables the controls and announces the check while the engine is working", 
     expect(screen.getByRole("button", { name })).toBeDisabled();
   }
   expect(screen.getByLabelText("FEN position")).toBeDisabled();
-  await act(async () => { finish(start); });
+  await act(async () => { checking.resolve(start); });
   expect(screen.getByRole("button", { name: "Reset board" })).toBeEnabled();
 });
 

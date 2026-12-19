@@ -4,7 +4,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { ApiError } from "../api/client";
 import { AVATAR_MAX_BYTES } from "../api/players";
 import { AvatarEditor } from "../components/AvatarEditor";
-import { authResult } from "./fixtures";
+import { authResult, deferred } from "./fixtures";
 
 const authorized = vi.fn();
 const reloadUser = vi.fn();
@@ -46,8 +46,8 @@ it("rejects SVG and files over 2 MB on the client with the server's copy", async
 });
 
 it("previews, uploads as FormData, reloads the user and announces success", async () => {
-  let finish: ((value: unknown) => void) | undefined;
-  authorized.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  const reply = deferred<unknown>();
+  authorized.mockReturnValueOnce(reply.promise);
   editor();
   const file = png();
   await user.upload(screen.getByLabelText("Choose an image"), file);
@@ -61,7 +61,7 @@ it("previews, uploads as FormData, reloads the user and announces success", asyn
   expect(options.body).toBeInstanceOf(FormData);
   expect((options.body as FormData).get("file")).toBe(file);
   expect(options.signal).toBeInstanceOf(AbortSignal);
-  finish?.({ ...authResult.user, avatar_key: "0123abcd0123abcd" });
+  reply.resolve({ ...authResult.user, avatar_key: "0123abcd0123abcd" });
   expect(await screen.findByText("Avatar updated.")).toHaveAttribute("role", "status");
   expect(reloadUser).toHaveBeenCalledOnce();
   expect(onChanged).toHaveBeenCalledOnce();

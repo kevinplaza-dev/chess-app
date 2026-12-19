@@ -1,15 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthSession } from "../auth/session";
 import { userSchema } from "../types/api";
-import { authResult, json, mockServer } from "./fixtures";
+import { authResult, deferred, FakeBroadcastChannel, json, mockServer, stubFetch, withCsrf } from "./fixtures";
 
 beforeEach(() => { vi.stubGlobal("BroadcastChannel", undefined); });
 
 describe("authentication session", () => {
   it("shares one refresh request among simultaneous callers", async () => {
-    const fetchMock = vi.fn<typeof fetch>(async (input) => String(input).endsWith("/csrf")
-      ? json({ csrf_token: "test-csrf" }) : json(authResult));
-    vi.stubGlobal("fetch", fetchMock);
+    const fetchMock = stubFetch(withCsrf(() => json(authResult)));
     const session = new AuthSession();
     await Promise.all([session.restore(), session.restore(), session.restore()]);
     expect(fetchMock.mock.calls.filter(([path]) => String(path).endsWith("/refresh"))).toHaveLength(1);
@@ -44,16 +42,13 @@ describe("authentication session", () => {
 
   it("refreshes once and retries an API request after an expired access token", async () => {
     let attempts = 0;
-    const fetchMock = vi.fn<typeof fetch>(async (input) => {
-      const path = String(input);
-      if (path.endsWith("/csrf")) return json({ csrf_token: "test-csrf" });
+    const fetchMock = stubFetch(withCsrf(path => {
       if (path.endsWith("/me")) {
         attempts += 1;
         return attempts === 1 ? json({ detail: "Expired" }, 401) : json(authResult.user);
       }
       return json({ ...authResult, access_token: path.endsWith("/refresh") ? "new-token" : "old-token" });
-    });
-    vi.stubGlobal("fetch", fetchMock);
+    }));
     const session = new AuthSession();
     await session.login({ email: "kevin@example.com", password: "a safe passphrase" });
     expect((await session.authorized("/auth/me", userSchema)).username).toBe("kevin");
@@ -90,16 +85,15 @@ describe("authentication session", () => {
     const fetchMock = mockServer();
     const session = new AuthSession();
     await session.login({ email: "kevin@example.com", password: "a safe passphrase" });
-    let complete = (_response: Response): void => { throw new Error("Not initialized"); };
-    const delayed = new Promise<Response>((resolve) => { complete = resolve; });
+    const delayed = deferred<Response>();
     fetchMock.mockImplementation(async (input) => {
-      if (String(input).endsWith("/me")) return delayed;
+      if (String(input).endsWith("/me")) return delayed.promise;
       if (String(input).endsWith("/csrf")) return json({ csrf_token: "test-csrf" });
       return json({ message: "Signed out" });
     });
     const privateRequest = session.authorized("/auth/me", userSchema);
     await session.logout();
-    complete(json(authResult.user));
+    delayed.resolve(json(authResult.user));
     await expect(privateRequest).rejects.toThrow("Your session changed");
     expect(session.getSnapshot().status).toBe("anonymous");
   });
@@ -108,64 +102,55 @@ describe("authentication session", () => {
     const fetchMock = mockServer();
     const session = new AuthSession();
     await session.login({ email: "kevin@example.com", password: "a safe passphrase" });
-    let complete = (_response: Response): void => { throw new Error("Not initialized"); };
-    const delayed = new Promise<Response>((resolve) => { complete = resolve; });
+    const delayed = deferred<Response>();
     fetchMock.mockImplementation(async (input) => {
       const path = String(input);
       if (path.endsWith("/csrf")) return json({ csrf_token: "test-csrf" });
-      if (path.endsWith("/me")) return delayed;
+      if (path.endsWith("/me")) return delayed.promise;
       return json({ ...authResult, user: { ...authResult.user, username: "second_player" } });
     });
     const oldRequest = session.authorized("/auth/me", userSchema);
     await session.login({ email: "second@example.com", password: "another passphrase" });
-    complete(json({ detail: "Expired" }, 401));
+    delayed.resolve(json({ detail: "Expired" }, 401));
     await expect(oldRequest).rejects.toThrow("Your session changed");
     expect(session.getSnapshot().user?.username).toBe("second_player");
     expect(fetchMock.mock.calls.filter(([path]) => String(path).endsWith("/refresh"))).toHaveLength(0);
   });
 
   it("reuses an already refreshed token when a second 401 arrives late", async () => {
-    let finishSecond = (_response: Response): void => { throw new Error("Not initialized"); };
-    const delayed = new Promise<Response>((resolve) => { finishSecond = resolve; });
-    const fetchMock = vi.fn<typeof fetch>(async (input, options) => {
-      const path = String(input);
-      if (path.endsWith("/csrf")) return json({ csrf_token: "test-csrf" });
+    const second = deferred<Response>();
+    const fetchMock = stubFetch(withCsrf((path, options) => {
       if (path.endsWith("/login")) return json({ ...authResult, access_token: "old-token" });
       if (path.endsWith("/refresh")) return json({ ...authResult, access_token: "new-token" });
       if (new Headers(options?.headers).get("Authorization") === "Bearer new-token") {
         return json(authResult.user);
       }
-      return path.endsWith("/second") ? delayed : json({ detail: "Expired" }, 401);
-    });
-    vi.stubGlobal("fetch", fetchMock);
+      return path.endsWith("/second") ? second.promise : json({ detail: "Expired" }, 401);
+    }));
     const session = new AuthSession();
     await session.login({ email: "kevin@example.com", password: "a safe passphrase" });
-    const first = session.authorized("/first", userSchema);
-    const second = session.authorized("/second", userSchema);
-    await first;
-    finishSecond(json({ detail: "Expired" }, 401));
-    await second;
+    const firstRequest = session.authorized("/first", userSchema);
+    const secondRequest = session.authorized("/second", userSchema);
+    await firstRequest;
+    second.resolve(json({ detail: "Expired" }, 401));
+    await secondRequest;
     expect(fetchMock.mock.calls.filter(([path]) => String(path).endsWith("/refresh"))).toHaveLength(1);
   });
 
   it("fails locally instead of sending an empty token after another request signed the user out", async () => {
-    let finishSecond = (_response: Response): void => { throw new Error("Not initialized"); };
-    const delayed = new Promise<Response>((resolve) => { finishSecond = resolve; });
-    const fetchMock = vi.fn<typeof fetch>(async (input) => {
-      const path = String(input);
-      if (path.endsWith("/csrf")) return json({ csrf_token: "test-csrf" });
+    const delayed = deferred<Response>();
+    const fetchMock = stubFetch(withCsrf(path => {
       if (path.endsWith("/login")) return json(authResult);
-      if (path.endsWith("/second")) return delayed;
+      if (path.endsWith("/second")) return delayed.promise;
       return json({ detail: "Expired" }, 401);
-    });
-    vi.stubGlobal("fetch", fetchMock);
+    }));
     const session = new AuthSession();
     await session.login({ email: "kevin@example.com", password: "a safe passphrase" });
     const second = session.authorized("/second", userSchema);
     // The first request's 401 and failed refresh clear the token while the second is still in flight.
     await expect(session.authorized("/first", userSchema)).rejects.toMatchObject({ status: 401 });
     expect(session.getSnapshot().status).toBe("anonymous");
-    finishSecond(json({ detail: "Expired" }, 401));
+    delayed.resolve(json({ detail: "Expired" }, 401));
     await expect(second).rejects.toMatchObject({ status: 401, message: "Please sign in again." });
     const authHeaders = fetchMock.mock.calls.map(([, options]) => new Headers(options?.headers).get("Authorization"));
     expect(authHeaders).not.toContain("Bearer ");
@@ -173,20 +158,8 @@ describe("authentication session", () => {
   });
 
   it("synchronizes login and logout between tabs without broadcasting tokens", async () => {
-    const messages: unknown[] = [];
-    class Channel {
-      static instances = new Set<Channel>();
-      onmessage: ((event: MessageEvent<unknown>) => void) | null = null;
-      constructor() { Channel.instances.add(this); }
-      postMessage(data: unknown): void {
-        messages.push(data);
-        for (const channel of Channel.instances) {
-          if (channel !== this) queueMicrotask(() => channel.onmessage?.(new MessageEvent("message", { data })));
-        }
-      }
-      close(): void { Channel.instances.delete(this); }
-    }
-    vi.stubGlobal("BroadcastChannel", Channel);
+    const posted = vi.spyOn(FakeBroadcastChannel.prototype, "postMessage");
+    vi.stubGlobal("BroadcastChannel", FakeBroadcastChannel);
     mockServer();
     const first = new AuthSession();
     const second = new AuthSession();
@@ -198,7 +171,7 @@ describe("authentication session", () => {
       await vi.waitFor(() => expect(second.getSnapshot().status).toBe("authenticated"));
       await first.logout();
       await vi.waitFor(() => expect(second.getSnapshot().status).toBe("anonymous"));
-      expect(messages).toEqual([{ type: "changed" }, { type: "changed" }]);
+      expect(posted.mock.calls).toEqual([[{ type: "changed" }], [{ type: "changed" }]]);
     } finally {
       stopFirst();
       stopSecond();

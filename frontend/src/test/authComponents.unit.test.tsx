@@ -6,8 +6,7 @@ import { ApiError } from "../api/client";
 import { AuthForm } from "../components/AuthForm";
 import { Layout } from "../components/Layout";
 import { SessionStatus } from "../components/SessionStatus";
-import { authResult } from "./fixtures";
-import { deferred } from "./unitFixtures";
+import { authResult, deferred } from "./fixtures";
 
 type Status = "loading" | "anonymous" | "authenticated" | "error";
 const auth = vi.hoisted(() => ({
