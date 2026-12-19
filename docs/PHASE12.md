@@ -43,7 +43,9 @@ on profiles and beside the names in games, watch pages and replays.
   the game page links to their profile (not for computer games).
 - **Sign-in return paths.** After signing in from a redirect, the app may now
   return to `/leaderboard` (with its query) or `/players/{name}`, as well as
-  `/watch/{id}`.
+  `/watch/{id}`. Phase 13.1 added game rooms (`/games/{id}`, lowercase UUID
+  only) and made registering and the top-bar Sign in / Create account links
+  use the same list (`returnPaths` in `frontend/src/components/AuthForm.tsx`).
 - **Migration 0007 (`0007_profiles`).** New table `user_avatars` and index
   `ix_rating_changes_user_speed_created`. The `users.avatar_key` column
   already existed and is now filled in.
