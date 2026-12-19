@@ -73,7 +73,7 @@ checks they stay visible in forced colours. Computer, multiplayer and watch boar
 board CSS; the replay board's small-board rules are measured by `history-contrast.spec.ts`.
 All three run in every theme; to check one, pass its saved appearance JSON
 (`theme`, `pieces`, `effects`) in `APPEARANCE`. Start the disposable e2e stack first
-(`docker compose -f compose.e2e.yaml up -d --build --wait`), then from `frontend`:
+(`docker compose -p chess-e2e -f compose.e2e.yaml up -d --build --wait`), then from `frontend`:
 
 ```bash
 APPEARANCE='{"theme":"nitro","pieces":"classic","effects":false}' npx playwright test history-contrast
