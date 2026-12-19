@@ -204,17 +204,26 @@ npx playwright install chromium
 cd ..
 ```
 
-2. Build and start the e2e stack. It returns when every service is ready.
+2. Build and start the e2e stack. It returns when every service is ready. It
+   needs no `.env`: `compose.e2e.yaml` lists every setting it uses. The
+   `-p chess-e2e` keeps it in its own Compose project even though you
+   exported `COMPOSE_PROJECT_NAME` for the development stack.
 
 ```bash
 docker compose -p chess-e2e -f compose.e2e.yaml up -d --build --wait
 ```
 
-3. Run the browser tests. They cover the practice board, a timed game, history
+3. Run the browser tests. They cover the practice board, a timed game, room
+   invitations (a signed-out invitee signing in or creating an account from
+   the room link and landing back in the room, and an invitee arriving after
+   the 30-second first-move window and seeing the aborted room), history
    import and replay, history contrast, computer play, social play (watch
-   links, chat, draws, rematch, presence), profiles and avatars, and
-   leaderboard and profile contrast in every theme. They take about three
-   minutes. Expect **8 passed**<!-- COUNT -->. The last command returns to the project root.
+   links, chat, draws, rematch, presence), profiles and avatars, leaderboard
+   and profile contrast in every theme, and board contrast (coordinates,
+   selection, legal-move dots, capture rings, check, last move and the focus
+   ring, in Classic, Gilded and Nitro, light and dark). They take about five
+   to six minutes; the aborted-room test alone waits out the 30-second
+   window. Expect **14 passed**<!-- COUNT -->. The last command returns to the project root.
 
 ```bash
 cd frontend
@@ -228,7 +237,10 @@ cd ..
 
 4. Run the network smokes inside the e2e API container. Each ends with a line
    containing **passed**, except the computer smoke, which prints **Live
-   move** and **Hard reply** timings.
+   move** and **Hard reply** timings. The smokes create accounts and games,
+   so they refuse any API or origin URL that is not a loopback address
+   unless `SMOKE_ALLOW_REMOTE=1` is set; use that only for a disposable
+   server you own.
 
 ```bash
 docker compose -p chess-e2e -f compose.e2e.yaml exec api_e2e python scripts/wire_smoke.py
