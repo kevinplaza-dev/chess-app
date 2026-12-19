@@ -319,14 +319,13 @@ it("keeps a rematch error after the follow-up state sync until retry", async () 
   ws.receive({ type: "error", code: "rate_limited", message: "Too many requests", action: "rematch" });
   ws.receive(offered); // the server resends state after every error
   const controls = screen.getByRole("group", { name: "Game actions" }).parentElement!;
-  const first = within(controls).getByRole("alert");
-  expect(first).toHaveTextContent("Too many requests");
+  expect(within(controls).getByRole("alert")).toHaveTextContent("Too many requests");
   await userEvent.click(screen.getByRole("button", { name: "Accept rematch" }));
   expect(screen.queryByText("Too many requests")).toBeNull();
   ws.receive({ type: "error", code: "rate_limited", message: "Too many requests", action: "rematch" });
   ws.receive(offered);
-  // A repeated failure mounts a new alert so screen readers announce it again.
-  expect(within(controls).getByRole("alert")).not.toBe(first);
+  // The retry cleared it; the repeated failure shows it again (remounting is pinned by "mounts a new alert …").
+  expect(within(controls).getByRole("alert")).toHaveTextContent("Too many requests");
   ws.receive({ ...offered, activity_version: 1, rematch: { offer_from: null, game_id: null } });
   expect(screen.queryByText("Too many requests")).toBeNull();
 });
@@ -423,4 +422,136 @@ it("acks a pending message found in the reconnect history", async () => {
   expect(input).toHaveValue("");
   expect(screen.queryByRole("alert")).toBeNull();
   expect(chatFrames(next)).toHaveLength(0);
+});
+
+// Phase 13.1 review round 2
+
+// The backend accepts any 128-bit UUID (pydantic UUID, no version/variant check) and echoes it back.
+const anyUuid = "11111111-1111-1111-1111-111111111111";
+
+it("shows an opponent message whose request_id is a valid but non-RFC-variant UUID", async () => {
+  const ws = await renderGame();
+  ws.receive({ type: "chat", messages: [chatMessage(1, "hi", anyUuid, "b")] });
+  expect(within(screen.getByRole("region", { name: "Chat" })).getByText("hi")).toBeVisible();
+  expect(screen.queryByText("Invalid server message")).toBeNull();
+  expect(ws.readyState).toBe(FakeSocket.OPEN);
+});
+
+it("accepts a state frame whose move request_id is a non-RFC-variant UUID", async () => {
+  const ws = await renderGame();
+  ws.receive({ ...live, version: live.version + 1, moves: live.moves.map((m, i) => i === 0 ? { ...m, request_id: anyUuid } : m) });
+  expect(screen.queryByText("Invalid server message")).toBeNull();
+  expect(ws.readyState).toBe(FakeSocket.OPEN);
+});
+
+it("does not take a message without a request_id as this tab's ack", async () => {
+  const ws = await renderGame();
+  await userEvent.type(screen.getByLabelText("Message"), "mine{Enter}");
+  ws.receive({ type: "chat", messages: [{ id: 1, color: "w", text: "mine", sent_at: "2026-01-01T00:00:00Z" }] });
+  expect(screen.getByLabelText("Message")).toHaveValue("mine");
+});
+
+it("drops a stale move error once the game ends", async () => {
+  const start = { ...live, moves: [], version: 0 };
+  const ws = await renderGame(start);
+  await userEvent.click(screen.getByRole("button", { name: "e2, White pawn" }));
+  await userEvent.click(screen.getByRole("button", { name: "e4, empty, legal destination" }));
+  ws.receive({ type: "error", code: "conflict", message: "Not your turn", action: "move", request_id: "38a98108-a632-4446-816b-cc6bd08c1f86" });
+  ws.receive(start);
+  expect(screen.getByRole("alert")).toHaveTextContent("Not your turn");
+  ws.receive({ ...start, version: 1, result: "0-1", status: "finished", termination: "resignation", position: { ...position, legal_moves: [] } });
+  expect(screen.queryByText("Not your turn")).toBeNull();
+});
+
+it("drops a resign error once the game ends", async () => {
+  const ws = await renderGame();
+  await userEvent.click(screen.getByRole("button", { name: "Resign" }));
+  await userEvent.click(screen.getByRole("button", { name: "Confirm resignation" }));
+  ws.receive({ type: "error", code: "rate_limited", message: "Slow down.", action: "resign" });
+  ws.receive(live);
+  expect(screen.getByRole("alert")).toHaveTextContent("Slow down.");
+  ws.receive(ended);
+  expect(screen.queryByText("Slow down.")).toBeNull();
+});
+
+it("drops a draw error once the draw offer changes", async () => {
+  const ws = await renderGame();
+  await userEvent.click(screen.getByRole("button", { name: "Offer draw" }));
+  ws.receive({ type: "error", code: "rate_limited", message: "Slow down.", action: "draw" });
+  ws.receive(live);
+  expect(screen.getByRole("alert")).toHaveTextContent("Slow down.");
+  ws.receive({ ...live, activity_version: 1, draw_offer: "b" });
+  expect(screen.queryByText("Slow down.")).toBeNull();
+});
+
+it("mounts a new alert when the same action error repeats", async () => {
+  const ws = await renderGame(offered);
+  await userEvent.click(screen.getByRole("button", { name: "Accept rematch" }));
+  const failure = { type: "error", code: "rate_limited", message: "Too many requests", action: "rematch" };
+  ws.receive(failure);
+  ws.receive(offered);
+  const first = screen.getByText("Too many requests");
+  ws.receive(failure); // no retry click in between: the message stays, only the attempt changes
+  expect(screen.getByText("Too many requests")).not.toBe(first);
+});
+
+it("clears an action error when the player moves", async () => {
+  const ws = await renderGame();
+  await userEvent.click(screen.getByRole("button", { name: "Offer draw" }));
+  ws.receive({ type: "error", code: "rate_limited", message: "Slow down.", action: "draw" });
+  ws.receive(live);
+  expect(screen.getByRole("alert")).toHaveTextContent("Slow down.");
+  await userEvent.click(screen.getByRole("button", { name: "e2, White pawn" }));
+  await userEvent.click(screen.getByRole("button", { name: "e4, empty, legal destination" }));
+  expect(screen.queryByText("Slow down.")).toBeNull();
+});
+
+it("shows an error for an unknown action in the page banner, not the action row", async () => {
+  const ws = await renderGame();
+  ws.receive({ type: "error", code: "invalid", message: "Unknown frame", action: "spectate" });
+  expect(screen.getByRole("alert")).toHaveClass("error-banner");
+  expect(screen.queryByRole("button", { name: "Dismiss" })).toBeNull();
+});
+
+it("ignores a chat error for an older request than the one pending", async () => {
+  countUuids();
+  const ws = await renderGame();
+  await userEvent.type(screen.getByLabelText("Message"), "hi{Enter}");
+  ws.receive({ type: "error", code: "rate_limited", message: "Slow down a little.", action: "chat", request_id: uuid(9) });
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+});
+
+it("clears the chat error when the message is confirmed after all", async () => {
+  countUuids();
+  const ws = await renderGame();
+  await userEvent.type(screen.getByLabelText("Message"), "hi{Enter}");
+  ws.receive({ type: "error", code: "unavailable", message: "Try again.", action: "chat", request_id: uuid(0) });
+  expect(screen.getByRole("alert")).toHaveTextContent("Try again.");
+  ws.receive({ type: "chat", messages: [chatMessage(1, "hi", uuid(0))] });
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("keeps a retyped identical draft when the first send is confirmed", async () => {
+  countUuids();
+  const ws = await renderGame();
+  const input = screen.getByLabelText("Message");
+  await userEvent.type(input, "gg{Enter}");
+  await userEvent.clear(input);
+  await userEvent.type(input, "gg");
+  ws.receive({ type: "chat", messages: [chatMessage(1, "gg", uuid(0))] });
+  expect(input).toHaveValue("gg");
+});
+
+it("redirects an uppercase room link to the lowercase room and loads it", async () => {
+  renderAt(`/games/${gameId.toUpperCase()}`);
+  const ws = await FakeSocket.opened();
+  ws.receive(live);
+  expect(screen.getByRole("heading", { name: "White to move" })).toBeVisible();
+});
+
+it("passes the lowercase room as the return path for an uppercase room link", async () => {
+  renderSignedOut(`/games/${gameId.toUpperCase()}`);
+  await userEvent.click(screen.getByRole("link", { name: "Sign in to play" }));
+  expect(screen.getByTestId("login-from")).toHaveTextContent(`/games/${gameId}`);
 });

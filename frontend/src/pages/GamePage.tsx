@@ -6,6 +6,7 @@ import { outcomeFor, playOutcomeMusic, primeOutcomeAudio, useMusicPrefs } from "
 import { openGameSocket } from "../api/gameSocket";
 import { useAuth } from "../auth/AuthProvider";
 import { errorMessage } from "../auth/session";
+import { isReturnPath } from "../components/AuthForm";
 import { Avatar } from "../components/Avatar";
 import { Chessboard } from "../components/Chessboard";
 import { formatClock, GameClock } from "../components/GameClock";
@@ -21,18 +22,21 @@ export { gameStateSchema };
 const difficulties = { 1: "Easy", 2: "Medium", 3: "Hard" };
 const colorSchema = z.enum(["w", "b"]);
 type GameState = GameStateFrame & { receivedAt: number };
-type Action = "move" | "chat" | "draw" | "resign" | "rematch";
+const ACTIONS = ["move", "chat", "draw", "resign", "rematch"] as const;
+type Action = typeof ACTIONS[number];
+const isAction = (value: string | null | undefined): value is Action => ACTIONS.some(action => action === value);
 const FOCUSABLE = "button:not(:disabled), a[href]";
 
-/** What changes once the action behind an error succeeds, which clears that error. Move errors wait for a retry or Dismiss. */
+/**
+ * What changes once the action behind an error succeeds, which clears that error.
+ * Move and resign errors last until the game ends (or a retry or Dismiss); chat errors live in the chat.
+ */
 function progressMark(action: Action, state: GameStateFrame | null): string {
   if (!state) return "";
   if (action === "draw") return `${state.draw_offer}/${state.result}`;
   if (action === "rematch") return `${state.rematch?.offer_from}/${state.rematch?.game_id}`;
-  return action === "resign" ? state.result : "";
+  return state.result;
 }
-const isAction = (value: string | null | undefined): value is Action =>
-  value === "move" || value === "chat" || value === "draw" || value === "resign" || value === "rematch";
 
 /** True when nothing useful holds focus: the body, a removed node or a control that just became disabled. */
 function focusLost(container: HTMLElement | null): boolean {
@@ -124,9 +128,11 @@ function GameSetup() {
 export function GamePage() {
   const { id } = useParams();
   const { user, status } = useAuth();
+  // The server sends lowercase ids; an uppercase link would never match its state frames.
+  if (id && id !== id.toLowerCase()) return <Navigate replace to={`/games/${id.toLowerCase()}`} />;
   if (status === "loading" || status === "error") return <SessionStatus />;
   if (!user) return <section className="practice page-width"><h1>Online rooms</h1><Link to="/login"
-    state={id && z.uuid().safeParse(id).success ? { from: `/games/${id}` } : undefined}>Sign in to play</Link></section>;
+    state={isReturnPath(`/games/${id}`) ? { from: `/games/${id}` } : undefined}>Sign in to play</Link></section>;
   if (!id) return <GameSetup key={user.id} />;
   // A rematch navigates to a new id; keying resets every piece of per-game state.
   return <GameRoom key={`${user.id}-${id}`} id={id} />;
@@ -217,7 +223,7 @@ function GameRoom({ id }: { id: string }) {
   const [chatBusy, setChatBusy] = useState(false);
   // The last message the server has not confirmed; a resend of the same text reuses its request_id.
   const chatRequest = useRef<{ id: string; text: string } | null>(null);
-  const [chatConfirmed, setChatConfirmed] = useState<{ text: string } | null>(null);
+  const [chatConfirmed, setChatConfirmed] = useState(0);
   // Kept through the state frame the server sends after every error; `attempt` remounts the alert so repeats are announced.
   const [actionError, setActionError] = useState<{ action: Action; message: string; attempt: number; mark: string } | null>(null);
   const errorAttempt = useRef(0);
@@ -274,17 +280,15 @@ function GameRoom({ id }: { id: string }) {
       setActionError(current => current && progressMark(current.action, next) !== current.mark ? null : current);
     }
     function receiveChat(messages: ChatMessage[]) {
-      const color = latest.current?.color;
       setChat(previous => {
         const last = previous.at(-1)?.id ?? -1;
         const fresh = messages.filter(message => message.id > last).sort((a, b) => a.id - b.id);
         return fresh.length ? [...previous, ...fresh].slice(-200) : previous;
       });
       const request = chatRequest.current;
-      // Only this tab's own request_id confirms its send (live or in reconnect history); without one, fall back to colour and text.
-      if (request && messages.some(message => message.request_id
-        ? message.request_id === request.id : message.color === color && message.text === request.text)) {
-        chatRequest.current = null; endChatWait(); setChatError(null); setChatConfirmed({ text: request.text });
+      // Only this tab's own request_id confirms its send (live or in reconnect history).
+      if (request && messages.some(message => message.request_id === request.id)) {
+        chatRequest.current = null; endChatWait(); setChatError(null); setChatConfirmed(count => count + 1);
       }
     }
     const stop = openGameSocket({

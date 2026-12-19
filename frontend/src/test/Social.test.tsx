@@ -299,14 +299,14 @@ describe("chat", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Slow down.");
     expect(input).toHaveValue("gg 👍");
     await userEvent.click(screen.getByRole("button", { name: "Send" }));
-    ws.receive({ type: "chat", messages: [{ id: 7, color: "w", text: "gg 👍", sent_at: "2026-12-16T12:00:00Z" }] });
+    ws.receive({ type: "chat", messages: [{ id: 7, color: "w", text: "gg 👍", sent_at: "2026-12-16T12:00:00Z", request_id: "38a98108-a632-4446-816b-cc6bd08c1f86" }] });
     expect(input).toHaveValue("");
     expect(within(screen.getByRole("log")).getByText("gg 👍")).toBeVisible();
   });
 
   it("renders markup as text, ignores repeated ids and mutes the opponent locally", async () => {
     const ws = await renderGame();
-    const hostile = { id: 1, color: "b", text: "<img src=x onerror=alert(1)>", sent_at: "2026-12-16T12:00:00Z" };
+    const hostile = { id: 1, color: "b", text: "<img src=x onerror=alert(1)>", sent_at: "2026-12-16T12:00:00Z", request_id: "0b5c2f0e-8f43-4e43-9a7c-7b5a6d1e2f30" };
     ws.receive({ type: "chat", messages: [hostile] });
     ws.receive({ type: "chat", messages: [hostile, { ...hostile, id: 2, text: "hello" }] });
     const log = screen.getByRole("log");

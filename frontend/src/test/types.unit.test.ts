@@ -55,7 +55,7 @@ describe("resultHeading", () => {
 const seat = { username: "a", rating: null };
 const spectator = { ...state, activity_version: 0, status: "active", termination: null, white: seat, black: seat,
   position: { ...position, legal_moves: undefined }, moves: [] };
-const message = { id: 1, color: "b", text: "hi", sent_at: "now" };
+const message = { id: 1, color: "b", text: "hi", sent_at: "now", request_id: "11111111-1111-1111-1111-111111111111" };
 
 describe("schemas", () => {
   it.each<[string, boolean, z.ZodType, unknown]>([
@@ -71,6 +71,9 @@ describe("schemas", () => {
     ["a heartbeat", true, heartbeatFrameSchema, { type: "heartbeat" }],
     ["a chat frame as a heartbeat", false, heartbeatFrameSchema, { type: "chat", messages: [] }],
     ["a chat frame", true, chatFrameSchema, { type: "chat", messages: [message] }],
+    ["a chat message without a request_id", false, chatFrameSchema, { type: "chat", messages: [{ ...message, request_id: undefined }] }],
+    ["a chat message whose request_id is not a UUID", false, chatFrameSchema, { type: "chat", messages: [{ ...message, request_id: "1" }] }],
+    ["an error frame echoing any 128-bit UUID", true, errorFrameSchema, { type: "error", message: "Nope", request_id: "11111111-1111-1111-1111-111111111111" }],
     ["a chat frame over 200 messages", false, chatFrameSchema, { type: "chat", messages: Array(201).fill({ ...message, text: "", sent_at: "" }) }],
     ["an error frame", true, errorFrameSchema, { type: "error", message: "Nope" }],
     ["an error frame without a message", false, errorFrameSchema, { type: "error" }],

@@ -6,12 +6,12 @@ import { GameChat } from "../components/GameChat";
 
 type Props = ComponentProps<typeof GameChat>;
 const messages: Props["messages"] = [
-  { id: 1, color: "w", text: "Good luck!", sent_at: "2026-12-01T10:00:00Z" },
-  { id: 2, color: "b", text: "You too.", sent_at: "2026-12-01T10:00:05Z" },
+  { id: 1, color: "w", text: "Good luck!", sent_at: "2026-12-01T10:00:00Z", request_id: "0b5c2f0e-8f43-4e43-9a7c-7b5a6d1e2f31" },
+  { id: 2, color: "b", text: "You too.", sent_at: "2026-12-01T10:00:05Z", request_id: "0b5c2f0e-8f43-4e43-9a7c-7b5a6d1e2f32" },
 ];
 function chat(overrides: Partial<Props> = {}) {
   const props: Props = {
-    messages: [], color: "w", opponent: "grace", confirmed: null, sending: false, error: null,
+    messages: [], color: "w", opponent: "grace", confirmed: 0, sending: false, error: null,
     disabledReason: null, onSend: vi.fn(), ...overrides,
   };
   const view = render(<GameChat {...props} />);
@@ -69,10 +69,10 @@ describe("GameChat", () => {
 
   it("keeps the draft until the server confirms it, then clears it", async () => {
     const view = chat();
-    await userEvent.type(input(), "hello");
+    await userEvent.type(input(), "hello{Enter}");
     view.rerender({ sending: true });
     expect(input()).toHaveValue("hello");
-    view.rerender({ sending: false, confirmed: { text: "hello" } });
+    view.rerender({ sending: false, confirmed: 1 });
     expect(input()).toHaveValue("");
   });
 
@@ -108,8 +108,18 @@ describe("GameChat drafts", () => {
     await userEvent.type(input(), "hello{Enter}");
     view.rerender({ sending: true });
     await userEvent.type(input(), " there");
-    view.rerender({ sending: false, confirmed: { text: "hello" } });
+    view.rerender({ sending: false, confirmed: 1 });
     expect(input()).toHaveValue("hello there");
+  });
+
+  it("keeps a draft retyped to the same text while the sent message is in flight", async () => {
+    const view = chat();
+    await userEvent.type(input(), "hello{Enter}");
+    view.rerender({ sending: true });
+    await userEvent.clear(input());
+    await userEvent.type(input(), "hello");
+    view.rerender({ sending: false, confirmed: 1 });
+    expect(input()).toHaveValue("hello");
   });
 
   it("keeps focus in the form after sending with the button", async () => {
