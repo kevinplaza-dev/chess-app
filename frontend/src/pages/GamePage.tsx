@@ -183,13 +183,10 @@ function SpectatorPanel({ gameId, watchable, disabledReason }: { gameId: string;
       ? "Watching is on. Create a new link to get one you can share; the old link stops working."
       : "Watching is off. Create a link to let signed-in friends follow the game."}</p>}
     <div className="board-actions">
-      {watchable || key
-        ? <><button type="button" className="button-quiet" disabled={blocked} aria-describedby={describedBy}
-          onClick={() => { void change("POST"); }}>New link</button>
-          <button type="button" className="button-quiet" disabled={blocked} aria-describedby={describedBy}
-            onClick={() => { void change("DELETE"); }}>Turn off watching</button></>
-        : <button type="button" className="button-quiet" disabled={blocked} aria-describedby={describedBy}
-          onClick={() => { void change("POST"); }}>Create watch link</button>}
+      <button type="button" className="button-quiet" disabled={blocked} aria-describedby={describedBy}
+        onClick={() => { void change("POST"); }}>{watchable || key ? "New link" : "Create watch link"}</button>
+      {(watchable || key) && <button type="button" className="button-quiet" disabled={blocked} aria-describedby={describedBy}
+        onClick={() => { void change("DELETE"); }}>Turn off watching</button>}
     </div>
     {disabledReason && <p id="spectator-reason" className="board-hint">{disabledReason}</p>}
     <p className="board-hint" role="status">{copyStatus}</p>
