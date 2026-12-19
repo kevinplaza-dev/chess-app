@@ -2,18 +2,20 @@
 # database, the API on 127.0.0.1:8100 and Vite on 127.0.0.1:5180. It is its own
 # Compose project, so it runs beside the development stack and `down -v` here
 # never touches the development volume:
-#   docker compose -f compose.e2e.yaml up -d --build --wait
-#   docker compose -f compose.e2e.yaml down -v
-# It reads no .env file: every setting the API needs is listed below, so it starts
+#   docker compose -p chess-e2e -f compose.e2e.yaml up -d --build --wait
+#   docker compose -p chess-e2e -f compose.e2e.yaml down -v
+# It takes no env_file: every setting the API needs is listed below, so it starts
 # on a fresh clone and a developer's .env cannot change the behaviour under test.
+# Compose itself still reads ./.env, which matters only for COMPOSE_* variables
+# (nothing here is interpolated): a COMPOSE_PROJECT_NAME there or in the shell
+# overrides `name:` below, hence -p chess-e2e.
 name: chess-e2e
 
 x-api: &api
   # One image for migrate_e2e and api_e2e, built once (by api_e2e). No source
   # mount and no --reload: the image is the code under test.
   image: chess-e2e-api
-  # No env_file: these are all the settings it gets; the rest keep their defaults
-  # (backend/app/config.py).
+  # All the settings the API gets; the rest keep their defaults (backend/app/config.py).
   environment:
     APP_ENV: development
     DATABASE_URL: postgresql+psycopg://chess_e2e:e2e_only_password@db_e2e:5432/chess_e2e
