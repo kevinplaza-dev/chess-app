@@ -121,3 +121,5 @@
 }
 .action-error { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .action-error .field-error { margin: 0; }
+/* Errors in the room sidebar (actions, chat, spectators) keep the error colour over `.board-sidebar p`. */
+.board-sidebar .field-error { color: var(--error); }
