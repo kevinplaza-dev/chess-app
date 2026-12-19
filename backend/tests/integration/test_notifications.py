@@ -6,13 +6,10 @@ from uuid import uuid4
 
 import psycopg
 import pytest
-from sqlalchemy.engine import make_url
 
-from app.services.notifications import GameNotifications
-
-
-def dsn(url: str) -> str:
-    return make_url(url).set(drivername="postgresql").render_as_string(hide_password=False)
+from app.services import notifications as notifications_module
+from app.services.notifications import GameNotifications, psycopg_dsn
+from tests.integration.helpers import cancel
 
 
 async def listener_pid(connection: psycopg.AsyncConnection[tuple[int]], not_pid: int = 0) -> int:
@@ -31,15 +28,16 @@ async def listener_pid(connection: psycopg.AsyncConnection[tuple[int]], not_pid:
 
 
 async def test_listener_skips_bad_payloads_and_resyncs_after_reconnecting(
-    test_database_url: str, caplog: pytest.LogCaptureFixture
+    test_database_url: str, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setattr(notifications_module, "RECONNECT_SECONDS", 0)
     notifications = GameNotifications()
     game_id = uuid4()
     changed = notifications.subscribe(game_id)
     task = asyncio.create_task(notifications.listen(test_database_url))
     try:
         async with await psycopg.AsyncConnection.connect(
-            dsn(test_database_url), autocommit=True
+            psycopg_dsn(test_database_url), autocommit=True
         ) as connection:
             pid = await listener_pid(connection)
             for payload in ("not-a-uuid", "", str(uuid4()), str(game_id)):
@@ -58,8 +56,6 @@ async def test_listener_skips_bad_payloads_and_resyncs_after_reconnecting(
             assert "reconnecting" in caplog.text
             assert not task.done()
     finally:
-        task.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await task
+        await cancel(task)
     notifications.unsubscribe(game_id, changed)
     assert notifications.subscribers == {}

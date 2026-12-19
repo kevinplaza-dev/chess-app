@@ -4,26 +4,12 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
-from pydantic import SecretStr, ValidationError
+from pydantic import ValidationError
 
 from app.config import DEFAULT_REGISTER_RATE_LIMIT_PER_HOUR, Settings
 from app.db.session import get_session
 from app.main import create_app
-
-UNIT_DATABASE_URL = "postgresql+psycopg://test:test@127.0.0.1:1/chess_test"
-ORIGIN = "http://localhost:5173"
-
-
-def make_settings(**overrides: Any) -> Settings:
-    values: dict[str, Any] = {
-        "database_url": SecretStr(UNIT_DATABASE_URL),
-        "jwt_secret": SecretStr("unit-test-key-that-is-never-used-for-production-123456"),
-        "app_env": "test",
-        "bcrypt_rounds": 4,
-        "cors_origins": [ORIGIN],
-        **overrides,
-    }
-    return Settings(_env_file=None, **values)
+from tests.helpers import ORIGIN, make_settings
 
 
 def production(**overrides: Any) -> Settings:
@@ -38,9 +24,8 @@ def test_default_is_ten_per_hour() -> None:
     assert production().register_rate_limit_per_hour == 10
 
 
-@pytest.mark.parametrize("env", ["development", "test"])
-def test_disposable_stacks_may_raise_the_limit(env: str) -> None:
-    rounds = 4 if env == "test" else 12
+@pytest.mark.parametrize(("env", "rounds"), [("development", 12), ("test", 4)])
+def test_disposable_stacks_may_raise_the_limit(env: str, rounds: int) -> None:
     settings = make_settings(app_env=env, bcrypt_rounds=rounds, register_rate_limit_per_hour=1000)
     assert settings.register_rate_limit_per_hour == 1000
 
@@ -50,18 +35,15 @@ def test_environment_variable_is_read(monkeypatch: pytest.MonkeyPatch) -> None:
     assert make_settings().register_rate_limit_per_hour == 250
 
 
-@pytest.mark.parametrize("value", [11, 1000])
-def test_production_rejects_a_raised_limit(value: int) -> None:
-    with pytest.raises(ValidationError, match="REGISTER_RATE_LIMIT_PER_HOUR"):
-        production(register_rate_limit_per_hour=value)
-
-
-def test_production_rejects_a_raised_limit_from_the_environment(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize(("value", "from_env"), [(11, False), (1000, False), (1000, True)])
+def test_production_rejects_a_raised_limit(
+    monkeypatch: pytest.MonkeyPatch, value: int, from_env: bool
 ) -> None:
-    monkeypatch.setenv("REGISTER_RATE_LIMIT_PER_HOUR", "1000")
+    if from_env:
+        monkeypatch.setenv("REGISTER_RATE_LIMIT_PER_HOUR", str(value))
+    overrides = {} if from_env else {"register_rate_limit_per_hour": value}
     with pytest.raises(ValidationError, match="REGISTER_RATE_LIMIT_PER_HOUR"):
-        production()
+        production(**overrides)
 
 
 def test_production_may_lower_the_limit() -> None:

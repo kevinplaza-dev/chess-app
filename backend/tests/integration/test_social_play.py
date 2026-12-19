@@ -14,12 +14,14 @@ from app.services.chat import post_message
 from app.services.clocks import database_now, sweep_once
 from app.services.games import locked_game, rematch
 from tests.integration.helpers import (
+    HISTORY,
     bearer,
     both,
     connect,
     create,
     error,
     execute,
+    expire_turn,
     frame,
     game_row,
     move,
@@ -33,8 +35,6 @@ from tests.integration.helpers import (
     sockets,
     user_id,
 )
-
-HISTORY = "/api/v1/history"
 
 
 def finished_room(client: TestClient) -> tuple[str, str, str]:
@@ -191,18 +191,11 @@ def test_flag_beats_draw_accept_and_sweep_clears_offer(auth_client: TestClient) 
             both(w, b)
             w.send_json({"type": "draw", "action": "offer"})
             both(w, b)
-            execute(
-                "UPDATE games SET turn_started_at=clock_timestamp()-interval '11 minutes' "
-                "WHERE id=:id",
-                id=game[0],
-            )
+            expire_turn(game[0])
             if accept:
                 b.send_json({"type": "draw", "action": "accept"})
                 # The clock worker may finish the game first; either way the flag wins.
-                while (message := b.receive_json())["type"] == "state":
-                    pass
-                assert message["code"] == "ended"
-                state = frame(b)
+                state = error(b, "ended", skip_states=True)
             else:
                 assert auth_client.portal is not None
                 auth_client.portal.call(sweep_once, auth_client.app.state.database)

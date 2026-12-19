@@ -4,16 +4,23 @@ Test modules import from here, never from each other. The auth_client fixture al
 sends the allowed Origin on every request, WebSocket upgrades included.
 """
 
+import asyncio
 import os
 from collections.abc import Iterator
 from contextlib import contextmanager
+from itertools import count
+from types import ModuleType, SimpleNamespace
 from typing import Any
 from uuid import UUID, uuid4
 
+import pytest
 from fastapi.testclient import TestClient
 from httpx2 import Response
 from sqlalchemy import create_engine, text
 from starlette.testclient import WebSocketTestSession
+from starlette.websockets import WebSocketDisconnect
+
+HISTORY = "/api/v1/history"
 
 # Database
 
@@ -90,6 +97,29 @@ def set_rating(
     )
 
 
+def expire_turn(game_id: str) -> None:
+    """The side on move has an expired clock; the database clock decides."""
+    execute(
+        "UPDATE games SET turn_started_at=clock_timestamp()-interval '11 minutes' WHERE id=:id",
+        id=game_id,
+    )
+
+
+# Async and time
+
+
+async def cancel(task: asyncio.Task[Any]) -> None:
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+
+def fast_clock(monkeypatch: pytest.MonkeyPatch, module: ModuleType) -> None:
+    """Only `module`'s clock jumps 20 s per reading, so heartbeats need no real waiting."""
+    ticks = count(step=20)
+    monkeypatch.setattr(module, "time", SimpleNamespace(monotonic=lambda: next(ticks)))
+
+
 # HTTP
 
 
@@ -115,6 +145,10 @@ def register(client: TestClient, name: str) -> str:
     )
     assert response.status_code == 201, response.text
     return str(response.json()["access_token"])
+
+
+def login(client: TestClient, name: str, password: str = "Long-password-123") -> Response:
+    return mutation(client, "login", {"email": f"{name}@example.com", "password": password})
 
 
 def player(client: TestClient, name: str) -> str:
@@ -170,6 +204,29 @@ def board(client: TestClient, token: str | None = None, **params: Any) -> dict[s
     return dict(response.json())
 
 
+def history(client: TestClient, token: str, **params: Any) -> dict[str, Any]:
+    response = client.get(HISTORY, params=params, headers=bearer(token))
+    assert response.status_code == 200, response.text
+    return dict(response.json())
+
+
+# Sockets
+
+
+def send_raw(ws: WebSocketTestSession, payload: str | bytes) -> None:
+    if isinstance(payload, bytes):
+        ws.send_bytes(payload)
+    else:
+        ws.send_text(payload)
+
+
+def closed_with(ws: WebSocketTestSession, code: int) -> None:
+    with pytest.raises(WebSocketDisconnect) as closed:
+        while True:
+            ws.receive_json()
+    assert closed.value.code == code
+
+
 # Player socket
 
 
@@ -190,8 +247,15 @@ def frame(ws: WebSocketTestSession, kind: str = "state") -> dict[str, Any]:
     return dict(message)
 
 
-def error(ws: WebSocketTestSession, code: str) -> dict[str, Any]:
-    message = frame(ws, "error")
+def error(ws: WebSocketTestSession, code: str, *, skip_states: bool = False) -> dict[str, Any]:
+    """Expect an error frame, then return the resynchronising state that follows it.
+
+    skip_states first skips states the clock worker may have pushed ahead of the error.
+    """
+    message = ws.receive_json()
+    while skip_states and message["type"] == "state":
+        message = ws.receive_json()
+    assert message["type"] == "error", message
     assert message["code"] == code, message
     assert message["message"]
     return frame(ws)

@@ -15,6 +15,7 @@ from app.services import clocks, presence
 from app.services.clocks import sweep_once
 from tests.integration.helpers import (
     bearer,
+    cancel,
     connect,
     create,
     execute,
@@ -397,7 +398,5 @@ async def test_a_failing_refresh_is_logged_and_retried(
         while len(attempts) < 3:
             await asyncio.sleep(0)
     assert not task.done()
-    task.cancel()
-    with pytest.raises(asyncio.CancelledError):
-        await task
+    await cancel(task)
     assert caplog.text.count("Presence refresh failed") >= 2

@@ -7,26 +7,18 @@ from typing import Any, cast
 
 import bcrypt
 import pytest
-from pydantic import SecretStr
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import Settings
 from app.db.models import Game, GameStatus
 from app.services.clocks import database_now
 from app.services.ratings import settle_ratings
 from app.services.security import AuthError, Security
+from tests.helpers import make_settings
 
 
 @pytest.fixture
 def security() -> Security:
-    return Security(
-        Settings(
-            database_url=SecretStr("postgresql+psycopg://test:test@localhost/chess_test"),
-            app_env="test",
-            bcrypt_rounds=4,
-            _env_file=None,
-        )
-    )
+    return Security(make_settings())
 
 
 @pytest.mark.parametrize("encoded", ["", "not-a-bcrypt-hash", "$2b$04$" + "x" * 53, "é" * 60])
