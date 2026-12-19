@@ -31,14 +31,14 @@
   --board-frame: #8a6512;
   --board-coord-light: #5a420c;
   --board-coord-dark: #241a05;
-  --board-coord-strong: #241a05;
   --board-last: #fff1b866;
   --board-last-outline: #2b1f08;
   --board-selected: #2b1f08;
   --board-check: #b3261e;
   --board-focus: #241a05;
-  --board-dot: #3a2a0880;
-  --board-ring: #3a2a0899;
+  --board-ink: #241a05;
+  --board-dot: #241a05cc;
+  --board-ring: #241a05cc;
   --board-backdrop: #1d150699;
   --piece-white-fill: #fffaf0;
   --piece-white-stroke: #3a2a08;
@@ -87,14 +87,14 @@
   --board-frame: #a78bfa;
   --board-coord-light: #2a1a66;
   --board-coord-dark: #ffffff;
-  --board-coord-strong: #ffffff;
   --board-last: #c026d366;
   --board-last-outline: #1e1147;
   --board-selected: #67e8f9;
   --board-check: #ff4d6d;
   --board-focus: #0b0720;
-  --board-dot: #1e1147a0;
-  --board-ring: #1e1147b0;
+  --board-ink: #0b0720;
+  --board-dot: #0b0720e6;
+  --board-ring: #0b0720e6;
   --board-backdrop: #05030dcc;
   --piece-white-fill: #faf8ff;
   --piece-white-stroke: #1e1147;
@@ -129,7 +129,7 @@
 /* ---------- Animated effects ---------- */
 @keyframes fx-spin { to { --fx-angle: 360deg; } }
 @keyframes fx-float { 50% { transform: translateY(-6%) scale(1.06); } }
-@keyframes fx-pulse { 50% { transform: scale(1.35); opacity: .75; } }
+@keyframes fx-pulse { 50% { transform: scale(1.35); } }
 @keyframes fx-sheen { 0%, 70% { transform: translateX(-120%) skewX(-18deg); } 100% { transform: translateX(220%) skewX(-18deg); } }
 @keyframes fx-name { to { background-position: 200% 50%; } }
 
