@@ -17,10 +17,14 @@ const returnPaths = [
   /^\/players\/[A-Za-z0-9_]{3,24}$/,
 ];
 
-/** Where to go after signing in: only a same-site path handed over by a redirect (see returnPaths). */
+/** Whether a path may be handed to sign-in as `state.from` and followed afterwards (see returnPaths). */
+export const isReturnPath = (path: unknown): path is string =>
+  typeof path === "string" && returnPaths.some((pattern) => pattern.test(path));
+
+/** Where to go after signing in: only a same-site path handed over by a redirect. */
 function returnPath(state: unknown): string {
   const from = typeof state === "object" && state !== null && "from" in state ? state.from : null;
-  return typeof from === "string" && returnPaths.some((pattern) => pattern.test(from)) ? from : "/";
+  return isReturnPath(from) ? from : "/";
 }
 
 export function AuthForm({ mode }: { mode: "login" | "register" }) {

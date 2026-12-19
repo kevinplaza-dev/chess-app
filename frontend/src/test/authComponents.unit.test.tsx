@@ -258,6 +258,34 @@ describe("Layout", () => {
     expect(nav.getByRole("button", { name: "Sign out" })).toBeEnabled();
   });
 
+  function From() {
+    const from = (useLocation().state as { from?: string } | null)?.from;
+    return <h1 tabIndex={-1}>From {from ?? "nowhere"}</h1>;
+  }
+  function layoutWithAuth(path: string) {
+    render(<MemoryRouter initialEntries={[path]}><Routes><Route element={<Layout />}>
+      <Route path="/login" element={<From />} />
+      <Route path="/register" element={<From />} />
+      <Route path="*" element={<h1 tabIndex={-1}>Page</h1>} />
+    </Route></Routes></MemoryRouter>);
+    return within(screen.getByRole("navigation", { name: "Main navigation" }));
+  }
+
+  it.each(["Sign in", "Create account"])("hands a room invite to %s in the header", async (name) => {
+    await userEvent.click(layoutWithAuth(`/games/${gameId}`).getByRole("link", { name }));
+    expect(screen.getByRole("heading", { name: `From /games/${gameId}` })).toBeInTheDocument();
+  });
+
+  it("hands the leaderboard query to Sign in in the header", async () => {
+    await userEvent.click(layoutWithAuth("/leaderboard?speed=rapid&page=2").getByRole("link", { name: "Sign in" }));
+    expect(screen.getByRole("heading", { name: "From /leaderboard?speed=rapid&page=2" })).toBeInTheDocument();
+  });
+
+  it("hands no return path from a page that is not allowed", async () => {
+    await userEvent.click(layoutWithAuth("/practice").getByRole("link", { name: "Sign in" }));
+    expect(screen.getByRole("heading", { name: "From nowhere" })).toBeInTheDocument();
+  });
+
   it("offers a skip link to the main content", () => {
     layout("/");
     expect(screen.getByRole("link", { name: "Skip to content" })).toHaveAttribute("href", "#main-content");
