@@ -67,8 +67,10 @@ read-only replays never slide. Animate only `transform`, `opacity`, `filter` or 
 `frontend/e2e/history-contrast.spec.ts` (a Playwright test) measures text, coordinates, pieces and
 square indicators in light and dark schemes, and `frontend/e2e/profile-contrast.spec.ts` checks the
 leaderboard and profile pages. `frontend/e2e/board-contrast.spec.ts` measures every board indicator
-(coordinates, last move, selection, check, legal-move dots, capture rings, focus) on the practice
-board, including the computer and replay variants, a phone viewport and Nitro's pulse at its peak.
+(coordinates, last move, selection, check, legal-move dots, capture rings, focus) and their
+combinations on the practice board, at desktop and phone sizes, with Nitro's pulse at its peak, and
+checks they stay visible in forced colours. Computer, multiplayer and watch boards use the same
+board CSS; the replay board's small-board rules are measured by `history-contrast.spec.ts`.
 All three run in every theme; to check one, pass its saved appearance JSON
 (`theme`, `pieces`, `effects`) in `APPEARANCE`. Start the disposable e2e stack first
 (`docker compose -f compose.e2e.yaml up -d --build --wait`), then from `frontend`:
