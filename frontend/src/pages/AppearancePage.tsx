@@ -44,9 +44,7 @@ function useReducedMotion(): boolean {
   return reduced;
 }
 
-const previews: { outcome: Outcome; label: string }[] = [
-  { outcome: "win", label: "Win" }, { outcome: "draw", label: "Draw" }, { outcome: "loss", label: "Loss" },
-];
+const previews: Outcome[] = ["win", "draw", "loss"];
 
 function SoundSettings() {
   const [music, update] = useMusicPrefs();
@@ -72,8 +70,8 @@ function SoundSettings() {
         aria-valuetext={`${music.volume}%`} onChange={event => update({ volume: Number(event.target.value) })} />
     </div>
     <div className="board-actions" role="group" aria-label="Preview outcome music">
-      {previews.map(({ outcome, label }) => <button key={outcome} type="button" className="button-quiet" disabled={off || music.volume === 0}
-        onClick={() => { stopPreview.current = playOutcomeMusic(outcome, music.volume); }}>Preview {label.toLowerCase()}</button>)}
+      {previews.map(outcome => <button key={outcome} type="button" className="button-quiet" disabled={off || music.volume === 0}
+        onClick={() => { stopPreview.current = playOutcomeMusic(outcome, music.volume); }}>Preview {outcome}</button>)}
       <button type="button" className="button-quiet" disabled={off} onClick={() => stopPreview.current?.()}>Stop</button>
     </div>
   </fieldset>;

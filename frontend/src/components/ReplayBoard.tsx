@@ -55,6 +55,8 @@ export function ReplayBoard({ game }: { game: Replay }) {
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch { setDownloadError("Could not download the PGN. Try again."); }
   }
+  const seat = (side: "White" | "Black") => <div className="player-strip"><PlayerAvatar name={game.headers[side]} />
+    <span>{game.headers[side] ?? "?"}</span><span>{game.headers[`${side}Elo`] ?? ""}</span></div>;
   return <section className="replay" aria-label="Game replay" onKeyDown={keyboard}>
     <div className="replay-summary"><h1 ref={heading} tabIndex={-1}>{game.headers.White ?? "?"} <span>vs</span> {game.headers.Black ?? "?"}</h1>
       <p>{game.termination === "aborted" ? "Aborted" : resultLabel(game.result)} · {game.result}
@@ -62,11 +64,9 @@ export function ReplayBoard({ game }: { game: Replay }) {
         {game.source === "import" && " · Imported, unrated"}</p>
     </div>
     <div className="replay-layout"><div className="board-column">
-      <div className="player-strip"><PlayerAvatar name={game.headers[flipped ? "White" : "Black"]} /><span>{game.headers[flipped ? "White" : "Black"] ?? "?"}</span>
-        <span>{game.headers[flipped ? "WhiteElo" : "BlackElo"] ?? ""}</span></div>
+      {seat(flipped ? "White" : "Black")}
       <Chessboard state={replayPosition(fen)} flipped={flipped} busy={false} readOnly describedBy="replay-help" lastMove={current?.uci ?? null} onMove={() => {}} />
-      <div className="player-strip"><PlayerAvatar name={game.headers[flipped ? "Black" : "White"]} /><span>{game.headers[flipped ? "Black" : "White"] ?? "?"}</span>
-        <span>{game.headers[flipped ? "BlackElo" : "WhiteElo"] ?? ""}</span></div>
+      {seat(flipped ? "Black" : "White")}
       <div ref={controls} className="replay-controls" role="group" aria-label="Replay controls">
         <button className="button-quiet" disabled={ply === 0} onClick={() => select(0)} aria-label="First position">First</button>
         <button ref={back} className="button-quiet" disabled={ply === 0} onClick={() => select(ply - 1)} aria-label="Back one move">Back</button>
