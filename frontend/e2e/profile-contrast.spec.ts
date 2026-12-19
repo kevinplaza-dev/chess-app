@@ -140,6 +140,8 @@ test("leaderboard and profile contrast in every theme", async ({ base, players }
     await heading(first, firstName).waitFor();
     await first.getByRole("heading", { name: "Avatar", exact: true }).waitFor();
     await first.locator(".profile-games img").waitFor();
+    // The chart loads after the profile and adds about 285px above the recent games.
+    await first.getByText(/Blitz rating went from \d+ to \d+ over 1 game/).waitFor();
     if (theme === "classic") await shoot(first, "profile-classic-dark", "dark");
     const fileInput = first.getByLabel("Choose an image");
     await fileInput.setInputFiles({ name: "avatar.svg", mimeType: "image/svg+xml", buffer: svg });
