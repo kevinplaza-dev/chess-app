@@ -32,7 +32,7 @@ class Settings(BaseSettings):
     forfeit_grace_seconds: int = Field(default=60, ge=1, le=3600)
     # Largest accepted avatar upload. nginx allows 3 MiB for the whole multipart body.
     avatar_max_bytes: int = Field(default=2_097_152, ge=1024, le=3_000_000)
-    # Disposable test stacks (compose profile "e2e") raise this so browser tests can
+    # Disposable test stacks (compose.e2e.yaml) raise this so browser tests can
     # register many accounts; production rejects any value above the default.
     register_rate_limit_per_hour: int = Field(
         default=DEFAULT_REGISTER_RATE_LIMIT_PER_HOUR, ge=1, le=10_000
