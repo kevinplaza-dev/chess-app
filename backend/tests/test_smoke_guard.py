@@ -35,9 +35,7 @@ def load(module: str = "wire_smoke") -> ModuleType:
         "http://localhost@evil.example:8000",
     ],
 )
-def test_smoke_refuses_remote_url(
-    monkeypatch: pytest.MonkeyPatch, variable: str, url: str
-) -> None:
+def test_smoke_refuses_remote_url(monkeypatch: pytest.MonkeyPatch, variable: str, url: str) -> None:
     monkeypatch.setenv(variable, url)
     with pytest.raises(SystemExit, match="SMOKE_ALLOW_REMOTE=1"):
         load()
