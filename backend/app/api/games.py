@@ -129,7 +129,7 @@ async def act(
 ) -> None:
     """Apply one client frame. Per-player action limits commit before the game lock;
     create-game is charged under it, only for the frame that starts the rematch. A due
-    flag wins over a game-ending action."""
+    flag wins over every frame but a move or chat."""
     if isinstance(message, ChatMessage):
         await enforce_rate_limit(session, security.throttle_key("chat", str(user_id)), 5, 10)
     elif isinstance(message, DrawMessage | RematchMessage):
@@ -153,6 +153,8 @@ async def act(
         now = await database_now(session)
         if isinstance(message, ChatMessage):
             await post_message(session, game, user_id, message.request_id, message.text, now)
+        elif await settle_due_flag(session, game, now):
+            flagged = True
         elif isinstance(message, RematchMessage):
             if message.action in ("accept", "offer") and rematch_creates(game, user_id):
                 # Charge both players inside this transaction, so a refusal also undoes the
@@ -163,8 +165,6 @@ async def act(
                     detail = TOO_MANY_ATTEMPTS if player == user_id else OPPONENT_AT_LIMIT
                     await charge_limit(session, key, 10, 3600, detail)
             await rematch(session, game, user_id, message.action, now)
-        elif await settle_due_flag(session, game, now):
-            flagged = True
         elif isinstance(message, DrawMessage):
             await draw(session, game, user_id, message.action, now)
         else:

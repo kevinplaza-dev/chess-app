@@ -13,6 +13,7 @@ from starlette.websockets import WebSocketDisconnect
 
 from app.api import games
 from app.db.models import Game
+from app.services import clocks
 from app.services.chat import post_message
 from app.services.clocks import database_now, sweep_once
 from app.services.games import locked_game, rematch
@@ -830,3 +831,20 @@ def test_rematch_refusal_says_whose_budget_ran_out(auth_client: TestClient, exha
         message,
     )
 
+
+def test_flag_beats_a_rematch_frame(
+    auth_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def no_sweep(*args: object) -> None:
+        return None
+
+    # Only the rematch frame may settle the flag: a worker-finished game takes the offer.
+    monkeypatch.setattr(clocks, "sweep_once", no_sweep)
+    game = room(auth_client)
+    with pair(auth_client, game) as (w, b):
+        moves(w, b, ["e2e4", "e7e5"])
+        expire_turn(game[0])
+        b.send_json({"type": "rematch", "action": "offer"})
+        state = error(b, "ended", skip_states=True)
+        assert state["termination"] == "timeout"
+    assert game_row(game[0], "status, result, rematch_offer_from") == ("finished", "0-1", None)
