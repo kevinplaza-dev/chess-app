@@ -114,8 +114,7 @@ async def register(
             await session.flush()
             session.add_all(UserRating(user_id=user.id, speed=speed) for speed in Speed)
             await session.flush()
-            issued = await start_session(session, security, user, old_cookie)
-        return issued
+            return await start_session(session, security, user, old_cookie)
     except IntegrityError as exc:
         raise AuthError(409, "Unable to register with those details.") from exc
 
@@ -133,8 +132,7 @@ async def login(
         await session.refresh(user)
         if not user.is_active or user.password_hash != encoded_hash:
             raise AuthError(401, "Incorrect email or password.")
-        issued = await start_session(session, security, user, old_cookie)
-    return issued
+        return await start_session(session, security, user, old_cookie)
 
 
 async def refresh(session: AsyncSession, security: Security, refresh_token: str) -> IssuedSession:

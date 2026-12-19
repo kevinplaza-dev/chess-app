@@ -50,7 +50,9 @@ def test_socket_origin_auth_membership(auth_client: TestClient) -> None:
     outsider = player(auth_client, "outsider")
     ticket = f"/api/v1/games/{game_id}/ticket"
     assert auth_client.get(ticket, headers=bearer(outsider)).status_code == 404
-    assert auth_client.get(ticket, headers=bearer(white)).status_code == 200
+    response = auth_client.get(ticket, headers=bearer(white))
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
 
 
 def test_auto_repetition_persisted(auth_client: TestClient) -> None:

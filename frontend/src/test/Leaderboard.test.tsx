@@ -5,15 +5,12 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { leaderboardSchema, type Leaderboard, type LeaderboardRow } from "../api/leaderboard";
 import { act } from "react";
 import { LeaderboardPage } from "../pages/LeaderboardPage";
-import { authResult, json } from "./fixtures";
+import { auth, session } from "./authMock";
+import { authResult, deferred, json } from "./fixtures";
 
-const { authorized, auth } = vi.hoisted(() => ({
-  authorized: vi.fn(), auth: { user: null as typeof authResult.user | null },
-}));
-const session = { authorized };
-vi.mock("../auth/AuthProvider", () => ({
-  useAuth: () => ({ user: auth.user, status: auth.user ? "authenticated" : "anonymous", session }),
-}));
+vi.mock("../auth/AuthProvider", () => import("./authMock"));
+
+const { authorized } = session;
 
 function row(rank: number, username: string, rating: number, extra: Partial<LeaderboardRow> = {}): LeaderboardRow {
   return { rank, username, avatar_key: null, rating, games: 12, wins: 8, losses: 3, draws: 1, provisional: false, ...extra };
@@ -102,9 +99,9 @@ it("paginates with Previous/Next links and announces the page", async () => {
 });
 
 it("keeps the table and focused pagination link mounted while the next page loads", async () => {
-  let finish: ((value: Leaderboard) => void) | undefined;
+  const reply = deferred<Leaderboard>();
   authorized.mockResolvedValueOnce(board({ total: 60, has_more: true }))
-    .mockReturnValueOnce(new Promise<Leaderboard>((resolve) => { finish = resolve; }));
+    .mockReturnValueOnce(reply.promise);
   page("/leaderboard?speed=blitz&page=1");
   await screen.findByText("Page 1 of 3");
   const next = screen.getByRole("link", { name: "Next" });
@@ -114,7 +111,7 @@ it("keeps the table and focused pagination link mounted while the next page load
   expect(screen.getByText("Loading page 2…")).toBeInTheDocument();
   expect(screen.getByRole("table").parentElement).toHaveAttribute("aria-busy", "true");
   expect(next).toHaveAttribute("aria-disabled", "true");
-  await act(async () => { finish?.(board({ page: 2, total: 60, has_more: true, items: [row(26, "zed", 1100)] })); });
+  await act(async () => { reply.resolve(board({ page: 2, total: 60, has_more: true, items: [row(26, "zed", 1100)] })); });
   expect(await screen.findByText("Page 2 of 3")).toBeVisible();
   expect(screen.getByRole("table", { name: "Blitz leaderboard, page 2" })).toHaveAttribute("class", "leaderboard-table");
   expect(screen.getByRole("link", { name: "Next" })).toBe(next);
@@ -146,6 +143,27 @@ it("jumps to the page holding the player's row with Show my row", async () => {
   expect(await screen.findByRole("table", { name: "Blitz leaderboard, page 2" })).toBeVisible();
   expect(where()).toBe("/leaderboard?speed=blitz&page=2");
   expect(bodyRows()[0]).toHaveAttribute("aria-current", "true");
+});
+
+it("shows the rank without Show my row when the row is past the last page", async () => {
+  // 25,002 players: the viewer's row (position 25,002) is past page 1000, the last page the API serves.
+  const me = { rank: 25002, page: null, rating: 1000, games: 1, provisional: true };
+  authorized.mockResolvedValueOnce(board({ page: 1000, total: 25002, has_more: false, me }));
+  page("/leaderboard?speed=blitz&page=1000");
+  await screen.findByRole("table", { name: "Blitz leaderboard, page 1000" });
+  expect(screen.getByText(/Your rank:/).parentElement).toHaveTextContent("Your rank: #25002 of 25002 in Blitz · 1000? provisional");
+  expect(screen.queryByRole("link", { name: "Show my row" })).not.toBeInTheDocument();
+  expect(screen.getByText("The leaderboard lists the top 25,000 places, so your row is not shown.")).toBeVisible();
+  // The page count stops at the last reachable page, matching the unavailable Next link.
+  expect(screen.getByText("Page 1000 of 1000")).toBeVisible();
+  expect(screen.getByRole("link", { name: "Next" })).toHaveAttribute("aria-disabled", "true");
+});
+
+it("accepts a missing page for the viewer's row but never one past the last page", () => {
+  const me = { rank: 25002, page: null, rating: 1000, games: 1, provisional: true };
+  expect(leaderboardSchema.safeParse(board({ me })).success).toBe(true);
+  expect(leaderboardSchema.safeParse(board({ me: { ...me, page: 1000 } })).success).toBe(true);
+  expect(leaderboardSchema.safeParse(board({ me: { ...me, page: 1001 } })).success).toBe(false);
 });
 
 it("shows the empty state with a link to play, and a past-the-end page links back to page 1", async () => {

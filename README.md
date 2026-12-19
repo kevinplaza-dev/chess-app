@@ -9,7 +9,7 @@ Chess Room is an in-development web app for playing chess with other people. It 
 
 ![A rated 10+0 game in progress, with legal-move hints for the selected bishop, both players' clocks and ratings, and the move list](docs/images/game.png)
 
-> **Project status:** Active development — **Phase 12 completed**. The repository is a working development build, not yet a publicly deployed production service.
+> **Project status:** Active development — **Phase 13 completed**, followed by the Phase 13.1 stabilization review ([`docs/PHASE13_1_REVIEW.md`](docs/PHASE13_1_REVIEW.md)). The repository is a working development build, not yet a publicly deployed production service.
 
 ## Features
 
@@ -33,11 +33,10 @@ Chess Room is an in-development web app for playing chess with other people. It 
 - **Disconnect forfeit:** In rated games, a player who leaves for 60 seconds while the opponent stays loses.
 - **Themes and piece sets:** Pick Classic, Gilded or Nitro and one of five piece sets at `/appearance`, with optional animated effects (sliding pieces, glowing selection, gold sheen, spinning neon frame) that switch off for reduced-motion users. Third-party art credits are in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 - **Outcome music:** A song with a 1-second fade-in and 2-second fade-out plays once when a game you played ends (win, draw or loss, never for aborted games), with an on/off switch and volume slider at `/appearance`. Clips are local files you supply; see [`docs/OUTCOME_MUSIC.md`](docs/OUTCOME_MUSIC.md).
-- **Testing and validation:** Engine/perft tests, backend integration tests, frontend component tests, static checks, and network smoke-test scripts.
+- **Testing and validation:** Engine/perft tests, backend integration tests, frontend component tests, Playwright browser tests on a disposable stack, static checks, and network smoke-test scripts.
 
 ### Planned
 
-- Broader test coverage, including browser smokes in CI
 - Further security/performance work and public deployment
 
 Planned features are **not** represented as completed functionality.
@@ -51,7 +50,7 @@ Planned features are **not** represented as completed functionality.
 | Database | PostgreSQL, SQLAlchemy 2.0, Alembic |
 | Authentication | JWT access/refresh tokens, bcrypt |
 | Chess logic | Custom Python engine; no third-party chess-rules library |
-| Testing | pytest, Vitest, React Testing Library, perft, Ruff, mypy |
+| Testing | pytest, Vitest, React Testing Library, Playwright, perft, Ruff, mypy |
 | Development environment | Docker, Docker Compose |
 
 ## How it works
@@ -70,6 +69,7 @@ Planned features are **not** represented as completed functionality.
 
 - Docker Desktop (or Docker Engine with Docker Compose)
 - Python 3, for the included local configuration helper
+- Node.js 22.12 or later, only for the Playwright browser tests (CI and the frontend image use Node 24)
 
 From the **`chess-app` project root** (the folder containing `compose.yaml`):
 
@@ -120,7 +120,21 @@ docker compose --profile test run --build --rm frontend_test
 docker compose exec api alembic check
 ```
 
-**Verification:** CI runs the backend tests (pytest, including engine/perft and PostgreSQL integration tests), Ruff, mypy and an Alembic migration check, plus the frontend type check, Vitest suite and production build on every push. Browser smoke scripts in `frontend/scripts/` and network smokes in `backend/scripts/` cover the board, games, history, computer play, contrast, social features and profiles. Exact commands, test counts and measurements for each phase are in the phase records; the latest is [`docs/PHASE12.md`](docs/PHASE12.md).
+Browser tests (Playwright) run against a disposable e2e stack with its own in-memory database on ports 8100 and 5180, so the development database is never touched. `down -v` here only removes the e2e stack's own data:
+
+```bash
+docker compose -p chess-e2e -f compose.e2e.yaml up -d --build --wait
+cd frontend
+npm ci
+npx playwright install chromium
+npm run e2e
+cd ..
+docker compose -p chess-e2e -f compose.e2e.yaml down -v
+```
+
+The tests refuse a non-loopback `E2E_BASE_URL` (default `http://127.0.0.1:5180`). Set `E2E_SCREENSHOTS=1` to save review screenshots under `frontend/test-results/`, and `APPEARANCE` to a saved appearance JSON to run the contrast tests in one theme, for example (from `frontend/`) `APPEARANCE='{"theme":"gilded","pieces":"classic","effects":true}' npx playwright test history-contrast` (see [`docs/THEMES.md`](docs/THEMES.md)). The full local gate, including the network and delivery smokes, is step 6 of [`docs/DOCKER_MAC.md`](docs/DOCKER_MAC.md). The smokes likewise refuse a non-loopback API or origin URL unless `SMOKE_ALLOW_REMOTE=1`.
+
+**Verification:** CI runs the backend tests (pytest, including engine/perft and PostgreSQL integration tests), Ruff, mypy and an Alembic migration check, plus the frontend type check, Vitest suite and production build on every push to `main`, every pull request, manual runs and a weekly run. A third CI job starts the e2e stack and runs the Playwright browser tests in `frontend/e2e/` (board, games, history, computer play, contrast in every theme, social features and profiles) and the network smokes in `backend/scripts/`; the 100 ms delivery-latency smoke stays a local step because shared runners are too noisy. Deep perft trees run only in the weekly and manual runs. Exact commands, test counts and measurements for each phase are in the phase records; the latest is [`docs/PHASE13.md`](docs/PHASE13.md), followed by the Phase 13.1 review in [`docs/PHASE13_1_REVIEW.md`](docs/PHASE13_1_REVIEW.md).
 
 ## Repository layout
 
@@ -138,17 +152,19 @@ chess-app/
 ├── frontend/
 │   ├── src/components/    # Board, pieces, clocks, layouts
 │   ├── src/pages/         # Practice, matchmaking, game, auth, leaderboard, profile
-│   └── src/test/          # UI and client tests
+│   ├── src/test/          # UI and client tests (Vitest)
+│   └── e2e/               # Browser tests (Playwright) for the e2e stack
 ├── scripts/               # Local environment setup
 ├── docs/                  # Roadmap, phase notes, and review records
-├── .github/workflows/     # CI: tests, linting, type checks on every push
-├── compose.yaml           # Development/test service definitions
+├── .github/workflows/     # CI: tests, linting, type checks, browser tests on main, pull requests, manual and weekly runs
+├── compose.yaml           # Development and test service definitions
+├── compose.e2e.yaml       # Disposable e2e stack for the browser tests and network smokes
 └── .env.example           # Example configuration (safe to commit)
 ```
 
 ## Current limitations
 
-This is a development-stage portfolio project. Full public deployment and some production hardening are future work. PGN import saves one standard-chess main line at a time; comments and variations are discarded, and size/work limits apply. Matchmaking currently prioritizes correctness over high-throughput queue scaling. Avatars are limited to 2 MB and 2048 x 2048 pixel uploads and 10 changes per hour. Read [`docs/PHASE12.md`](docs/PHASE12.md) and [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md) for the current boundaries.
+This is a development-stage portfolio project. Full public deployment and some production hardening are future work. PGN import saves one standard-chess main line at a time; comments and variations are discarded, and size/work limits apply. Matchmaking currently prioritizes correctness over high-throughput queue scaling. Avatars are limited to 2 MB and 2048 x 2048 pixel uploads and 10 changes per hour. Read [`docs/PHASE13.md`](docs/PHASE13.md), [`docs/PHASE13_1_REVIEW.md`](docs/PHASE13_1_REVIEW.md) and [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md) for the current boundaries.
 
 ## How it was built
 
@@ -157,7 +173,9 @@ Built with AI coding assistants. I designed the phase plan, set the requirements
 ## Project documentation
 
 - [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md) — goals, milestones, and remaining phases
-- [`docs/PHASE12.md`](docs/PHASE12.md) — leaderboard, public profiles, avatars, and current verification
+- [`docs/PHASE13_1_REVIEW.md`](docs/PHASE13_1_REVIEW.md) — Phase 13.1 stabilization review: findings, fixes and current verification
+- [`docs/PHASE13.md`](docs/PHASE13.md) — browser tests in CI, coverage, and the every-phase review
+- [`docs/PHASE12.md`](docs/PHASE12.md) — leaderboard, public profiles, and avatars
 - [`docs/PHASE11.md`](docs/PHASE11.md) — spectators, chat, draws, resignation, and rematch
 - [`docs/PHASE10.md`](docs/PHASE10.md) — computer opponent and search design
 - [`docs/PHASE9.md`](docs/PHASE9.md) — game history, replay, and PGN

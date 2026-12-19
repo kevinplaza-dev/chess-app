@@ -127,3 +127,9 @@ server draw policy for Phase 6. It also records one-sided timeout adjudication
 for Phase 7 and process-based AI search plus validation profiling for Phase 10.
 Those features are scheduled, not implemented by this auth patch. The engine's
 claim API and database termination constraint remain unchanged at this point.
+
+## Later changes
+
+The cookie code later moved out of `backend/app/api/auth.py`. The UTC
+conversion now lives in `set_refresh_cookie` in `backend/app/api/dependencies.py`,
+unchanged, and `backend/tests/test_auth_cookie.py` still covers it.

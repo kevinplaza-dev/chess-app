@@ -1,11 +1,11 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
 import { START_FEN } from "../api/board";
 import { GamePage, gameStateSchema } from "../pages/GamePage";
 import { MatchmakingPage } from "../pages/MatchmakingPage";
-import { authResult, startBoard } from "./fixtures";
+import { authResult, deferred, FakeSocket, startBoard } from "./fixtures";
 
 const id = "b239d1e8-d7d6-4af1-89e2-1b3454353392";
 const session = { authorized: vi.fn(), deleteOnExit: vi.fn(), reloadUser: vi.fn().mockResolvedValue(undefined) };
@@ -52,8 +52,8 @@ it.each([
 });
 
 it("prevents duplicate creation and preserves the selection for retry after failure", async () => {
-  let fail!: (reason: Error) => void;
-  session.authorized.mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }))
+  const creating = deferred<never>();
+  session.authorized.mockReturnValueOnce(creating.promise)
     .mockResolvedValueOnce({ id });
   setup();
   await userEvent.selectOptions(screen.getByLabelText("Difficulty"), "3");
@@ -63,7 +63,7 @@ it("prevents duplicate creation and preserves the selection for retry after fail
   expect(submit).toBeDisabled();
   await userEvent.click(submit);
   expect(session.authorized).toHaveBeenCalledTimes(1);
-  await act(async () => { fail(new Error("Too many games.")); });
+  await act(async () => { creating.reject(new Error("Too many games.")); });
   expect(screen.getByRole("alert")).toHaveTextContent("Too many games.");
   expect(screen.getByLabelText("Difficulty")).toHaveValue("3");
   expect(screen.getByLabelText("Play as")).toHaveValue("b");
@@ -95,27 +95,13 @@ it("validates the difficulty on incoming game states and accepts multiplayer nul
 });
 
 it("locks the board during the computer opening and enables Black on its confirmed reply", async () => {
-  const send = vi.fn<(data: string) => void>();
-  let socket!: FakeSocket;
-  class FakeSocket {
-    static readonly OPEN = 1;
-    readonly readyState = FakeSocket.OPEN;
-    readonly send = send;
-    readonly close = vi.fn();
-    onopen: (() => void) | null = null;
-    onmessage: ((event: MessageEvent) => void) | null = null;
-    constructor() { socket = this; }
-    receive(state: unknown) {
-      act(() => this.onmessage?.(new MessageEvent("message", { data: JSON.stringify(state) })));
-    }
-  }
+  FakeSocket.instances.length = 0;
   vi.stubGlobal("WebSocket", FakeSocket);
   session.authorized.mockResolvedValueOnce({ token: "test-ticket" });
   render(<MemoryRouter initialEntries={[`/games/${id}`]}><Routes>
     <Route path="/games/:id" element={<GamePage />} />
   </Routes></MemoryRouter>);
-  await waitFor(() => expect(socket).toBeDefined());
-  act(() => socket.onopen?.());
+  const socket = await FakeSocket.opened();
   socket.receive(opening);
   expect(screen.getByText(/computer is thinking/i)).toBeVisible();
   expect(screen.getByText(/\bHard\b/i)).toBeVisible();
@@ -126,7 +112,7 @@ it("locks the board during the computer opening and enables Black on its confirm
   expect(pawn).toHaveAttribute("aria-disabled", "true");
   fireEvent.click(pawn);
   fireEvent.click(screen.getByRole("button", { name: /^e4,/ }));
-  expect(send).toHaveBeenCalledTimes(1); // Authentication only.
+  expect(socket.sent).toHaveLength(1); // Authentication only.
 
   socket.receive({
     ...opening, version: 1,
@@ -141,5 +127,5 @@ it("locks the board during the computer opening and enables Black on its confirm
   expect(screen.getByRole("heading", { name: "Black to move" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "e7, Black pawn" }));
   fireEvent.click(screen.getByRole("button", { name: "e5, empty, legal destination" }));
-  expect(JSON.parse(send.mock.calls[1]?.[0] ?? "null")).toMatchObject({ type: "move", version: 1, uci: "e7e5" });
+  expect(socket.frames()[1]).toMatchObject({ type: "move", version: 1, uci: "e7e5" });
 });

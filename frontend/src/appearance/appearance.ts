@@ -10,7 +10,7 @@ export const themes = [
 
 export type ThemeId = (typeof themes)[number]["id"];
 
-export type PieceSet = {
+type PieceSet = {
   id: string;
   name: string;
   author: string;

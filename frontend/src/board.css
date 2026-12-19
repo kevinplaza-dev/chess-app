@@ -5,11 +5,7 @@
 .practice .eyebrow { font-size: .7rem; font-weight: 700; letter-spacing: .15em; color: var(--muted); margin-bottom: 12px; }
 .practice-label { color: var(--muted); font-size: .8rem; white-space: nowrap; }
 /* Reserve room for navigation, toolbar, player strips, selection text and clocks. */
-.practice-layout { display: grid; grid-template-columns: minmax(0, min(640px, calc(100dvh - 340px))) minmax(240px, 1fr); gap: 40px; }
-.computer-game { grid-template-columns: minmax(0, clamp(240px, calc(100dvh - 340px), 640px)) minmax(240px, 1fr); }
-/* Computer games and replays show stronger coordinates and last-move outlines. */
-.computer-game .square.dark, .replay .square.dark { color: var(--board-coord-strong); }
-.computer-game .square.last:not(:focus-visible), .replay .square.last:not(:focus-visible) { outline: 2px solid var(--board-last-outline); outline-offset: -2px; }
+.practice-layout { display: grid; grid-template-columns: minmax(0, clamp(240px, calc(100dvh - 340px), 640px)) minmax(240px, 1fr); gap: 40px; }
 .computer-game .board-sidebar h2 { margin-block: 16px 8px; }
 .board-column { min-width: 0; }
 .room-options { display: grid; grid-template-columns: repeat(2, minmax(0, 440px)); align-items: start; gap: 56px; margin-top: 24px; }
@@ -36,14 +32,31 @@
 .square.light { background: var(--board-light); color: var(--board-coord-light); }
 .square.dark { background: var(--board-dark); color: var(--board-coord-dark); }
 .square.last { background-image: linear-gradient(var(--board-last), var(--board-last)); }
-.square.selected { box-shadow: inset 0 0 0 4px var(--board-selected); }
-.square.checked { box-shadow: inset 0 0 0 5px var(--board-check); }
+/* The tint alone is under 3:1 on every board, so the last move also gets an outline (WCAG 1.4.11). */
+.square.last:not(:focus-visible) { outline: 2px solid var(--board-last-outline); outline-offset: -2px; }
+/* The theme colour stays at the edge; the ink band inside it gives 3:1 against either square colour. */
+.square.selected { box-shadow: inset 0 0 0 3px var(--board-selected), inset 0 0 0 5px var(--board-ink); }
+.square.checked { box-shadow: inset 0 0 0 3px var(--board-check), inset 0 0 0 5px var(--board-ink); }
 .square:focus-visible { outline: 3px solid var(--board-focus); outline-offset: -4px; z-index: 2; }
+/* A selected king in check shows both rings, check outermost; each ends in an ink band. */
+.square.selected.checked { box-shadow: inset 0 0 0 3px var(--board-check), inset 0 0 0 5px var(--board-ink), inset 0 0 0 8px var(--board-selected), inset 0 0 0 10px var(--board-ink); }
+/* Focus on a ring sits just inside it, on the square colour, where it keeps the focus ring's 3:1 in every theme. */
+.chessboard > .square:is(.selected, .checked):focus-visible { outline-offset: -9px; }
+.chessboard > .square.selected.checked:focus-visible { outline-offset: -14px; }
 .piece { width: 86%; height: 86%; z-index: 1; pointer-events: none; }
 .rank, .file { position: absolute; font-size: clamp(9px, 1vw, 12px); font-weight: 700; pointer-events: none; }
 .rank { top: 3px; left: 4px; }.file { bottom: 2px; right: 4px; }
+/* Keep the labels clear of the 5px selection and check bands. */
+.square:is(.selected, .checked) .rank { top: 6px; left: 7px; }.square:is(.selected, .checked) .file { bottom: 5px; right: 7px; }
+.square.selected.checked .rank { top: 11px; left: 12px; }.square.selected.checked .file { bottom: 10px; right: 12px; }
 .move-dot { position: absolute; width: 23%; height: 23%; border-radius: 50%; background: var(--board-dot); pointer-events: none; }
 .capture-ring { position: absolute; inset: 4%; border: 5px solid var(--board-ring); border-radius: 50%; pointer-events: none; }
+/* Forced colours drop box shadows and author backgrounds, so the rings and dots use borders and system colours. */
+@media (forced-colors: active) {
+  .square.selected { border: 4px solid Highlight; }
+  .square.checked::after { content: ""; position: absolute; inset: 0; border: 6px double CanvasText; border-radius: inherit; pointer-events: none; }
+  .move-dot { background: CanvasText; }
+}
 .dragging { opacity: .25; }.drag-piece { position: fixed; width: 64px; height: 64px; transform: translate(-50%, -50%); z-index: 100; }
 .player-strip { display: flex; align-items: center; gap: 10px; padding-block: 12px; font-size: .9rem; font-weight: 650; }
 .player-strip > span:last-child { margin-left: auto; font-size: .75rem; color: var(--muted); font-weight: 400; }
@@ -106,3 +119,7 @@
   .board-shell .header-inner { flex-wrap: wrap; gap: 12px; padding-block: 8px; }
   .board-shell .main-nav { gap: 12px; }
 }
+.action-error { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.action-error .field-error { margin: 0; }
+/* Errors in the room sidebar (actions, chat, spectators) keep the error colour over `.board-sidebar p`. */
+.board-sidebar .field-error { color: var(--error); }

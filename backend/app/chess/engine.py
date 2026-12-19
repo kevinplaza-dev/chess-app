@@ -73,7 +73,7 @@ class Move:
 
 @dataclass(frozen=True, slots=True)
 class Position:
-    """Use from_fen/start to import positions; internal transitions use _apply."""
+    """Construction validates fully; internal transitions use _apply to skip that."""
 
     board: tuple[str, ...]
     turn: Color
@@ -104,6 +104,7 @@ class Position:
             raise ChessError("Fullmove number must be positive.")
         if self.board.count("K") != 1 or self.board.count("k") != 1:
             raise ChessError("Exactly one king of each color is required.")
+        self.validate()
 
     @classmethod
     def start(cls) -> Position:
@@ -140,7 +141,7 @@ class Position:
             board.extend(expanded)
         if re.fullmatch(r"[0-9]+", half) is None or re.fullmatch(r"[0-9]+", full) is None:
             raise ChessError("Invalid FEN move counters.")
-        position = cls(
+        return cls(
             tuple(board),
             "w" if turn == "w" else "b",
             "" if rights == "-" else rights,
@@ -148,8 +149,6 @@ class Position:
             int(half),
             int(full),
         )
-        position.validate()
-        return position
 
     def validate(self) -> None:
         """Reject inconsistent setups; this does not prove historical reachability."""
@@ -400,7 +399,6 @@ class Game:
         position = Position.start() if initial is None else initial
         if not isinstance(position, Position):
             raise ChessError("Initial state must be a Position.")
-        position.validate()
         self._positions = [position]
         self._moves: list[Move] = []
         self._counts = Counter({position.repetition_key(): 1})

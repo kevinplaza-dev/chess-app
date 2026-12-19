@@ -16,8 +16,9 @@ on profiles and beside the names in games, watch pages and replays.
   "provisional" for screen readers. Ties share a rank (1, 2, 2, 4). A
   signed-in player sees **Your rank** with a **Show my row** link to the page
   that holds their row, which is marked **You**. 25 rows per page, up to
-  page 1000 (the API serves no page past 1000, so `has_more` is false there
-  and `me.page` is capped at 1000).
+  page 1000 (the API serves no page past 1000, so `has_more` is false there,
+  the page count stops at 1000, and a viewer whose row is past page 1000
+  sees their rank without the **Show my row** link; `me.page` is `null`).
 - **Public profiles** at `/players/{username}`. The header shows the avatar,
   the username and "Member since Month YYYY". Each speed lists rating, peak,
   rank, wins, losses, draws and win rate. The rank links to
@@ -42,7 +43,9 @@ on profiles and beside the names in games, watch pages and replays.
   the game page links to their profile (not for computer games).
 - **Sign-in return paths.** After signing in from a redirect, the app may now
   return to `/leaderboard` (with its query) or `/players/{name}`, as well as
-  `/watch/{id}`.
+  `/watch/{id}`. Phase 13.1 added game rooms (`/games/{id}`, lowercase UUID
+  only) and made registering and the top-bar Sign in / Create account links
+  use the same list (`returnPaths` in `frontend/src/components/AuthForm.tsx`).
 - **Migration 0007 (`0007_profiles`).** New table `user_avatars` and index
   `ix_rating_changes_user_speed_created`. The `users.avatar_key` column
   already existed and is now filled in.
@@ -88,7 +91,7 @@ and the rows disagree.
 | `total` | Qualifying players in that speed. |
 | `has_more` | The server reads 26 rows; a 26th row means another page exists. Always `false` on page 1000, the last page the API accepts. |
 | `provisional` | `games < 5`. |
-| `me` | `null` when anonymous or when the viewer does not qualify in that speed. `me.page` is the page that holds the viewer's row, by position, not by rank, capped at 1000. |
+| `me` | `null` when anonymous or when the viewer does not qualify in that speed. `me.page` is the page that holds the viewer's row, by position, not by rank; `null` when that page is past 1000. |
 
 A page past the end returns `items: []` with the real `total`.
 
@@ -342,6 +345,10 @@ merge.
   Phase 14 trusted-proxy work.
 - **Pages stop at 1000.** `has_more` is false on page 1000 and `me.page` is
   capped at 1000, so no link points at a page the API rejects.
+  Later changes (Phase 13.1): the cap pointed viewers past position 25,000
+  at page 1000, which did not hold their row. `me.page` is now `null` there;
+  the page shows the rank without a "Show my row" link, and the page count
+  stops at 1000.
 - **`recent_games[].opponent_active`** is a new, additive field.
 - **The profile's rank link** goes to `/leaderboard?speed=X` without a page.
 - **Snapshot reads.** Leaderboard and profile reads use `REPEATABLE READ`.
@@ -358,9 +365,11 @@ merge.
 Known and left for later: nginx matches the avatar regex on the normalised
 URI while the API receives the raw one. It is harmless today, because the
 API 404s such paths and its middleware still adds `no-store`; Phase 14 can
-add `limit_except GET` and forward the normalised path. The frontend does
-not read `opponent_active` yet, so a deactivated opponent's name in a
-profile's recent games still links to a profile that answers 404.
+add `limit_except GET` and forward the normalised path.
+
+Later changes (Phase 13 audit): the frontend does read `opponent_active`. A
+deactivated opponent's name in a profile's recent games is plain text, not
+a link (`Profile.test.tsx`, "…and a deactivated opponent").
 
 ## Upgrade and verify on a Mac
 

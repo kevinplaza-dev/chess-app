@@ -2,40 +2,26 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { START_FEN } from "../api/board";
 import { GamePage } from "../pages/GamePage";
-import { FakeSocket, startBoard } from "./fixtures";
+import { auth, session } from "./authMock";
+import { authResult, FakeSocket, gameId, gamePosition as position, installPointerPolyfill } from "./fixtures";
 
-const gameId = "d34b8367-7ab5-4e6f-b55a-613562b9c9f1";
-const authorized = vi.fn().mockResolvedValue({ token: "access-token" });
-const session = { authorized };
-vi.mock("../auth/AuthProvider", () => ({
-  useAuth: () => ({
-    user: { id: "a470bb38-cf2d-428f-a238-8aa8fc16aaca", username: "white" },
-    status: "authenticated",
-    session,
-  }),
-}));
+vi.mock("../auth/AuthProvider", () => import("./authMock"));
+
+const { authorized } = session;
 
 const sockets = FakeSocket.instances;
-const position = {
-  fen: START_FEN,
-  board: startBoard,
-  turn: "w" as const,
-  legal_moves: ["e2e3", "e2e4"],
-  check: false,
-  ending: null,
-};
 
 beforeEach(() => {
   sockets.length = 0;
-  authorized.mockClear();
+  auth.user = authResult.user;
+  authorized.mockReset(); authorized.mockResolvedValue({ token: "access-token" });
   vi.stubGlobal("WebSocket", FakeSocket);
   vi.stubGlobal("crypto", {
     randomUUID: () => "38a98108-a632-4446-816b-cc6bd08c1f86",
   });
   vi.spyOn(Math, "random").mockReturnValue(0);
-  HTMLElement.prototype.setPointerCapture = vi.fn();
+  installPointerPolyfill();
 });
 afterEach(() => { vi.useRealTimers(); });
 
@@ -48,14 +34,11 @@ function renderGame(): void {
 
 it("authenticates, renders state and sends a versioned move", async () => {
   renderGame();
-  await waitFor(() => expect(sockets).toHaveLength(1));
-  const ws = sockets[0];
-  if (!ws) throw new Error("Socket missing");
-  act(() => ws.onopen?.());
+  const ws = await FakeSocket.opened();
   expect(JSON.parse(ws.sent[0] ?? "null")).toEqual({ type: "auth", token: "access-token" });
-  act(() => ws.onmessage?.({ data: JSON.stringify({
+  ws.receive({
     type: "state", id: gameId, version: 0, color: "w", result: "*", position, moves: [],
-  }) } as MessageEvent));
+  });
   expect(await screen.findByRole("heading", { name: "White to move" })).toBeVisible();
   expect(screen.getByText("Select a piece to see its legal moves.")).toBeVisible();
   expect(screen.queryByRole("link", { name: "Find another game" })).not.toBeInTheDocument();
@@ -71,13 +54,10 @@ it("authenticates, renders state and sends a versioned move", async () => {
 
 it("describes the board with help text that exists in a game between two people", async () => {
   renderGame();
-  await waitFor(() => expect(sockets).toHaveLength(1));
-  const ws = sockets[0];
-  if (!ws) throw new Error("Socket missing");
-  act(() => ws.onopen?.());
-  act(() => ws.onmessage?.({ data: JSON.stringify({
+  const ws = await FakeSocket.opened();
+  ws.receive({
     type: "state", id: gameId, version: 0, color: "w", result: "*", position, moves: [], opponent: "black",
-  }) } as MessageEvent));
+  });
   const board = await screen.findByRole("group", { name: "Chessboard" });
   const id = board.getAttribute("aria-describedby");
   expect(id).toBeTruthy();
@@ -89,7 +69,7 @@ it("requests a fresh ticket after a dropped connection", async () => {
   renderGame();
   await act(async () => { await Promise.resolve(); });
   expect(sockets).toHaveLength(1);
-  act(() => sockets[0]?.onclose?.({ code: 1006 } as CloseEvent));
+  sockets[0]?.close();
   await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
   expect(sockets).toHaveLength(2);
   expect(authorized).toHaveBeenCalledTimes(2);
@@ -98,10 +78,10 @@ it("requests a fresh ticket after a dropped connection", async () => {
 it("names the opponent and renders an abort without calling it a draw", async () => {
   renderGame();
   await waitFor(() => expect(sockets).toHaveLength(1));
-  act(() => sockets[0]?.onmessage?.({ data: JSON.stringify({
+  sockets[0]?.receive({
     type: "state", id: gameId, version: 1, color: "w", result: "*",
     status: "aborted", opponent: "blackplayer", position: { ...position, ending: "aborted", legal_moves: [] }, moves: [],
-  }) } as MessageEvent));
+  });
   expect(await screen.findByRole("heading", { name: "Game aborted — first move missed" })).toBeVisible();
   expect(screen.getByText("blackplayer")).toBeVisible();
   expect(screen.queryByText("Select a piece to see its legal moves.")).not.toBeInTheDocument();
@@ -118,12 +98,12 @@ it("shows reconnecting immediately when the browser goes offline", async () => {
 it("shows both settled ratings and a way back to matchmaking after a rated game", async () => {
   renderGame();
   await waitFor(() => expect(sockets).toHaveLength(1));
-  act(() => sockets[0]?.onmessage?.({ data: JSON.stringify({
+  sockets[0]?.receive({
     type: "state", id: gameId, version: 4, color: "w", result: "0-1",
     status: "finished", rated: true, rating_change: { before: 1200, after: 1184 },
     player_rating: 1184, opponent_rating: 1216,
     position: { ...position, ending: "checkmate", legal_moves: [] }, moves: [],
-  }) } as MessageEvent));
+  });
   expect(screen.getByText(/Rated ·/)).toBeVisible();
   expect(screen.getByText("Your rating: 1200 → 1184 (-16)")).toBeVisible();
   expect(screen.getByText("1184")).toBeVisible();

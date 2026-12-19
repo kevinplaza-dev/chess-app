@@ -8,7 +8,15 @@ import { SessionStatus } from "../components/SessionStatus";
 const LIMIT = 65_536;
 
 export function ImportPage() {
-  const { user, status, session } = useAuth();
+  const { user, status } = useAuth();
+  if (status === "loading" || status === "error") return <SessionStatus />;
+  if (!user) return <section className="history-page page-width"><h1>Import PGN</h1><Link to="/login">Sign in to import a game</Link></section>;
+  // Keyed by account: a switch unmounts the form, so a late file read or import result is dropped.
+  return <ImportForm key={user.id} />;
+}
+
+function ImportForm() {
+  const { session } = useAuth();
   const navigate = useNavigate();
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -16,10 +24,7 @@ export function ImportPage() {
   const alert = useRef<HTMLParagraphElement>(null);
   const active = useRef(true);
   const fileVersion = useRef(0);
-  const identity = useRef(user?.id);
-  identity.current = user?.id;
   useEffect(() => { active.current = true; return () => { active.current = false; fileVersion.current++; }; }, []);
-  useEffect(() => { setText(""); setError(null); setBusy(false); fileVersion.current++; }, [user?.id]);
   useEffect(() => { if (error) alert.current?.focus(); }, [error]);
 
   async function choose(event: ChangeEvent<HTMLInputElement>) {
@@ -35,20 +40,17 @@ export function ImportPage() {
   }
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (busy || !user) return;
+    if (busy) return;
     if (!text.trim()) { setError("Paste a PGN or choose a PGN file."); return; }
     if (new TextEncoder().encode(text).length > LIMIT) { setError("PGN must be at most 64 KiB."); return; }
-    const owner = user.id;
     setBusy(true); setError(null); fileVersion.current++;
     try {
       const replay = await session.authorized("/history/import", replaySchema, { method: "POST", body: JSON.stringify({ pgn: text }) });
-      if (active.current && identity.current === owner) navigate(`/history/import/${replay.id}`);
+      if (active.current) navigate(`/history/import/${replay.id}`);
     } catch (failure: unknown) {
-      if (active.current && identity.current === owner) setError(errorMessage(failure));
-    } finally { if (active.current && identity.current === owner) setBusy(false); }
+      if (active.current) setError(errorMessage(failure));
+    } finally { if (active.current) setBusy(false); }
   }
-  if (status === "loading" || status === "error") return <SessionStatus />;
-  if (!user) return <section className="history-page page-width"><h1>Import PGN</h1><Link to="/login">Sign in to import a game</Link></section>;
   return <section className="history-page page-width">
     <Link className="history-back" to="/history">Back to your games</Link>
     <h1 tabIndex={-1}>Import a game</h1>

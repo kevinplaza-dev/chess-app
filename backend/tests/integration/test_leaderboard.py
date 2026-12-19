@@ -175,9 +175,10 @@ def test_last_page_never_links_past_the_page_limit(auth_client: TestClient) -> N
     assert last["total"] == 25002 and len(last["items"]) == 25
     assert last["has_more"] is False
     assert last["items"][0]["rank"] == 1 and last["items"][-1]["rank"] == 1
+    # Position 25,002 is on no page the API serves: no page to link, but the rank still shows.
     assert last["me"] == {
         "rank": 25002,
-        "page": 1000,
+        "page": None,
         "rating": 1000,
         "games": 1,
         "provisional": True,

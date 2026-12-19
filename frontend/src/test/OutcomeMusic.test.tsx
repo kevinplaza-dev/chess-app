@@ -1,15 +1,14 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { START_FEN } from "../api/board";
 import {
   defaultMusicPrefs, loadMusicPrefs, musicStorageKey, outcomeClips, outcomeFor, parseMusicPrefs,
   playOutcomeMusic, resetOutcomeMusic, saveMusicPrefs,
 } from "../audio/outcomeMusic";
 import { AppearancePage } from "../pages/AppearancePage";
 import { GamePage } from "../pages/GamePage";
-import { FakeSocket, startBoard } from "./fixtures";
+import { audio, FakeSocket, gameId, gamePosition, installAudio, liveGame } from "./fixtures";
 
 const auth = vi.hoisted(() => ({
   user: { id: "a470bb38-cf2d-428f-a238-8aa8fc16aaca", username: "black" },
@@ -18,62 +17,17 @@ const auth = vi.hoisted(() => ({
 }));
 vi.mock("../auth/AuthProvider", () => ({ useAuth: () => auth }));
 
-// ---- A small Web Audio fake that records what was scheduled ----
-
-type Call = [string, ...number[]];
-class FakeParam {
-  value = 0;
-  calls: Call[] = [];
-  setValueAtTime(value: number, time: number) { this.calls.push(["set", value, time]); }
-  linearRampToValueAtTime(value: number, time: number) { this.calls.push(["ramp", value, time]); }
-  cancelScheduledValues(time: number) { this.calls.push(["cancel", time]); }
-}
-class FakeSource {
-  buffer: { duration: number; url: string } | null = null;
-  loop = false;
-  started: number[] | null = null;
-  stoppedAt: number | null = null;
-  onended: (() => void) | null = null;
-  connect<T>(node: T): T { return node; }
-  start(...args: number[]) { this.started = args; }
-  stop(time: number) { this.stoppedAt = time; }
-}
-let gains: FakeParam[] = [];
-let sources: FakeSource[] = [];
-let contextState: "running" | "suspended" = "running";
-let resumeUnlocks = true;
-let durations: Record<string, number> = {};
-
-class FakeAudioContext {
-  state = contextState;
-  currentTime = 10;
-  destination = {};
-  resume() { if (resumeUnlocks) this.state = "running"; return Promise.resolve(); }
-  decodeAudioData(data: ArrayBuffer) {
-    const url = new TextDecoder().decode(data);
-    const duration = durations[url];
-    return duration ? Promise.resolve({ duration, url }) : Promise.reject(new Error("not audio"));
-  }
-  createGain() {
-    const gain = new FakeParam(); gains.push(gain);
-    return { gain, connect: <T,>(node: T) => node, disconnect: vi.fn() };
-  }
-  createBufferSource() { const source = new FakeSource(); sources.push(source); return source; }
-}
-
 beforeEach(() => {
   resetOutcomeMusic();
   localStorage.clear();
-  gains = []; sources = []; contextState = "running"; resumeUnlocks = true;
-  // Placeholders exist; your own clips are missing unless a test adds them.
-  durations = { "/audio/placeholder/outcome-win.mp3": 6, "/audio/placeholder/outcome-draw.mp3": 6, "/audio/placeholder/outcome-loss.mp3": 6 };
-  vi.stubGlobal("AudioContext", FakeAudioContext);
+  installAudio();
   // The fake server echoes the URL as the body; a missing file returns the SPA page, like Vite and nginx do.
   vi.stubGlobal("fetch", vi.fn((url: string) => Promise.resolve(
-    new Response(durations[url] ? url : "<!doctype html>", { status: 200 }))));
+    new Response(audio.durations[url] ? url : "<!doctype html>", { status: 200 }))));
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
+const { sources, gains } = audio;
 const playedUrls = () => sources.map(source => source.buffer?.url);
 
 describe("outcomeFor", () => {
@@ -137,7 +91,7 @@ describe("playOutcomeMusic", () => {
   });
 
   it("plays your whole song, start to end, by default", async () => {
-    durations["/audio/outcome-win.mp3"] = 214;
+    audio.durations["/audio/outcome-win.mp3"] = 214;
     playOutcomeMusic("win", 100);
     await waitFor(() => expect(sources).toHaveLength(1));
     expect(playedUrls()).toEqual(["/audio/outcome-win.mp3"]);
@@ -146,7 +100,7 @@ describe("playOutcomeMusic", () => {
   });
 
   it("plays a configured excerpt of your own song", async () => {
-    durations["/audio/outcome-draw.mp3"] = 240;
+    audio.durations["/audio/outcome-draw.mp3"] = 240;
     const saved = { ...outcomeClips.draw };
     outcomeClips.draw.start = 62; outcomeClips.draw.end = 84;
     try {
@@ -171,12 +125,12 @@ describe("playOutcomeMusic", () => {
   });
 
   it("retries a clip that failed to load and ignores an excerpt that ends before it starts", async () => {
-    delete durations["/audio/placeholder/outcome-win.mp3"];
+    delete audio.durations["/audio/placeholder/outcome-win.mp3"];
     playOutcomeMusic("win", 60);
     await new Promise(resolve => setTimeout(resolve, 20));
     expect(sources).toHaveLength(0);
-    durations["/audio/placeholder/outcome-win.mp3"] = 6;
-    durations["/audio/outcome-win.mp3"] = 120;
+    audio.durations["/audio/placeholder/outcome-win.mp3"] = 6;
+    audio.durations["/audio/outcome-win.mp3"] = 120;
     const saved = { ...outcomeClips.win };
     outcomeClips.win.start = 50; outcomeClips.win.end = 40;
     try {
@@ -186,7 +140,7 @@ describe("playOutcomeMusic", () => {
   });
 
   it("stays silent when the browser keeps audio locked or volume is zero", async () => {
-    contextState = "suspended"; resumeUnlocks = false;
+    audio.state = "suspended"; audio.unlocks = false;
     vi.useFakeTimers();
     playOutcomeMusic("win", 60);
     await vi.advanceTimersByTimeAsync(1000);
@@ -198,11 +152,9 @@ describe("playOutcomeMusic", () => {
 
 // ---- In the game room ----
 
-const gameId = "d34b8367-7ab5-4e6f-b55a-613562b9c9f1";
-const position = { fen: START_FEN, board: startBoard, turn: "w" as const, legal_moves: ["e2e4"], check: false, ending: null };
-const live = { type: "state", id: gameId, version: 1, color: "b", result: "*", position, moves: [], opponent: "white" };
+const live = { ...liveGame, version: 1, color: "b", moves: [], opponent: "white" };
 const won = { ...live, version: 2, result: "0-1", status: "finished", termination: "resignation",
-  position: { ...position, legal_moves: [] } };
+  position: { ...gamePosition, legal_moves: [] } };
 
 async function openRoom() {
   FakeSocket.instances.length = 0;
@@ -210,11 +162,7 @@ async function openRoom() {
   const view = render(<MemoryRouter initialEntries={[`/games/${gameId}`]}><Routes>
     <Route path="games/:id" element={<GamePage />} />
   </Routes></MemoryRouter>);
-  await waitFor(() => expect(FakeSocket.instances).toHaveLength(1));
-  const ws = FakeSocket.instances[0];
-  if (!ws) throw new Error("Socket missing");
-  act(() => ws.onopen?.());
-  return { ws, view };
+  return { ws: await FakeSocket.opened(), view };
 }
 
 describe("outcome music in a game", () => {
@@ -230,7 +178,7 @@ describe("outcome music in a game", () => {
     expect(screen.getByRole("button", { name: "Offer rematch" })).toBeEnabled();
     ws.receive(won); // Repeated event
     ws.receive({ ...won, version: 3 }); // Activity after the end (chat, rematch offer)
-    act(() => ws.onclose?.({ code: 1006 } as CloseEvent)); // Reconnect
+    ws.close(); // Reconnect
     view.rerender(<MemoryRouter initialEntries={[`/games/${gameId}`]}><Routes>
       <Route path="games/:id" element={<GamePage />} />
     </Routes></MemoryRouter>);

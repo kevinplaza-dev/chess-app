@@ -284,6 +284,15 @@ because the Docker Engine socket was unavailable. No image was built and
 no container started. Kevin explicitly deferred this check. Repeat the
 Compose commands in PHASE9_PLAN.md on a Docker host before deployment.
 
+### Later changes (Phase 13)
+
+The browser smokes `frontend/scripts/history-smoke.mjs` and `history-contrast.mjs`
+named above are now Playwright tests, `frontend/e2e/history.spec.ts` and
+`history-contrast.spec.ts`, run against the disposable e2e stack (see
+`docs/DOCKER_MAC.md` step 6). `backend/scripts/history_smoke.py` is unchanged.
+The replay move list now places Black's first move in the right-hand column
+when a custom start has Black to move, so White's moves stay on the left.
+
 ## Next phase and effort estimate
 
 Phase 10 is the minimax opponent with alpha-beta pruning and three difficulty

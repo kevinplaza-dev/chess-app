@@ -15,15 +15,12 @@ from app.config import Settings
 from app.db.models import START_FEN, Game, Move, RatingChange, Speed, User, UserRating
 from app.db.session import get_session
 from app.main import create_app
-
-UNIT_DATABASE_URL = "postgresql+psycopg://test:test@127.0.0.1:1/chess_test"
+from tests.helpers import make_settings
 
 
 @pytest.fixture
 def settings() -> Settings:
-    return Settings(
-        database_url=SecretStr(UNIT_DATABASE_URL), app_env="test", bcrypt_rounds=4, _env_file=None
-    )
+    return make_settings()
 
 
 @pytest.fixture
@@ -58,13 +55,11 @@ def test_readiness(settings: Settings, available: bool) -> None:
 @pytest.mark.parametrize("url", ["sqlite:///db", "https://example.com", "postgresql://"])
 def test_rejects_invalid_database_urls(url: str) -> None:
     with pytest.raises(ValidationError):
-        Settings(database_url=SecretStr(url), _env_file=None)
+        make_settings(database_url=SecretStr(url))
 
 
 def test_normalizes_render_url() -> None:
-    settings = Settings(
-        database_url=SecretStr("postgres://user:pass@localhost/chess"), _env_file=None
-    )
+    settings = make_settings(database_url=SecretStr("postgres://user:pass@localhost/chess"))
     assert settings.database_url.get_secret_value().startswith("postgresql+psycopg://")
     assert "user:pass" not in repr(settings)
 
@@ -72,17 +67,12 @@ def test_normalizes_render_url() -> None:
 @pytest.mark.parametrize("origin", ["*", "https://example.com/path", "https://user@example.com"])
 def test_rejects_invalid_cors_origins(origin: str) -> None:
     with pytest.raises(ValidationError):
-        Settings(database_url=SecretStr(UNIT_DATABASE_URL), cors_origins=[origin], _env_file=None)
+        make_settings(cors_origins=[origin])
 
 
 def test_production_requires_https() -> None:
-    with pytest.raises(ValidationError):
-        Settings(
-            database_url=SecretStr(UNIT_DATABASE_URL),
-            app_env="production",
-            cors_origins=["http://example.com"],
-            _env_file=None,
-        )
+    with pytest.raises(ValidationError, match="HTTPS"):
+        make_settings(app_env="production", bcrypt_rounds=12, cors_origins=["http://example.com"])
 
 
 @pytest.mark.parametrize(
@@ -90,11 +80,7 @@ def test_production_requires_https() -> None:
 )
 def test_rejects_unusable_auth_configuration(field: str, value: object) -> None:
     with pytest.raises(ValidationError):
-        Settings.model_validate({
-            "database_url": UNIT_DATABASE_URL,
-            "jwt_secret": "test-secret-that-is-at-least-thirty-two-bytes",
-            field: value,
-        })
+        make_settings(**{field: value})
 
 
 @pytest_asyncio.fixture

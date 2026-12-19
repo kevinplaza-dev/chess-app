@@ -1,13 +1,10 @@
 """Create two local accounts, pair them, and settle a rated game over real sockets."""
 
 import json
-import os
 from uuid import uuid4
 
 from websockets.sync.client import connect
-from wire_smoke import BASE, ORIGIN, account, api, send_move, state, ws_url
-
-PEER = os.getenv("SMOKE_PEER_URL", BASE)
+from wire_smoke import BASE, ORIGIN, PEER, account, api, send_move, state, ws_url
 
 
 def main() -> None:

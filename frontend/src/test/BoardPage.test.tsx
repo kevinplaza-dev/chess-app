@@ -3,11 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import { BoardPage } from "../pages/BoardPage";
 import { loadPosition, START_FEN, type BoardState } from "../api/board";
-import { startBoard } from "./fixtures";
+import { deferred, installPointerPolyfill, startBoard } from "./fixtures";
 
 vi.mock("../api/board", async importOriginal => ({ ...await importOriginal<typeof import("../api/board")>(), loadPosition: vi.fn() }));
 const state: BoardState = { fen: START_FEN, board: startBoard, turn: "w", check: false, ending: null, legal_moves: ["e2e3", "e2e4"] };
-beforeEach(() => { vi.mocked(loadPosition).mockReset(); HTMLElement.prototype.setPointerCapture = vi.fn(); });
+beforeEach(() => { vi.mocked(loadPosition).mockReset(); installPointerPolyfill(); });
 it.each([
   [null, "w", "White to move"],
   ["checkmate", "w", "Checkmate — Black wins"],
@@ -38,9 +38,9 @@ it("keeps the current board when the server rejects a move", async () => {
   expect(screen.getByRole("button", { name: "Undo move" })).toBeDisabled();
 });
 it("ignores a response after unmount", async () => {
-  let resolve: (state: BoardState) => void = () => { throw Error("Promise not initialized"); };
-  vi.mocked(loadPosition).mockImplementation(() => new Promise(done => { resolve = done; }));
+  const response = deferred<BoardState>();
+  vi.mocked(loadPosition).mockReturnValue(response.promise);
   const view = render(<BoardPage />);
-  view.unmount(); resolve(state);
+  view.unmount(); response.resolve(state);
   await waitFor(() => expect(screen.queryByRole("group", { name: "Chessboard" })).not.toBeInTheDocument());
 });

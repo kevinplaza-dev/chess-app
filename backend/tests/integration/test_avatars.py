@@ -217,3 +217,47 @@ def test_deleting_a_user_cascades_to_the_avatar(auth_client: TestClient) -> None
     execute("DELETE FROM user_ratings")  # RESTRICT; sessions and the avatar cascade
     execute("DELETE FROM users WHERE username = 'leaver'")
     assert execute("SELECT count(*) FROM user_avatars") == [(0,)]
+
+
+def test_removing_without_an_avatar_is_a_no_op(auth_client: TestClient) -> None:
+    token = player(auth_client, "bare")
+    for _ in range(2):
+        removed = auth_client.delete(UPLOAD, headers=bearer(token))
+        assert removed.status_code == 200 and removed.json()["avatar_key"] is None
+    assert execute("SELECT count(*) FROM user_avatars") == [(0,)]
+
+
+def test_validators_are_ignored_after_removal(auth_client: TestClient) -> None:
+    token = player(auth_client, "flicker")
+    status, user = upload(auth_client, token, image())
+    assert status == 200
+    assert auth_client.delete(UPLOAD, headers=bearer(token)).status_code == 200
+    for headers in ({"If-None-Match": f'"{user["avatar_key"]}"'}, {"If-None-Match": "*"}):
+        assert auth_client.get(avatar_url("flicker"), headers=headers).status_code == 404
+
+
+# The next three pin CURRENT behaviour that Phase 14 (security) may change on purpose.
+# If one fails after a deliberate change, update the test with the new rule.
+
+
+def test_pin_current_behaviour_rejected_uploads_count_toward_the_limit(
+    auth_client: TestClient,
+) -> None:
+    token = player(auth_client, "clumsy")
+    for _ in range(10):
+        assert upload(auth_client, token, b"%PDF-1.7\n")[0] == 415
+    assert upload(auth_client, token, image())[0] == 429
+
+
+def test_pin_current_behaviour_removal_has_no_rate_limit(auth_client: TestClient) -> None:
+    token = player(auth_client, "eraser")
+    for _ in range(15):
+        assert auth_client.delete(UPLOAD, headers=bearer(token)).status_code == 200
+
+
+def test_pin_current_behaviour_download_has_no_rate_limit(auth_client: TestClient) -> None:
+    token = player(auth_client, "famous")
+    assert upload(auth_client, token, image())[0] == 200
+    for _ in range(70):
+        assert auth_client.get(avatar_url("famous")).status_code == 200
+    assert execute("SELECT count(*) FROM auth_throttles WHERE attempts > 1") == [(0,)]

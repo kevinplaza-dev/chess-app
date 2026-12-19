@@ -4,7 +4,7 @@ import { ApiError, request } from "../api/client";
 import { userSchema } from "../types/api";
 import type { AuthResponse, LoginInput, RegisterInput, User } from "../types/api";
 
-export type AuthState =
+type AuthState =
   | { status: "authenticated"; user: User; error: null }
   | { status: "loading" | "anonymous"; user: null; error: null }
   | { status: "error"; user: null; error: string };

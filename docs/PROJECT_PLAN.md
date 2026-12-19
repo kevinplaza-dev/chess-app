@@ -47,7 +47,8 @@ that the current snapshot is ready for production deployment.
 | 11 | Spectators, chat, draw/resign/rematch | Done — PHASE11.md |
 | — | Themes, piece sets and animated effects (after Phase 11) | Done — THEMES.md |
 | 12 | Leaderboard and profile pages | Done — PHASE12.md |
-| 13 | Frontend tests and backend integration tests | Pending |
+| 13 | Frontend tests, backend integration tests, Playwright in CI, every-phase review | Done — PHASE13.md |
+| 13.1 | Stabilization review of Phase 13 and fixes | Done — PHASE13_1_REVIEW.md |
 | 14 | Security review and fixes | Pending |
 | 15 | Performance review and refactoring | Pending |
 | 16 | README, Mermaid architecture diagram, setup and Render deployment guides | Pending |
@@ -115,7 +116,8 @@ internal _apply transitions while preserving external input validation.
 
 ## Follow-ups from the independent Phase 8 review
 
-- **Phase 11** will add resignation and a disconnect-forfeit timer for rated
-  games. A player who reconnects before the deadline can continue the game.
+- **Phase 11** added resignation and a disconnect-forfeit timer for rated
+  games (60 s by default, see PHASE11.md). A player who reconnects before the
+  deadline can continue the game.
 - **Phase 14** will limit repeat pairings between the same two accounts and add
   a cooldown for repeated first-move aborts.

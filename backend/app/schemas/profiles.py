@@ -23,7 +23,7 @@ class LeaderboardRow(BaseModel):
 
 class LeaderboardMe(BaseModel):
     rank: int
-    page: int
+    page: int | None  # None when the row is past the last page the API serves
     rating: int
     games: int
     provisional: bool

@@ -3,11 +3,12 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider";
 import { errorMessage } from "../auth/session";
+import { isReturnPath } from "./AuthForm";
 import { Avatar } from "./Avatar";
 
 export function Layout() {
   const { user, status, session } = useAuth();
-  const { pathname } = useLocation();
+  const { pathname, search, state } = useLocation();
   const main = useRef<HTMLElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -18,6 +19,13 @@ export function Layout() {
     document.title = `${page} | Chess Room`;
     main.current?.querySelector<HTMLElement>("h1")?.focus();
   }, [pathname, status]);
+
+  // Signing in from a room invite (or another allowed page) comes back to it; switching between
+  // sign-in and registration keeps the return path the auth page was handed.
+  const here = `${pathname}${search}`;
+  const handed: unknown = typeof state === "object" && state !== null && "from" in state ? state.from : null;
+  const from = isReturnPath(here) ? here : isReturnPath(handed) ? handed : null;
+  const authState = from ? { from } : undefined;
 
   async function logout(): Promise<void> {
     if (busy) return;
@@ -56,8 +64,8 @@ export function Layout() {
               {busy ? "Signing out..." : "Sign out"}
             </button>
           </> : status === "anonymous" ? <>
-            {pathname !== "/login" && <Link className="nav-link" to="/login">Sign in</Link>}
-            {pathname !== "/register" && <Link className="button-quiet nav-register" to="/register">Create account</Link>}
+            {pathname !== "/login" && <Link className="nav-link" to="/login" state={authState}>Sign in</Link>}
+            {pathname !== "/register" && <Link className="button-quiet nav-register" to="/register" state={authState}>Create account</Link>}
           </> : null}
         </nav>
       </div>
