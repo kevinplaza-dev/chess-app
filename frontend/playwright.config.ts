@@ -1,7 +1,7 @@
 import { defineConfig } from "@playwright/test";
 
 // The browser suite registers accounts and plays games. Point it at the disposable
-// e2e stack (`docker compose -f compose.e2e.yaml up -d --build --wait`),
+// e2e stack (`docker compose -p chess-e2e -f compose.e2e.yaml up -d --build --wait`),
 // never at a shared or deployed server.
 const baseURL = new URL(process.env.E2E_BASE_URL ?? "http://127.0.0.1:5180").origin;
 const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(new URL(baseURL).hostname);
