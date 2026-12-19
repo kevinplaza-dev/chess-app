@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
-import { authResult, deferred, json, mockServer } from "./fixtures";
+import { authResult, deferred, FakeSocket, gameId, json, mockServer } from "./fixtures";
 import { renderApp } from "./render";
 
 const nav = () => within(screen.getByRole("navigation", { name: "Main navigation" }));
@@ -131,4 +131,23 @@ it("provides a skip link to the main content", async () => {
   await screen.findByRole("heading", { name: /Your next move/ });
   expect(screen.getByRole("link", { name: "Skip to content" })).toHaveAttribute("href", "#main-content");
   expect(screen.getByRole("main")).toHaveAttribute("id", "main-content");
+});
+
+it.each([
+  ["signing in", null, "Sign in"],
+  ["registering", "Create account", "Create account"],
+])("returns a signed-out invitee to the game room after %s", async (_name, switchLink, submit) => {
+  vi.stubGlobal("WebSocket", FakeSocket);
+  const fetchMock = mockServer({ signedIn: false });
+  renderApp(`/games/${gameId}`);
+  await userEvent.click(await screen.findByRole("link", { name: "Sign in to play" }));
+  if (switchLink) {
+    await userEvent.click(within(screen.getByRole("main")).getByRole("link", { name: switchLink }));
+    await userEvent.type(await screen.findByLabelText(/username/i), "kevin");
+  }
+  await userEvent.type(await screen.findByLabelText(/email/i), "kevin@example.com");
+  await userEvent.type(screen.getByLabelText(/^password$/i), "a long enough passphrase");
+  await userEvent.click(screen.getByRole("button", { name: submit }));
+  expect(await screen.findByRole("heading", { name: "Loading game…" })).toBeVisible();
+  await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith(`/games/${gameId}/ticket`))).toBe(true));
 });
