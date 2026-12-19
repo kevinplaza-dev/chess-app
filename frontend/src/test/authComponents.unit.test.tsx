@@ -36,6 +36,7 @@ function form(mode: "login" | "register", state?: unknown) {
   </Routes></MemoryRouter>);
 }
 const field = (name: RegExp) => screen.getByLabelText(name);
+const gameId = "33333333-3333-4333-8333-333333333333";
 
 describe("AuthForm validation", () => {
   it.each([
@@ -119,13 +120,19 @@ describe("AuthForm submission", () => {
   it.each([
     ["/leaderboard?speed=rapid&page=2", "/leaderboard"],
     ["/players/grace_h", "/players/grace_h"],
+    [`/games/${gameId}`, `/games/${gameId}`],
   ])("returns to the allowed path %s after signing in", async (from, pathname) => {
     form("login", { from });
     await signIn();
     expect(await screen.findByRole("heading", { name: `At ${pathname}` })).toBeInTheDocument();
   });
 
-  it.each(["https://evil.example/", "//evil.example", "/history", "/players/a", 42])(
+  it.each([
+    "https://evil.example/", "//evil.example", "/history", "/players/a", 42,
+    "/\\evil.example", "javascript:alert(1)", "/games/%2F%2Fevil.example", `/games/${gameId}/../../evil`,
+    `/games/${gameId}?next=//evil.example`, "/games/D34B8367-7AB5-4E6F-B55A-613562B9C9F1", `/games/${gameId}0`,
+    `/games/${gameId.slice(1)}`, `/games/${"-".repeat(36)}`, `//games/${gameId}`, ` /games/${gameId}`,
+  ])(
     "ignores the unsafe return path %j", async (from) => {
       form("login", { from });
       await signIn();
@@ -140,6 +147,23 @@ describe("AuthForm submission", () => {
     await userEvent.type(field(/^password$/i), "a long enough passphrase");
     await userEvent.click(screen.getByRole("button", { name: "Create account" }));
     expect(await screen.findByRole("heading", { name: "At /players/grace_h" })).toBeInTheDocument();
+  });
+
+  it("keeps a game room return path through registering, including a switch from sign-in", async () => {
+    form("login", { from: `/games/${gameId}` });
+    await userEvent.click(screen.getByRole("link", { name: "Create account" }));
+    await userEvent.type(field(/username/i), "kevin");
+    await userEvent.type(field(/email/i), "kevin@example.com");
+    await userEvent.type(field(/^password$/i), "a long enough passphrase");
+    await userEvent.click(screen.getByRole("button", { name: "Create account" }));
+    expect(await screen.findByRole("heading", { name: `At /games/${gameId}` })).toBeInTheDocument();
+  });
+
+  it("keeps a game room return path when switching from register back to sign-in", async () => {
+    form("register", { from: `/games/${gameId}` });
+    await userEvent.click(screen.getByRole("link", { name: "Sign in" }));
+    await signIn();
+    expect(await screen.findByRole("heading", { name: `At /games/${gameId}` })).toBeInTheDocument();
   });
 
   it.each(["loading", "error"] as const)("shows the session status while %s", (status) => {
