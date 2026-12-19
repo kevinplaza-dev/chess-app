@@ -1,12 +1,10 @@
 import { readFile } from "node:fs/promises";
-import { expect, expectNoHorizontalOverflow, register, reviewScreenshots, screenshot, test } from "./support/fixtures";
+import { expect, expectNoHorizontalOverflow, register, screenshot, test } from "./support/fixtures";
 
 const pgn = '[White "Ada"] [Black "Grace"] [Result "0-1"]\n1. f3 e5 2. g4 Qh4# 0-1';
 
 // Imports, errors, persistence, replay controls, keyboard, flip, PGN download, widths and dark mode.
-test("history import and replay", async ({ page, context, base, errors }, testInfo) => {
-  // The invalid import (ply 3) is answered with HTTP 422 on purpose.
-  errors.allowConsole(/status of 422 .*\(\S+\/api\/v1\/history\/import\)$/);
+test("history import and replay", async ({ page, context, base }, testInfo) => {
   await register(context.request, base, "history");
   await page.goto("/history");
   await page.getByRole("heading", { name: "No games here yet" }).waitFor();
@@ -15,8 +13,7 @@ test("history import and replay", async ({ page, context, base, errors }, testIn
   await page.getByRole("button", { name: "Import and replay" }).click();
   await page.getByRole("alert").filter({ hasText: "ply 3" }).waitFor();
   await page.getByLabel("Choose a PGN file").setInputFiles({ name: "mate.pgn", mimeType: "text/plain", buffer: Buffer.from(pgn) });
-  await page.waitForFunction(value => (document.querySelector("#pgn-text") as HTMLTextAreaElement | null)?.value === value, pgn);
-  expect(await page.getByLabel("Or paste PGN").inputValue()).toBe(pgn);
+  await expect(page.getByLabel("Or paste PGN")).toHaveValue(pgn);
   await page.getByRole("button", { name: "Import and replay" }).click();
   await page.waitForURL(/\/history\/import\/[0-9a-f-]{36}$/);
   await page.getByRole("heading", { name: "Ada vs Grace" }).waitFor();
@@ -46,7 +43,7 @@ test("history import and replay", async ({ page, context, base, errors }, testIn
     await page.getByRole("button", { name: square, exact: true }).waitFor({ timeout: 3000 });
   }
   await page.getByRole("button", { name: "Flip board" }).click();
-  expect(await page.locator(".chessboard button").first().getAttribute("data-square")).toBe("h1");
+  await expect(page.locator(".chessboard button").first()).toHaveAttribute("data-square", "h1");
 
   const downloaded = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download PGN" }).click();
@@ -68,7 +65,7 @@ test("history import and replay", async ({ page, context, base, errors }, testIn
       const box = await button.boundingBox();
       expect(Boolean(box && box.width >= 44 && box.height >= 42), `unusable control at ${width}x${height}`).toBe(true);
     }
-    if (reviewScreenshots) await screenshot(page, testInfo, `replay-${width}`);
+    await screenshot(page, testInfo, `replay-${width}`);
   }
 
   await page.emulateMedia({ colorScheme: "dark" });

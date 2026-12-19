@@ -1,4 +1,4 @@
-import { expect, expectNoHorizontalOverflow, register, reviewScreenshots, screenshot, tabTo, test } from "./support/fixtures";
+import { activate, checkLayouts, expect, register, tabTo, test } from "./support/fixtures";
 
 // One account plays the computer twice (Easy as White on desktop/light, Hard as Black on
 // phone/dark): keyboard-only setup and moves, untimed replies, reload and responsive layouts.
@@ -8,39 +8,33 @@ test("computer games by keyboard", async ({ page, context, base }, testInfo) => 
   const board = page.getByRole("group", { name: "Chessboard" });
   const moves = page.getByRole("list", { name: "Move history" }).getByRole("listitem");
   // Forward-only Tab, at most 24 presses: the setup controls must be early in tab order.
-  const tab = (target: Parameters<typeof tabTo>[1]) => tabTo(page, target, { max: 24, bidirectional: false });
-
-  async function layout(stage: string, scheme: string) {
-    await page.evaluate(() => document.fonts.ready.then(() => {}));
-    const { width, height } = page.viewportSize()!;
-    await expectNoHorizontalOverflow(page, `${stage} overflows at ${width}×${height} in ${scheme}`);
-    if (stage === "game") {
-      const bounds = await board.boundingBox();
-      expect(Boolean(bounds && bounds.width >= 240 && Math.abs(bounds.width - bounds.height) < 2),
-        `Unusable board at ${width}×${height}`).toBe(true);
-    }
-    if (reviewScreenshots) await screenshot(page, testInfo, `${stage}-${scheme}-${width}x${height}`);
+  const keys = { max: 24, bidirectional: false };
+  const tab = (target: Parameters<typeof tabTo>[1]) => tabTo(page, target, keys);
+  async function usableBoard(width: number, height: number) {
+    const bounds = await board.boundingBox();
+    expect(Boolean(bounds && bounds.width >= 240 && Math.abs(bounds.width - bounds.height) < 2),
+      `Unusable board at ${width}×${height}`).toBe(true);
   }
 
-  async function start(white: boolean, scheme: string) {
+  async function start(white: boolean, scheme: "light" | "dark") {
     await page.goto("/play");
     await page.getByRole("button", { name: "Find opponent" }).waitFor();
-    await tab(page.getByRole("link", { name: /play computer/i }));
-    await page.keyboard.press("Enter");
+    await activate(page, page.getByRole("link", { name: /play computer/i }), keys);
     await page.waitForURL(`${base}/games`);
     const difficulty = page.getByRole("combobox", { name: "Difficulty" });
     const color = page.getByRole("combobox", { name: "Play as" });
     // macOS Chromium ignores Home/End on a closed native <select>, so set values directly after the focus check.
     await tab(difficulty);
     await difficulty.selectOption(white ? "1" : "3");
-    expect(await difficulty.inputValue()).toBe(white ? "1" : "3");
-    expect(await difficulty.evaluate(el => el === document.activeElement), "Difficulty lost focus").toBe(true);
+    await expect(difficulty).toHaveValue(white ? "1" : "3");
+    await expect(difficulty, "Difficulty lost focus").toBeFocused();
     await tab(color);
     await color.selectOption(white ? "w" : "b");
-    expect(await color.inputValue()).toBe(white ? "w" : "b");
-    expect(await color.evaluate(el => el === document.activeElement), "Play as lost focus").toBe(true);
+    await expect(color).toHaveValue(white ? "w" : "b");
+    await expect(color, "Play as lost focus").toBeFocused();
     await tab(page.getByRole("button", { name: "Play computer", exact: true }));
-    await layout("setup", scheme);
+    const { width, height } = page.viewportSize()!;
+    await checkLayouts(page, testInfo, "setup", [[width, height]], { schemes: [scheme] });
     const created = page.waitForResponse(`${base}/api/v1/games/computer`);
     await page.keyboard.press("Enter");
     const response = await created;
@@ -58,10 +52,10 @@ test("computer games by keyboard", async ({ page, context, base }, testInfo) => 
     await page.getByText("Computer", { exact: true }).waitFor();
     await page.getByText(white ? "Easy" : "Hard", { exact: true }).waitFor();
     await page.getByText(/Unrated.*(no clock|untimed)/i).waitFor();
-    expect(await page.getByRole("timer").count()).toBe(0);
-    expect(await moves.count()).toBe(plies);
-    expect(await board.locator("[data-square]").first().getAttribute("data-square")).toBe(white ? "a8" : "h1");
-    expect(await board.locator('[aria-disabled="true"]').count()).toBe(0);
+    await expect(page.getByRole("timer")).toHaveCount(0);
+    await expect(moves).toHaveCount(plies);
+    await expect(board.locator("[data-square]").first()).toHaveAttribute("data-square", white ? "a8" : "h1");
+    await expect(board.locator('[aria-disabled="true"]')).toHaveCount(0);
   }
 
   async function pawnMove(white: boolean) {
@@ -77,11 +71,11 @@ test("computer games by keyboard", async ({ page, context, base }, testInfo) => 
     for (let i = 0; i < Math.abs(rankSteps); i++) {
       await page.keyboard.press((rankSteps > 0) === white ? "ArrowUp" : "ArrowDown");
     }
-    expect(await focused.getAttribute("data-square")).toBe(white ? "e2" : "e7");
+    await expect(focused).toHaveAttribute("data-square", white ? "e2" : "e7");
     await page.keyboard.press("Space");
     await page.keyboard.press("ArrowUp");
     await page.keyboard.press("ArrowUp");
-    expect(await focused.getAttribute("aria-label")).toBe(`${white ? "e4" : "e5"}, empty, legal destination`);
+    await expect(focused).toHaveAttribute("aria-label", `${white ? "e4" : "e5"}, empty, legal destination`);
     await page.keyboard.press("Enter");
   }
 
@@ -106,9 +100,7 @@ test("computer games by keyboard", async ({ page, context, base }, testInfo) => 
     await page.reload();
     await humanTurn(white, played.moves.length);
     expect(await snapshot()).toEqual(played);
-    for (const [width, height] of [[1440, 900], [390, 844], [320, 568], [844, 390]] as const) {
-      await page.setViewportSize({ width, height });
-      await layout("game", scheme);
-    }
+    await checkLayouts(page, testInfo, "game", [[1440, 900], [390, 844], [320, 568], [844, 390]],
+      { schemes: [scheme], each: usableBoard });
   }
 });

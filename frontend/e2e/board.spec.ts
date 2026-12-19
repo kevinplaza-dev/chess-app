@@ -1,11 +1,10 @@
 import { expect, expectNoHorizontalOverflow, screenshot, test } from "./support/fixtures";
+import { button, square as boardSquare } from "./support/game";
 
 // Practice board (no account): responsive fit, clicks, drag, keyboard, flip, undo,
 // promotion, castling, en passant, checkmate and dark mode.
-test("practice board", async ({ page, errors }, testInfo) => {
-  // Signed out: the app's session probe is answered 401 by design.
-  errors.allowConsole(/status of 401 .*\(\S+\/api\/v1\/auth\/refresh\)$/);
-  const square = (name: string) => page.locator(`[data-square="${name}"]`);
+test("practice board", async ({ page }, testInfo) => {
+  const square = (name: string) => boardSquare(page, name);
   const waitTurn = (color: string) => page.getByRole("heading", { name: `${color} to move`, exact: true }).waitFor();
   async function move(from: string, to: string) {
     await square(from).click();
@@ -14,11 +13,11 @@ test("practice board", async ({ page, errors }, testInfo) => {
   async function load(fen: string) {
     await page.locator("details").evaluate(node => { (node as HTMLDetailsElement).open = true; });
     await page.getByLabel("FEN position").fill(fen);
-    await page.getByRole("button", { name: "Load position", exact: true }).click();
+    await button(page, "Load position").click();
     await page.waitForFunction(() =>
       !document.querySelector('[aria-label="Chessboard"]')?.getAttribute("aria-busy")?.includes("true"));
   }
-  const label = async (name: string) => (await square(name).getAttribute("aria-label")) ?? "";
+  const expectLabel = (name: string, piece: RegExp) => expect(square(name)).toHaveAttribute("aria-label", piece);
 
   await page.goto("/practice");
   await waitTurn("White");
@@ -32,13 +31,13 @@ test("practice board", async ({ page, errors }, testInfo) => {
   for (const width of [320, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
     await expectNoHorizontalOverflow(page, `Overflow at ${width}`);
-    expect(await page.locator("[data-square]").count()).toBe(64);
+    await expect(page.locator("[data-square]")).toHaveCount(64);
   }
   await screenshot(page, testInfo, "board-desktop");
 
   await move("e2", "e4");
   await waitTurn("Black");
-  expect(await label("e4")).toMatch(/White pawn/);
+  await expectLabel("e4", /White pawn/);
   await page.getByRole("button", { name: "Undo move" }).click();
   await waitTurn("White");
 
@@ -52,7 +51,7 @@ test("practice board", async ({ page, errors }, testInfo) => {
   await page.mouse.up();
   await waitTurn("Black");
   await page.getByRole("button", { name: "Flip board" }).click();
-  expect(await page.locator("[data-square]").first().getAttribute("data-square")).toBe("h1");
+  await expect(page.locator("[data-square]").first()).toHaveAttribute("data-square", "h1");
   await page.getByRole("button", { name: "Reset board" }).click();
   await waitTurn("White");
   await page.getByRole("button", { name: "Flip board" }).click();
@@ -66,17 +65,17 @@ test("practice board", async ({ page, errors }, testInfo) => {
   await load("4k3/P7/8/8/8/8/8/4K3 w - - 0 1");
   await move("a7", "a8");
   await page.getByRole("dialog").waitFor();
-  await page.getByRole("button", { name: "knight", exact: true }).click();
+  await button(page, "knight").click();
   await page.getByRole("heading", { name: "Draw — insufficient material", exact: true }).waitFor();
-  expect(await label("a8")).toMatch(/White knight/);
+  await expectLabel("a8", /White knight/);
   await load("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1");
   await move("e1", "g1");
   await waitTurn("Black");
-  expect(await label("f1")).toMatch(/White rook/);
+  await expectLabel("f1", /White rook/);
   await load("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1");
   await move("e5", "d6");
   await waitTurn("Black");
-  expect(await label("d5")).toMatch(/empty/);
+  await expectLabel("d5", /empty/);
 
   await page.getByRole("button", { name: "Reset board" }).click();
   await waitTurn("White");
@@ -88,7 +87,7 @@ test("practice board", async ({ page, errors }, testInfo) => {
   await waitTurn("Black");
   await move("d8", "h4");
   await page.getByRole("heading", { name: "Checkmate — Black wins", exact: true }).waitFor();
-  expect(await label("e1")).toMatch(/in check/);
+  await expectLabel("e1", /in check/);
 
   await page.setViewportSize({ width: 390, height: 844 });
   await square("e1").scrollIntoViewIfNeeded();

@@ -122,13 +122,13 @@ docker compose exec api alembic check
 Browser tests (Playwright) run against a disposable e2e stack with its own in-memory database on ports 8100 and 5180, so the development database is never touched:
 
 ```bash
-docker compose --profile e2e up -d --build --wait frontend_e2e
+docker compose -f compose.e2e.yaml up -d --build --wait
 cd frontend
 npm ci
 npx playwright install chromium
 npm run e2e
 cd ..
-docker compose --profile e2e rm --stop --force db_e2e migrate_e2e api_e2e frontend_e2e
+docker compose -f compose.e2e.yaml down -v
 ```
 
 The tests refuse a non-loopback `E2E_BASE_URL` (default `http://127.0.0.1:5180`). Set `E2E_SCREENSHOTS=1` to save review screenshots under `frontend/test-results/`, and `APPEARANCE` to run the contrast tests in one theme. The full local gate, including the network and delivery smokes, is step 6 of [`docs/DOCKER_MAC.md`](docs/DOCKER_MAC.md).
@@ -156,7 +156,8 @@ chess-app/
 ├── scripts/               # Local environment setup
 ├── docs/                  # Roadmap, phase notes, and review records
 ├── .github/workflows/     # CI: tests, linting, type checks, browser tests on every push
-├── compose.yaml           # Development, test and e2e service definitions
+├── compose.yaml           # Development and test service definitions
+├── compose.e2e.yaml       # Disposable e2e stack for the browser tests and network smokes
 └── .env.example           # Example configuration (safe to commit)
 ```
 

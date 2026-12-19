@@ -22,23 +22,6 @@ x-frontend: &frontend
     target: development
   init: true
 
-# Disposable end-to-end stack (profile "e2e"): its own tmpfs database, API and
-# Vite server on 127.0.0.1:8100 and 127.0.0.1:5180, so it never touches the
-# development database and both stacks can run at once. Start and stop it by
-# service name, because a bare `docker compose --profile e2e up` also starts
-# the development services:
-#   docker compose --profile e2e up -d --build --wait frontend_e2e
-#   docker compose --profile e2e rm --stop --force db_e2e migrate_e2e api_e2e frontend_e2e
-x-e2e-api: &e2e-api
-  <<: *api
-  profiles: ["e2e"]
-  environment:
-    APP_ENV: development
-    DATABASE_URL: postgresql+psycopg://chess_e2e:e2e_only_password@db_e2e:5432/chess_e2e
-    CORS_ORIGINS: '["http://127.0.0.1:5180","http://localhost:5180"]'
-    # The browser suite registers ~20 accounts per run; the default is 10/hour/IP.
-    REGISTER_RATE_LIMIT_PER_HOUR: "1000"
-
 services:
   db:
     image: postgres:17-bookworm
@@ -135,61 +118,6 @@ services:
         condition: service_healthy
     command: ["sh", "-ec", "alembic upgrade head && alembic check && pytest -q"]
     init: true
-
-  db_e2e:
-    image: postgres:17-bookworm
-    profiles: ["e2e"]
-    environment:
-      POSTGRES_USER: chess_e2e
-      POSTGRES_PASSWORD: e2e_only_password
-      POSTGRES_DB: chess_e2e
-    tmpfs:
-      - /var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD", "pg_isready", "-U", "chess_e2e", "-d", "chess_e2e"]
-      interval: 2s
-      timeout: 3s
-      retries: 20
-
-  migrate_e2e:
-    <<: *e2e-api
-    command: ["alembic", "upgrade", "head"]
-    depends_on:
-      db_e2e:
-        condition: service_healthy
-
-  # No source mount and no --reload: the image is the code under test.
-  api_e2e:
-    <<: *e2e-api
-    ports:
-      - "127.0.0.1:8100:8000"
-    depends_on:
-      migrate_e2e:
-        condition: service_completed_successfully
-    healthcheck: *api-healthcheck
-
-  frontend_e2e:
-    <<: *frontend
-    profiles: ["e2e"]
-    environment:
-      API_PROXY_TARGET: http://api_e2e:8000
-    ports:
-      - "127.0.0.1:5180:5173"
-    depends_on:
-      api_e2e:
-        condition: service_healthy
-    # Vite compiles on first request; fetching the entry module both proves the
-    # server is up and warms it, so `up --wait` returns a usable stack.
-    healthcheck:
-      test:
-        - CMD
-        - node
-        - -e
-        - "fetch('http://127.0.0.1:5173/src/main.tsx').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
-      interval: 3s
-      timeout: 30s
-      retries: 20
-      start_period: 5s
 
 volumes:
   postgres_data:

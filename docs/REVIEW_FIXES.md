@@ -96,7 +96,7 @@ Upgrade with the existing .env and database volume. From the new chess-app root:
 docker compose up --build --force-recreate -d
 docker compose --profile test run --build --rm test
 docker compose --profile test run --build --rm frontend_test
-docker compose --profile e2e up -d --build --wait frontend_e2e
+docker compose -f compose.e2e.yaml up -d --build --wait
 cd frontend
 npm ci
 npx playwright install chromium

@@ -1,228 +1,99 @@
-import type { Locator, Route } from "@playwright/test";
-import { expect, register, reviewScreenshots, screenshot, test } from "./support/fixtures";
+import type { Route } from "@playwright/test";
+import { expect, register, test } from "./support/fixtures";
+import { appearanceKey, appearances, type Check, ContrastAudit } from "./support/contrast";
+import { button as buttonOn } from "./support/game";
 
-// WCAG contrast audit of /history, import and replay: text 4.5:1, large text 3:1, pieces,
-// square indicators, borders and keyboard focus 3:1, at 320px and 1440px in light and dark.
-// It runs with the default (Classic) appearance. To check another theme, pass the saved
-// appearance JSON, e.g. APPEARANCE='{"theme":"nitro","pieces":"classic","effects":false}'.
-const appearance = process.env.APPEARANCE;
+// WCAG contrast audit of /history, import and replay (rules in support/contrast.ts): pieces,
+// square indicators, coordinates, borders and keyboard focus, at 320px and 1440px in light and
+// dark, in every theme (APPEARANCE checks one). Each theme gets a fresh account, so the empty
+// history and the loading state are real.
+test.use({ trace: "off" });
 
-interface Check { kind: string; label: string; ratio: number; minimum: number }
+test("history, import and replay contrast", async ({ base, newContext }, testInfo) => {
+  const rules = { roots: ["main"], inactive: ":disabled", scrollers: "ol, .history-table-wrap" };
+  const audit = new ContrastAudit(rules, testInfo, { screenshots: true });
 
-// Runs in the page. Let Chromium composite backgrounds (including the translucent last-move
-// overlay). Ink is hidden only for sampling, so glyph antialiasing can't skew it.
-async function measure(png: string): Promise<Check[]> {
-  const image = new Image();
-  image.src = "data:image/png;base64," + png;
-  await image.decode();
-  const canvas = new OffscreenCanvas(image.width, image.height);
-  const pixels = canvas.getContext("2d", { willReadFrequently: true })!;
-  pixels.drawImage(image, 0, 0);
-  const ink = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true })!;
-  function luminance([r, g, b]: ArrayLike<number> & Iterable<number>) {
-    const linear = (x: number) => x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
-    return 0.2126 * linear(r! / 255) + 0.7152 * linear(g! / 255) + 0.0722 * linear(b! / 255);
+  for (const appearance of appearances) {
+    audit.theme = JSON.parse(appearance).theme;
+    const context = await newContext({
+      role: audit.theme, reducedMotion: "reduce",
+      storageState: { cookies: [], origins: [{ origin: base, localStorage: [{ name: appearanceKey, value: appearance }] }] },
+    });
+    const page = await context.newPage();
+    const button = (name: string) => buttonOn(page, name);
+    /** Coordinates on the highlighted squares are grouped apart; the board shows a selected move and both last-move squares. */
+    const highlighting = (squares: string[]) => (checks: Check[]) => {
+      const labels = checks.filter(c => c.kind === "coordinate").map(c => c.label);
+      expect(labels.length, "Expected eight ranks and eight files").toBe(16);
+      for (const square of squares) expect(labels.includes(square), `No coordinate on ${square}`).toBe(true);
+      expect(checks.some(c => c.kind === "selection"), "No selected move").toBe(true);
+      expect(checks.filter(c => c.kind === "last move").length, "Expected two last-move outlines").toBe(2);
+      for (const c of checks) if (c.kind === "coordinate" && squares.includes(c.label)) c.kind = "highlighted coordinate";
+    };
+    await register(context.request, base, "contrast");
+
+    // Hold one real request open to measure the otherwise fleeting loading state.
+    let release!: (route: Route) => void;
+    const pending = new Promise<Route>(resolve => { release = resolve; });
+    await page.route(/\/api\/v1\/history\?/, route => release(route), { times: 1 });
+    await page.goto("/history");
+    await page.getByRole("status").filter({ hasText: /Loading your games/ }).waitFor();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", audit.theme);
+    await audit.run(page, "loading");
+    await (await pending).continue();
+    await page.getByRole("heading", { name: "No games here yet" }).waitFor();
+    const open = page.getByRole("link", { name: "Import PGN", exact: true });
+    await open.focus();
+    await page.keyboard.press("Tab");
+    await audit.run(page, "empty", { hover: open });
+    await open.click();
+
+    const paste = page.getByLabel("Or paste PGN");
+    await paste.focus();
+    await page.keyboard.press("Shift+Tab");
+    await audit.run(page, "file-focus", { hover: page.getByLabel("Choose a PGN file"), position: { x: 30, y: 30 } });
+    await page.keyboard.press("Tab");
+    await paste.fill("1. e4 e5 2. " + "W".repeat(32) + " *");
+    await audit.run(page, "paste-focus");
+    const submit = button("Import and replay");
+    await submit.click();
+    await page.getByRole("alert").filter({ hasText: "ply 3" }).waitFor();
+    await audit.run(page, "invalid", { hover: paste });
+
+    // Single pawn moves highlight both rank colors. The rooks do the same for files.
+    await paste.fill('[' + "W".repeat(64) + ' "long tag"] [White "Ada"] [Black "Grace"]\n1. a3 h6 2. Nc3 Nf6 3. Rb1 Rg8 *');
+    await submit.click();
+    await page.getByRole("heading", { name: "Ada vs Grace" }).waitFor();
+    await page.getByText("Game details", { exact: true }).click();
+    await page.keyboard.press("Tab");
+    await page.locator('[data-square="a1"]').focus();
+    await audit.run(page, "details");
+    await page.getByText("Game details", { exact: true }).click();
+    await button("Next move").focus();
+    await page.keyboard.press("Tab");
+    await audit.run(page, "start");
+    await button("Next move").click();
+    await audit.run(page, "ranks", { hover: button("Next move"), inspect: highlighting(["a2", "a3"]) });
+    await button("Go to move 3. Rb1").click();
+    await page.keyboard.press("Tab");
+    await button("Go to move 3... Rg8").focus();
+    await audit.run(page, "files", { inspect: highlighting(["a1", "b1"]) });
+    await button("Flip board").click();
+    await button("Go to move 1... h6").click();
+    await audit.run(page, "flipped-ranks", { inspect: highlighting(["h7", "h6"]) });
+    await button("Last position").click();
+    await audit.run(page, "flipped-files", { inspect: highlighting(["h8", "g8"]) });
+
+    await page.getByRole("link", { name: "Back to your games" }).click();
+    const replay = page.getByRole("link", { name: "Replay Ada versus Grace" });
+    await replay.waitFor();
+    await page.keyboard.press("Tab");
+    await replay.focus();
+    await audit.run(page, "populated", { hover: replay });
+    await page.goto("/history?page=2");
+    await page.getByRole("heading", { name: "No games on this page" }).waitFor();
+    await audit.run(page, "pager", { hover: button("Previous page") });
   }
 
-  const checks: Check[] = [];
-  for (const el of document.querySelectorAll<HTMLElement>("main *")) {
-    const square = el.closest<HTMLElement>("[data-square]");
-    if (el.closest(":disabled") || (square && el.matches("svg"))) continue;
-    const text = [...el.childNodes].find(n => n.nodeType === Node.TEXT_NODE && n.textContent?.trim());
-    if (!text && el !== square && !el.matches("input, select, textarea, svg")) continue;
-    const rect = el.getBoundingClientRect();
-    // Ignore collapsed details and visually hidden table labels.
-    if (!el.checkVisibility({ visibilityProperty: true }) || rect.width < 2 || rect.height < 2) continue;
-    const s = getComputedStyle(el);
-    const x = rect.left + scrollX;
-    const y = rect.top + scrollY + rect.height / 2;
-    const center = x + rect.width / 2;
-    let opacity = 1;
-    for (let node: Element | null = el; node; node = node.parentElement) opacity *= Number(getComputedStyle(node).opacity);
-    function check(kind: string, color: string, minimum: number, at = center) {
-      if (at < 0 || at >= canvas.width || y < 0 || y >= canvas.height) throw Error("Outside screenshot: " + kind);
-      const bg = pixels.getImageData(at, y, 1, 1);
-      ink.putImageData(bg, 0, 0);
-      ink.globalAlpha = opacity;
-      ink.fillStyle = color;
-      ink.fillRect(0, 0, 1, 1);
-      const a = luminance(bg.data);
-      const b = luminance(ink.getImageData(0, 0, 1, 1).data);
-      const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-      const label = square?.dataset.square ?? el.getAttribute("aria-label") ?? el.localName;
-      checks.push({ kind, label, ratio, minimum });
-    }
-    function border(kind: string, color: string, edge = x) {
-      check(kind, color, 3, edge - 1); // outside
-      check(kind, color, 3, edge + 4); // control fill
-    }
-
-    const large = parseFloat(s.fontSize) >= (Number(s.fontWeight) >= 700 ? 56 / 3 : 24);
-    if (el === square) {
-      const piece = el.querySelector("svg g");
-      if (piece) {
-        // Each piece uses a dark silhouette or dark contour on both board colors.
-        const style = getComputedStyle(piece);
-        const dark = el.getAttribute("aria-label")!.includes("White") ? style.stroke : style.fill;
-        check("piece", dark, 3);
-      }
-      if (el.matches(":focus-visible, .last")) {
-        if (!parseFloat(s.outlineWidth)) throw Error("Missing square indicator");
-        check(el.matches(":focus-visible") ? "board focus" : "last move", s.outlineColor, 3);
-      }
-      continue;
-    }
-    if (square) check("coordinate", s.color, 4.5);
-    else if (el.matches("svg")) check("icon", s.color, 3);
-    else if (el.matches("input[type=file]")) {
-      const file = getComputedStyle(el, "::file-selector-button");
-      const edge = x + parseFloat(s.borderLeftWidth) + parseFloat(s.paddingLeft) + parseFloat(file.marginLeft);
-      check("file text", file.color, 4.5, edge + parseFloat(file.borderLeftWidth) + 3);
-      check("filename", s.color, 4.5, x + rect.width - parseFloat(s.borderRightWidth) - 2);
-      border("file border", file.borderLeftColor, edge);
-    } else check(large ? "heading" : "text", s.color, large ? 3 : 4.5);
-    if (el.matches("select, textarea")) border("field border", s.borderLeftColor);
-    if (el.matches('[aria-current="step"]')) border("selection", s.borderLeftColor);
-    else if (el.matches("button, a") && !el.closest("li") && parseFloat(s.borderLeftWidth)) {
-      border("button border", s.borderLeftColor);
-    }
-    if (el.matches(":is(a, button, input, textarea, select):focus-visible")) {
-      if (s.outlineStyle === "none" || !parseFloat(s.outlineWidth)) throw Error("Missing keyboard outline on " + el.localName);
-      const extent = parseFloat(s.outlineOffset) + parseFloat(s.outlineWidth);
-      const scroller = el.closest("ol, .history-table-wrap");
-      if (scroller) {
-        const box = scroller.getBoundingClientRect();
-        if (rect.top - extent < box.top || rect.bottom + extent > box.bottom ||
-            rect.left - extent < box.left || rect.right + extent > box.right) {
-          throw Error("Clipped keyboard focus on " + el.getAttribute("aria-label"));
-        }
-      }
-      check("focus", s.outlineColor, 3, extent < 0 ? center : x - extent - 1);
-    }
-  }
-  return checks;
-}
-
-test.use({ reducedMotion: "reduce" });
-
-test("history, import and replay contrast", async ({ page, context, base, errors }, testInfo) => {
-  // Invalid PGN is answered with HTTP 422 on purpose.
-  errors.allowConsole(/status of 422 .*\(\S+\/api\/v1\/history\/import\)$/);
-  if (appearance) await page.addInitScript(value => localStorage.setItem("chess-room-appearance", value), appearance);
-  const button = (name: string) => page.getByRole("button", { name, exact: true });
-  const failures = new Map<string, string>();
-  const minima: Record<"light" | "dark", Record<string, number>> = { light: {}, dark: {} };
-
-  async function audit(state: string, hover?: Locator | null, highlighted: string[] = []) {
-    for (const [width, height] of [[320, 720], [1440, 900]] as const) {
-      await page.setViewportSize({ width, height });
-      for (const colorScheme of ["light", "dark"] as const) {
-        await page.emulateMedia({ colorScheme });
-        // A fixed offscreen skip link can otherwise land inside a full-page capture.
-        await page.evaluate(() => window.scrollTo(0, 0));
-        if (hover) await hover.hover(state === "file-focus" ? { position: { x: 30, y: 30 } } : {});
-        else await page.mouse.move(0, 0);
-        await page.evaluate(() => document.fonts.ready);
-        const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
-        if (scrollWidth > width) failures.set(state, `${state}: ${scrollWidth}px wide at ${width}px`);
-        if (reviewScreenshots) await screenshot(page, testInfo, `${state}-${width}-${colorScheme}`);
-        const png = await page.screenshot({
-          fullPage: true, animations: "disabled",
-          style: `main *, main ::file-selector-button { -webkit-text-fill-color: transparent !important }
-                  main svg { visibility: hidden !important }`,
-        });
-        const checks = await page.evaluate(measure, png.toString("base64"));
-        expect(checks.length, `No visible content in ${state}`).toBeGreaterThan(0);
-        if (highlighted.length) {
-          const labels = checks.filter(c => c.kind === "coordinate").map(c => c.label);
-          expect(labels.length, "Expected eight ranks and eight files").toBe(16);
-          for (const square of highlighted) expect(labels.includes(square), `No coordinate on ${square}`).toBe(true);
-          expect(checks.some(c => c.kind === "selection"), "No selected move").toBe(true);
-          expect(checks.filter(c => c.kind === "last move").length, "Expected two last-move outlines").toBe(2);
-        }
-        const stats = minima[colorScheme];
-        for (const { kind, label, ratio, minimum } of checks) {
-          const group = kind === "coordinate" && highlighted.includes(label) ? "highlighted coordinate" : kind;
-          if (ratio >= (stats[group] ?? Infinity)) continue;
-          stats[group] = ratio;
-          if (!(ratio >= minimum)) failures.set(`${colorScheme} ${group}`,
-            `${colorScheme} ${state} ${width} ${group} ${label}: ${ratio.toFixed(3)} < ${minimum}`);
-        }
-      }
-    }
-  }
-
-  await register(context.request, base, "contrast");
-
-  // Hold one real request open to measure the otherwise fleeting loading state.
-  let release!: (route: Route) => void;
-  const pending = new Promise<Route>(resolve => { release = resolve; });
-  await page.route(/\/api\/v1\/history\?/, route => release(route), { times: 1 });
-  await page.goto("/history");
-  await page.getByRole("status").filter({ hasText: /Loading your games/ }).waitFor();
-  await audit("loading");
-  await (await pending).continue();
-  await page.getByRole("heading", { name: "No games here yet" }).waitFor();
-  const open = page.getByRole("link", { name: "Import PGN", exact: true });
-  await open.focus();
-  await page.keyboard.press("Tab");
-  await audit("empty", open);
-  await open.click();
-
-  const paste = page.getByLabel("Or paste PGN");
-  await paste.focus();
-  await page.keyboard.press("Shift+Tab");
-  await audit("file-focus", page.getByLabel("Choose a PGN file"));
-  await page.keyboard.press("Tab");
-  await paste.fill("1. e4 e5 2. " + "W".repeat(32) + " *");
-  await audit("paste-focus");
-  const submit = button("Import and replay");
-  await submit.click();
-  await page.getByRole("alert").filter({ hasText: "ply 3" }).waitFor();
-  await audit("invalid", paste);
-
-  // Single pawn moves highlight both rank colors. The rooks do the same for files.
-  await paste.fill('[' + "W".repeat(64) + ' "long tag"] [White "Ada"] [Black "Grace"]\n1. a3 h6 2. Nc3 Nf6 3. Rb1 Rg8 *');
-  await submit.click();
-  await page.getByRole("heading", { name: "Ada vs Grace" }).waitFor();
-  await page.getByText("Game details", { exact: true }).click();
-  await page.keyboard.press("Tab");
-  await page.locator('[data-square="a1"]').focus();
-  await audit("details");
-  await page.getByText("Game details", { exact: true }).click();
-  await button("Next move").focus();
-  await page.keyboard.press("Tab");
-  await audit("start");
-  await button("Next move").click();
-  await audit("ranks", button("Next move"), ["a2", "a3"]);
-  await button("Go to move 3. Rb1").click();
-  await page.keyboard.press("Tab");
-  await button("Go to move 3... Rg8").focus();
-  await audit("files", null, ["a1", "b1"]);
-  await button("Flip board").click();
-  await button("Go to move 1... h6").click();
-  await audit("flipped-ranks", null, ["h7", "h6"]);
-  await button("Last position").click();
-  await audit("flipped-files", null, ["h8", "g8"]);
-
-  await page.getByRole("link", { name: "Back to your games" }).click();
-  const replay = page.getByRole("link", { name: "Replay Ada versus Grace" });
-  await replay.waitFor();
-  await page.keyboard.press("Tab");
-  await replay.focus();
-  await audit("populated", replay);
-  await page.goto("/history?page=2");
-  await page.getByRole("heading", { name: "No games on this page" }).waitFor();
-  await audit("pager", button("Previous page"));
-
-  const table: Record<string, Record<string, string>> = {};
-  for (const [scheme, values] of Object.entries(minima)) {
-    for (const kind of ["piece", "last move", "board focus", "focus", "selection"]) {
-      expect(Number.isFinite(values[kind]), "Missing contrast sample for " + kind).toBe(true);
-    }
-    table[scheme] = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v.toFixed(3)]));
-  }
-  console.table(table);
-  await testInfo.attach("contrast-minima.json", { body: JSON.stringify(table, null, 2), contentType: "application/json" });
-  expect(failures.size, [...failures.values()].join("\n")).toBe(0);
+  await audit.report(["piece", "last move", "board focus", "focus", "selection"]);
 });
