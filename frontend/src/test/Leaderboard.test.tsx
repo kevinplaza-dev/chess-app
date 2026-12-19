@@ -153,6 +153,7 @@ it("shows the rank without Show my row when the row is past the last page", asyn
   await screen.findByRole("table", { name: "Blitz leaderboard, page 1000" });
   expect(screen.getByText(/Your rank:/).parentElement).toHaveTextContent("Your rank: #25002 of 25002 in Blitz · 1000? provisional");
   expect(screen.queryByRole("link", { name: "Show my row" })).not.toBeInTheDocument();
+  expect(screen.getByText("The leaderboard lists the top 25,000 places, so your row is not shown.")).toBeVisible();
   // The page count stops at the last reachable page, matching the unavailable Next link.
   expect(screen.getByText("Page 1000 of 1000")).toBeVisible();
   expect(screen.getByRole("link", { name: "Next" })).toHaveAttribute("aria-disabled", "true");

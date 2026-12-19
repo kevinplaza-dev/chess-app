@@ -83,7 +83,8 @@ export function LeaderboardPage() {
     {user && data && (data.me ? <div className="leaderboard-summary">
       <p><strong>Your rank:</strong> #{data.me.rank} of {data.total} in {label} · {data.me.rating}
         <Provisional show={data.me.provisional} /></p>
-      {data.me.page !== null && <Link className="button-quiet" to={pageLink(speed, data.me.page)}>Show my row</Link>}
+      {data.me.page !== null ? <Link className="button-quiet" to={pageLink(speed, data.me.page)}>Show my row</Link>
+        : <p>The leaderboard lists the top 25,000 places, so your row is not shown.</p>}
     </div> : data.total > 0 && <div className="leaderboard-summary">
       {/* An empty board has its own "Find a rated game" below, so only one shows. */}
       <p>Play a rated {speed} game to join the leaderboard.</p>
