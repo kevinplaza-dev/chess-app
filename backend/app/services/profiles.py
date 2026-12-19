@@ -159,6 +159,12 @@ async def leaderboard(
     )
 
 
+def page_holding(position: int) -> int | None:
+    """Page holding the row at 1-based `position`; None past MAX_PAGE (the API never serves it)."""
+    page = (position - 1) // PAGE_SIZE + 1
+    return page if page <= MAX_PAGE else None
+
+
 async def leaderboard_me(session: AsyncSession, speed: Speed, viewer: User) -> LeaderboardMe | None:
     """The viewer's rank and the page holding their row, or None if they do not qualify."""
     mine = await session.scalar(
@@ -193,8 +199,7 @@ async def leaderboard_me(session: AsyncSession, speed: Speed, viewer: User) -> L
     games = mine.wins + mine.losses + mine.draws
     return LeaderboardMe(
         rank=above + 1,
-        # The API only serves pages 1..MAX_PAGE; clamp so the link always works.
-        page=min((position - 1) // PAGE_SIZE + 1, MAX_PAGE),
+        page=page_holding(position),
         rating=mine.rating,
         games=games,
         provisional=games < PROVISIONAL_GAMES,

@@ -58,7 +58,8 @@ export function LeaderboardPage() {
   const data = shown?.value ?? null;
   const loading = !fresh && !error;
   const label = speedLabel(speed);
-  const totalPages = data ? Math.max(1, Math.ceil(data.total / data.page_size)) : 1;
+  // Only pages up to MAX_PAGE are served, so the count stops there too (Next is unavailable on that page).
+  const totalPages = data ? Math.min(MAX_PAGE, Math.max(1, Math.ceil(data.total / data.page_size))) : 1;
 
   return <section className="leaderboard-page page-width">
     <div className="leaderboard-heading">
@@ -82,7 +83,7 @@ export function LeaderboardPage() {
     {user && data && (data.me ? <div className="leaderboard-summary">
       <p><strong>Your rank:</strong> #{data.me.rank} of {data.total} in {label} · {data.me.rating}
         <Provisional show={data.me.provisional} /></p>
-      <Link className="button-quiet" to={pageLink(speed, data.me.page)}>Show my row</Link>
+      {data.me.page !== null && <Link className="button-quiet" to={pageLink(speed, data.me.page)}>Show my row</Link>}
     </div> : data.total > 0 && <div className="leaderboard-summary">
       {/* An empty board has its own "Find a rated game" below, so only one shows. */}
       <p>Play a rated {speed} game to join the leaderboard.</p>

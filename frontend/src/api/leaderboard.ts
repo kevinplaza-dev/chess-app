@@ -23,7 +23,8 @@ export const leaderboardSchema = z.object({
   })).max(PAGE_SIZE),
   me: z.object({
     rank: z.number().int().positive(),
-    page: z.number().int().positive(),
+    // null when the viewer's row is past the last page the API serves.
+    page: z.number().int().min(1).max(MAX_PAGE).nullable(),
     rating: count,
     games: count,
     provisional: z.boolean(),

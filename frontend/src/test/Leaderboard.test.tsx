@@ -145,6 +145,26 @@ it("jumps to the page holding the player's row with Show my row", async () => {
   expect(bodyRows()[0]).toHaveAttribute("aria-current", "true");
 });
 
+it("shows the rank without Show my row when the row is past the last page", async () => {
+  // 25,002 players: the viewer's row (position 25,002) is past page 1000, the last page the API serves.
+  const me = { rank: 25002, page: null, rating: 1000, games: 1, provisional: true };
+  authorized.mockResolvedValueOnce(board({ page: 1000, total: 25002, has_more: false, me }));
+  page("/leaderboard?speed=blitz&page=1000");
+  await screen.findByRole("table", { name: "Blitz leaderboard, page 1000" });
+  expect(screen.getByText(/Your rank:/).parentElement).toHaveTextContent("Your rank: #25002 of 25002 in Blitz · 1000? provisional");
+  expect(screen.queryByRole("link", { name: "Show my row" })).not.toBeInTheDocument();
+  // The page count stops at the last reachable page, matching the unavailable Next link.
+  expect(screen.getByText("Page 1000 of 1000")).toBeVisible();
+  expect(screen.getByRole("link", { name: "Next" })).toHaveAttribute("aria-disabled", "true");
+});
+
+it("accepts a missing page for the viewer's row but never one past the last page", () => {
+  const me = { rank: 25002, page: null, rating: 1000, games: 1, provisional: true };
+  expect(leaderboardSchema.safeParse(board({ me })).success).toBe(true);
+  expect(leaderboardSchema.safeParse(board({ me: { ...me, page: 1000 } })).success).toBe(true);
+  expect(leaderboardSchema.safeParse(board({ me: { ...me, page: 1001 } })).success).toBe(false);
+});
+
 it("shows the empty state with a link to play, and a past-the-end page links back to page 1", async () => {
   authorized.mockResolvedValueOnce(board({ speed: "bullet", total: 0, items: [] }))
     .mockResolvedValueOnce(board({ page: 9, total: 4, items: [] }));
