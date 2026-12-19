@@ -272,63 +272,59 @@ async def recent_games(
     opponent = aliased(User)
     is_white = Game.white_user_id == user_id
     rows = (
-        (
-            await session.execute(
-                select(
-                    Game.id,
-                    Game.speed,
-                    time_control_label().label("time_control"),
-                    Game.white_user_id,
-                    Game.black_user_id,
-                    Game.result,
-                    Game.termination,
-                    Game.ended_at,
-                    opponent.username.label("opponent"),
-                    opponent.avatar_key.label("opponent_avatar_key"),
-                    opponent.is_active.label("opponent_active"),
-                    RatingChange.rating_before,
-                    RatingChange.rating_after,
-                )
-                .join(
-                    RatingChange,
-                    (RatingChange.game_id == Game.id) & (RatingChange.user_id == user_id),
-                )
-                .join(
-                    opponent,
-                    opponent.id == case((is_white, Game.black_user_id), else_=Game.white_user_id),
-                )
-                .where(
-                    or_(is_white, Game.black_user_id == user_id),
-                    Game.rated.is_(True),
-                    Game.status == GameStatus.FINISHED,
-                )
-                .order_by(Game.ended_at.desc(), Game.id.desc())
-                .limit(RECENT_GAMES)
+        await session.execute(
+            select(
+                Game.id,
+                Game.speed,
+                time_control_label().label("time_control"),
+                Game.white_user_id,
+                Game.black_user_id,
+                Game.result,
+                Game.termination,
+                Game.ended_at,
+                opponent.username.label("opponent"),
+                opponent.avatar_key.label("opponent_avatar_key"),
+                opponent.is_active.label("opponent_active"),
+                RatingChange.rating_before,
+                RatingChange.rating_after,
             )
+            .join(
+                RatingChange,
+                (RatingChange.game_id == Game.id) & (RatingChange.user_id == user_id),
+            )
+            .join(
+                opponent,
+                opponent.id == case((is_white, Game.black_user_id), else_=Game.white_user_id),
+            )
+            .where(
+                or_(is_white, Game.black_user_id == user_id),
+                Game.rated.is_(True),
+                Game.status == GameStatus.FINISHED,
+            )
+            .order_by(Game.ended_at.desc(), Game.id.desc())
+            .limit(RECENT_GAMES)
         )
-        .mappings()
-        .all()
-    )
+    ).all()
     games: list[RecentGame] = []
     for row in rows:
-        white = row["white_user_id"] == user_id
+        white = row.white_user_id == user_id
         games.append(
             RecentGame(
-                id=row["id"],
-                speed=row["speed"],
-                time_control=row["time_control"],
+                id=row.id,
+                speed=row.speed,
+                time_control=row.time_control,
                 color="white" if white else "black",
-                opponent=row["opponent"],
-                opponent_avatar_key=row["opponent_avatar_key"],
-                opponent_active=row["opponent_active"],
-                result=row["result"],
-                outcome=(WHITE_OUTCOME if white else BLACK_OUTCOME)[row["result"]],
-                termination=row["termination"],
-                rating_before=row["rating_before"],
-                rating_after=row["rating_after"],
-                ended_at=row["ended_at"],
+                opponent=row.opponent,
+                opponent_avatar_key=row.opponent_avatar_key,
+                opponent_active=row.opponent_active,
+                result=row.result,
+                outcome=(WHITE_OUTCOME if white else BLACK_OUTCOME)[row.result],
+                termination=row.termination,
+                rating_before=row.rating_before,
+                rating_after=row.rating_after,
+                ended_at=row.ended_at,
                 viewer_can_replay=viewer is not None
-                and viewer.id in (row["white_user_id"], row["black_user_id"]),
+                and viewer.id in (row.white_user_id, row.black_user_id),
             )
         )
     return games
