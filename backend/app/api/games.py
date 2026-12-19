@@ -43,7 +43,7 @@ from app.services.games import (
     snapshot,
 )
 from app.services.notifications import GameNotifications
-from app.services.rate_limit import charge_limit, enforce_rate_limit
+from app.services.rate_limit import TOO_MANY_ATTEMPTS, charge_limit, enforce_rate_limit
 from app.services.security import AuthError, Security
 
 router = APIRouter(prefix="/api/v1/games", tags=["games"])
@@ -99,6 +99,7 @@ type ClientMessage = Annotated[
     Field(discriminator="type"),
 ]
 CLIENT_MESSAGE = TypeAdapter[ClientMessage](ClientMessage)
+OPPONENT_AT_LIMIT = "Your opponent can't start another game right now. Try again later."
 ERROR_CODES = {403: "forbidden", 404: "not_found", 409: "conflict", 429: "rate_limited"}
 
 
@@ -159,7 +160,8 @@ async def act(
                 players = (game.white_user_id, game.black_user_id)
                 for player in sorted(p for p in players if p is not None):
                     key = security.throttle_key("create-game", str(player))
-                    await charge_limit(session, key, 10, 3600)
+                    detail = TOO_MANY_ATTEMPTS if player == user_id else OPPONENT_AT_LIMIT
+                    await charge_limit(session, key, 10, 3600, detail)
             await rematch(session, game, user_id, message.action, now)
         elif await settle_due_flag(session, game, now):
             flagged = True

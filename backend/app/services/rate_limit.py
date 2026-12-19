@@ -9,6 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import AuthThrottle
 from app.services.security import utc_now
 
+TOO_MANY_ATTEMPTS = "Too many attempts. Please try again later."
+
 
 async def enforce_rate_limit(
     session: AsyncSession, key: str, limit: int, window_seconds: int
@@ -28,9 +30,15 @@ async def enforce_rate_limit(
     _check_limit(retry_after)
 
 
-async def charge_limit(session: AsyncSession, key: str, limit: int, window_seconds: int) -> None:
+async def charge_limit(
+    session: AsyncSession,
+    key: str,
+    limit: int,
+    window_seconds: int,
+    detail: str = TOO_MANY_ATTEMPTS,
+) -> None:
     """Count one attempt inside the caller's transaction; a refusal rolls it back with it."""
-    _check_limit(await _record_attempt(session, key, limit, window_seconds))
+    _check_limit(await _record_attempt(session, key, limit, window_seconds), detail)
 
 
 async def _record_attempt(
@@ -59,10 +67,10 @@ async def _record_attempt(
     return max(1, math.ceil(seconds))
 
 
-def _check_limit(retry_after: int | None) -> None:
+def _check_limit(retry_after: int | None, detail: str = TOO_MANY_ATTEMPTS) -> None:
     if retry_after is not None:
         raise HTTPException(
             status_code=429,
-            detail="Too many attempts. Please try again later.",
+            detail=detail,
             headers={"Retry-After": str(retry_after)},
         )

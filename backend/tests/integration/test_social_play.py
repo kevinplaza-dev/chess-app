@@ -3,6 +3,7 @@
 import asyncio
 import json
 import time
+from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
@@ -515,7 +516,7 @@ def test_frame_cap_counts_bytes(auth_client: TestClient) -> None:
         assert closed.value.code == 1008
 
 
-def error_frame(ws: WebSocketTestSession) -> dict[str, object]:
+def error_reply(ws: WebSocketTestSession) -> dict[str, object]:
     """The error frame itself; the resynchronising state after it is consumed."""
     message = frame(ws, "error")
     frame(ws)
@@ -530,7 +531,7 @@ def test_error_frames_name_the_action_and_request(auth_client: TestClient) -> No
             frame(ws)
             frame(ws, "chat")
         w.send_json({"type": "chat", "request_id": chat_id, "text": "changed"})
-        assert error_frame(w) == {
+        assert error_reply(w) == {
             "type": "error",
             "code": "conflict",
             "message": "Request ID already used",
@@ -539,7 +540,7 @@ def test_error_frames_name_the_action_and_request(auth_client: TestClient) -> No
         }
         illegal = move(0, "e2e5")
         w.send_json(illegal)
-        assert error_frame(w) == {
+        assert error_reply(w) == {
             "type": "error",
             "code": "invalid",
             "message": "Invalid or illegal move",
@@ -551,7 +552,7 @@ def test_error_frames_name_the_action_and_request(auth_client: TestClient) -> No
             {"type": "rematch", "action": "offer"},
         ):
             w.send_json(message)
-            reply = error_frame(w)
+            reply = error_reply(w)
             assert (reply["code"], reply["action"]) == ("conflict", message["type"])
             assert "request_id" not in reply
         # Frames that fail validation carry no action: there is nothing to route them to.
@@ -561,7 +562,7 @@ def test_error_frames_name_the_action_and_request(auth_client: TestClient) -> No
             json.dumps({"type": "resign", "x": 1}),
         ):
             w.send_text(bad)
-            assert error_frame(w) == {
+            assert error_reply(w) == {
                 "type": "error",
                 "code": "invalid",
                 "message": "Invalid message",
@@ -571,7 +572,7 @@ def test_error_frames_name_the_action_and_request(auth_client: TestClient) -> No
         w.send_json({"type": "resign"})
         both(w, b)
         w.send_json({"type": "resign"})
-        reply = error_frame(w)
+        reply = error_reply(w)
         assert (reply["code"], reply["action"]) == ("ended", "resign")
         assert "request_id" not in reply
 
@@ -586,7 +587,7 @@ def test_chat_rate_limit_error_names_the_request(auth_client: TestClient) -> Non
             frame(w, "chat")
         request_id = str(uuid4())
         w.send_json({"type": "chat", "request_id": request_id, "text": "hello"})
-        reply = error_frame(w)
+        reply = error_reply(w)
         assert (reply["code"], reply["action"], reply["request_id"]) == (
             "rate_limited",
             "chat",
@@ -597,10 +598,10 @@ def test_chat_rate_limit_error_names_the_request(auth_client: TestClient) -> Non
 def race_frames(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
-    game_id: str,
-    frames: list[tuple[UUID, games.ClientMessage]],
+    frames: list[tuple[str, UUID, games.ClientMessage]],
 ) -> None:
-    """Run frames through games.act() at once: each waits at the write lock for the others."""
+    """Run (game, user, message) frames through games.act() at once: each waits at the
+    write lock for the others."""
     state = client.app.state  # type: ignore[attr-defined]
     original = games.locked_game
     waiting = len(frames)
@@ -618,13 +619,13 @@ def race_frames(
 
         monkeypatch.setattr(games, "locked_game", gated)
 
-        async def send(user: UUID, message: games.ClientMessage) -> None:
+        async def send(game_id: str, user: UUID, message: games.ClientMessage) -> None:
             async with state.database.sessions() as session:
                 await games.act(
                     session, state.security, state.database, UUID(game_id), user, message
                 )
 
-        await asyncio.gather(*(send(user, message) for user, message in frames))
+        await asyncio.gather(*(send(*sent) for sent in frames))
 
     assert client.portal is not None
     client.portal.call(race)
@@ -657,7 +658,7 @@ def test_simultaneous_rematch_frames_create_one_game(
         frames = [(black, accept), (black, accept)]
     assert create_game_charges(auth_client) == (1, 0)
     with pair(auth_client, game) as (w, b):
-        race_frames(auth_client, monkeypatch, game_id, frames)
+        race_frames(auth_client, monkeypatch, [(game_id, *sent) for sent in frames])
         [(count,)] = execute("SELECT count(*) FROM games")
         [(rematch_id, offer)] = execute(
             "SELECT rematch_game_id::text, rematch_offer_from FROM games WHERE id=:id",
@@ -732,3 +733,100 @@ def test_final_snapshot_freezes_the_clock(auth_client: TestClient, ending: str, 
     with connect(auth_client, game[0], game[1]) as again:
         clock = frame(again)["clock"]
         assert (clock["white_ms"], clock["black_ms"]) == (white_ms, black_ms)
+
+
+def test_two_games_between_one_pair_rematch_at_once_without_deadlock(
+    auth_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first, white_token, black_token = finished_room(auth_client)
+    created = auth_client.post(
+        "/api/v1/games", json={"opponent": "blackplayer"}, headers=bearer(white_token)
+    )
+    second = created.json()["id"]
+    with pair(auth_client, (second, white_token, black_token)) as (w, b):
+        w.send_json({"type": "resign"})
+        both(w, b)
+    white, black = user_id("whiteplayer"), user_id("blackplayer")
+    # Swapped colours: charging white-then-black would lock the budgets in opposite orders.
+    execute(
+        "UPDATE games SET white_user_id=:black, black_user_id=:white WHERE id=:id",
+        id=second,
+        white=white,
+        black=black,
+    )
+    execute("UPDATE games SET rematch_offer_from='w'")
+    charge = games.charge_limit
+
+    async def slow_charge(*args: Any) -> None:
+        await charge(*args)
+        # Each frame holds its first budget row while the other frame takes its own.
+        await asyncio.sleep(0.2)
+
+    monkeypatch.setattr(games, "charge_limit", slow_charge)
+    accept = games.RematchMessage(type="rematch", action="accept")
+    race_frames(auth_client, monkeypatch, [(first, black, accept), (second, white, accept)])
+    assert execute("SELECT count(*) FROM games") == [(4,)]
+    assert create_game_charges(auth_client) == (4, 2)
+
+
+def test_refused_rematch_rolls_back_and_the_socket_survives(auth_client: TestClient) -> None:
+    game = finished_room(auth_client)
+    security = auth_client.app.state.security  # type: ignore[attr-defined]
+    white_key = security.throttle_key("create-game", str(user_id("whiteplayer")))
+    execute("UPDATE auth_throttles SET attempts=10 WHERE key=:key", key=white_key)
+    with pair(auth_client, game) as (w, b):
+        w.send_json({"type": "rematch", "action": "offer"})
+        both(w, b)
+        b.send_json({"type": "rematch", "action": "accept"})
+        reply = frame(b, "error")
+        assert (reply["code"], reply["action"]) == ("rate_limited", "rematch")
+        assert frame(b)["rematch"] == {"offer_from": "w", "game_id": None}
+        # Neither budget moved: the refused charge rolled back with the transaction.
+        assert create_game_charges(auth_client) == (10, 0)
+        assert execute("SELECT count(*) FROM games") == [(1,)]
+        execute("UPDATE auth_throttles SET attempts=1 WHERE key=:key", key=white_key)
+        b.send_json({"type": "rematch", "action": "accept"})
+        assert both(w, b)[0]["rematch"]["game_id"] is not None
+    assert create_game_charges(auth_client) == (2, 1)
+
+
+@pytest.mark.parametrize("exhausted", ["opponent", "own"])
+def test_rematch_refusal_says_whose_budget_ran_out(auth_client: TestClient, exhausted: str) -> None:
+    game = finished_room(auth_client)
+    white, black = user_id("whiteplayer"), user_id("blackplayer")
+    # The sender's budget is charged first, so an exhausted opponent refuses the second
+    # charge and the first must roll back with it.
+    sender = min(white, black)
+    empty = max(white, black) if exhausted == "opponent" else sender
+    security = auth_client.app.state.security  # type: ignore[attr-defined]
+    empty_key = security.throttle_key("create-game", str(empty))
+    execute(
+        "INSERT INTO auth_throttles (key, attempts, expires_at) "
+        "VALUES (:key, 10, now() + interval '1 hour') "
+        "ON CONFLICT (key) DO UPDATE SET attempts=10",
+        key=empty_key,
+    )
+    before = create_game_charges(auth_client)
+    execute(
+        "UPDATE games SET rematch_offer_from=:offer WHERE id=:id",
+        offer="b" if sender == white else "w",
+        id=game[0],
+    )
+    with pair(auth_client, game) as (w, b):
+        ws = w if sender == white else b
+        ws.send_json({"type": "rematch", "action": "accept"})
+        reply = frame(ws, "error")
+        frame(ws)
+    assert create_game_charges(auth_client) == before
+    assert execute("SELECT count(*) FROM games") == [(1,)]
+    message = (
+        "Your opponent can't start another game right now. Try again later."
+        if exhausted == "opponent"
+        else "Too many attempts. Please try again later."
+    )
+    assert (reply["code"], reply["action"], reply["message"]) == (
+        "rate_limited",
+        "rematch",
+        message,
+    )
+
