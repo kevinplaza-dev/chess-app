@@ -6,7 +6,7 @@ the real ones with tests that fail first, fixes them, and has fresh
 reviewers check the fixes. No new features, no stack change, no migration,
 no change to the chess engine or authentication.
 
-Base: Phase 13 (`ebd965f`, PR 9). Result: 48 commits, about 55 files,
+Base: Phase 13 (`ebd965f`, PR 9). Result: 48 commits, 54 files,
 about +2,300 / −230 lines, much of it tests.
 
 ## How the review ran
