@@ -5,8 +5,7 @@
 .practice .eyebrow { font-size: .7rem; font-weight: 700; letter-spacing: .15em; color: var(--muted); margin-bottom: 12px; }
 .practice-label { color: var(--muted); font-size: .8rem; white-space: nowrap; }
 /* Reserve room for navigation, toolbar, player strips, selection text and clocks. */
-.practice-layout { display: grid; grid-template-columns: minmax(0, min(640px, calc(100dvh - 340px))) minmax(240px, 1fr); gap: 40px; }
-.computer-game { grid-template-columns: minmax(0, clamp(240px, calc(100dvh - 340px), 640px)) minmax(240px, 1fr); }
+.practice-layout { display: grid; grid-template-columns: minmax(0, clamp(240px, calc(100dvh - 340px), 640px)) minmax(240px, 1fr); gap: 40px; }
 /* Computer games and replays show stronger coordinates and last-move outlines. */
 .computer-game .square.dark, .replay .square.dark { color: var(--board-coord-strong); }
 .computer-game .square.last:not(:focus-visible), .replay .square.last:not(:focus-visible) { outline: 2px solid var(--board-last-outline); outline-offset: -2px; }
