@@ -16,7 +16,7 @@ from uuid import uuid4
 from websockets.sync.client import ClientConnection, connect
 
 BASE = os.getenv("SMOKE_API_URL", "http://127.0.0.1:8000")
-ORIGIN = "http://localhost:5173"
+ORIGIN = os.getenv("SMOKE_ORIGIN", "http://localhost:5173")
 
 
 def account(name: str) -> str:
