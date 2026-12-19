@@ -13,6 +13,7 @@ WHITE_SCORES = {"1-0": 1.0, "0-1": 0.0, "1/2-1/2": 0.5}
 
 def elo_delta(white: int, black: int, white_score: float) -> int:
     """Points transferred from Black to White, with a zero rating floor."""
+    # Doc formula 1 / (1 + 10 ** ((black - white) / 400)); huge gaps underflow, never overflow.
     odds = pow(10.0, -abs(white - black) / 400)
     expected = (odds if white < black else 1) / (1 + odds)
     delta = round(K_FACTOR * (white_score - expected))
