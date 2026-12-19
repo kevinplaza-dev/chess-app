@@ -157,7 +157,8 @@ PostgreSQL persistence test. These rooms never update ratings.
 - Four authenticated sockets/user/worker and 128 total sockets/worker, including
   pending authentication. Multi-worker deployment multiplies these local caps.
 - Five-second authentication and send deadlines. Text-only application frames;
-  auth frame <=5000 characters and move frame <=1024 characters.
+  auth frame <=5000 characters and move frame <=1024 characters (since Phase 11,
+  any frame after auth is limited to 1024 UTF-8 bytes).
 - Uvicorn transport maximum 8192 bytes and queue maximum 8 frames in both
   Compose and Docker startup. HTTP API POST bodies limited to 16 KiB/10 seconds.
 - Practice still uses 120 requests/minute/peer IP. Caller-supplied forwarding
