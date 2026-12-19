@@ -213,3 +213,18 @@ merge. Fixed, each with a test:
   presence line always rendered; forfeit timer labelled; empty chat text inside
   the log; quiet buttons next to fields use the field border; a malformed watch
   key no longer crashes the page.
+
+## Later changes (Phase 13.1)
+
+- Error frames replying to a parsed frame also carry `"action"` (that frame's
+  `type`), and `"request_id"` when it was a move or chat frame:
+  `{"type":"error","code","message","action"?,"request_id"?}`.
+- Chat items carry the sender's `request_id`:
+  `{"id","request_id","color","text","sent_at"}`, so a client can match its
+  own message to the send it made.
+- A rematch charges `create-game` once per player, only for the frame that
+  creates the game (an accept, or an offer that crosses the opponent's), inside
+  the game transaction: a 429 rolls the rematch back, and concurrent accepts
+  create one game.
+- Resignation and agreed draws freeze both clocks at the end time; before,
+  the final state showed the mover's clock back at its turn-start balance.
