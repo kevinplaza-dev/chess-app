@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { boardSchema } from "../api/board";
 
-export const ratingSchema = z.object({
+const ratingSchema = z.object({
   speed: z.enum(["bullet", "blitz", "rapid"]),
   rating: z.number().int().nonnegative(),
   wins: z.number().int().nonnegative(),
@@ -80,7 +80,7 @@ export function isNewer(next: Versioned, previous: Versioned | null): boolean {
   return (next.activity_version ?? 0) >= (previous.activity_version ?? 0);
 }
 
-export const chatMessageSchema = z.object({
+const chatMessageSchema = z.object({
   id: z.number().int().nonnegative(), color: colorSchema, text: z.string(), sent_at: z.string(),
 });
 export const chatFrameSchema = z.object({ type: z.literal("chat"), messages: z.array(chatMessageSchema).max(200) });
