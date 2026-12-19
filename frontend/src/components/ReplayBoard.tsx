@@ -82,8 +82,8 @@ export function ReplayBoard({ game }: { game: Replay }) {
       <h2>Moves</h2>
       {game.moves.length === 0 && <p>No moves were recorded.</p>}
       <ol ref={moveList} className="replay-moves" aria-label="Recorded moves">{game.moves.map((move, index) => {
-        const black = (index + Number(blackFirst)) % 2 === 1;
-        const label = `${startNumber + Math.floor((index + Number(blackFirst)) / 2)}${black ? "..." : "."}`;
+        const half = index + Number(blackFirst);
+        const label = `${startNumber + Math.floor(half / 2)}${half % 2 ? "..." : "."}`;
         return <li key={index} style={index === 0 && blackFirst ? { gridColumn: 2 } : undefined}><button className="replay-move" aria-current={ply === index + 1 ? "step" : undefined}
           aria-label={`Go to move ${label} ${move.san}`} onClick={() => select(index + 1)}>
           <span>{label}</span> {move.san}</button></li>;
