@@ -134,16 +134,21 @@ it("provides a skip link to the main content", async () => {
 });
 
 it.each([
-  ["signing in", null, "Sign in"],
-  ["registering", "Create account", "Create account"],
-])("returns a signed-out invitee to the game room after %s", async (_name, switchLink, submit) => {
+  ["signing in", null, "Sign in", null],
+  ["registering", "Create account", "Create account", "main"],
+  ["registering from the header link", "Create account", "Create account", "header"],
+  ["signing in from the header link on /register", "Create account", "Sign in", "header"],
+] as const)("returns a signed-out invitee to the game room after %s", async (_name, switchLink, submit, where) => {
   vi.stubGlobal("WebSocket", FakeSocket);
   const fetchMock = mockServer({ signedIn: false });
   renderApp(`/games/${gameId}`);
   await userEvent.click(await screen.findByRole("link", { name: "Sign in to play" }));
   if (switchLink) {
-    await userEvent.click(within(screen.getByRole("main")).getByRole("link", { name: switchLink }));
-    await userEvent.type(await screen.findByLabelText(/username/i), "kevin");
+    await userEvent.click((where === "main" ? within(screen.getByRole("main")) : nav()).getByRole("link", { name: switchLink }));
+    if (submit === "Sign in") {
+      await screen.findByRole("heading", { name: "Take your seat." });
+      await userEvent.click(nav().getByRole("link", { name: "Sign in" })); // back to /login from /register's header
+    } else await userEvent.type(await screen.findByLabelText(/username/i), "kevin");
   }
   await userEvent.type(await screen.findByLabelText(/email/i), "kevin@example.com");
   await userEvent.type(screen.getByLabelText(/^password$/i), "a long enough passphrase");

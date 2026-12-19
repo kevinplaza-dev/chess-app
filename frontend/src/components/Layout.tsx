@@ -8,7 +8,7 @@ import { Avatar } from "./Avatar";
 
 export function Layout() {
   const { user, status, session } = useAuth();
-  const { pathname, search } = useLocation();
+  const { pathname, search, state } = useLocation();
   const main = useRef<HTMLElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -20,9 +20,12 @@ export function Layout() {
     main.current?.querySelector<HTMLElement>("h1")?.focus();
   }, [pathname, status]);
 
-  // Signing in from a room invite (or another allowed page) comes back to it.
+  // Signing in from a room invite (or another allowed page) comes back to it; switching between
+  // sign-in and registration keeps the return path the auth page was handed.
   const here = `${pathname}${search}`;
-  const authState = isReturnPath(here) ? { from: here } : undefined;
+  const handed: unknown = typeof state === "object" && state !== null && "from" in state ? state.from : null;
+  const from = isReturnPath(here) ? here : isReturnPath(handed) ? handed : null;
+  const authState = from ? { from } : undefined;
 
   async function logout(): Promise<void> {
     if (busy) return;
