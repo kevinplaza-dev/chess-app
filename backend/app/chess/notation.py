@@ -48,7 +48,12 @@ def _san(position: Position, move: Move, legal: tuple[Move, ...]) -> str:
 
 
 def parse_san(position: Position, text: str) -> Move:
-    """Accept omitted +/# and promotion =, but never guess ambiguous moves.
+    return _parse_san(position, text)[0]
+
+
+def _parse_san(position: Position, text: str) -> tuple[Move, str]:
+    """Return the move and its canonical SAN. Accept omitted +/# and promotion =,
+    but never guess ambiguous moves.
 
     A supplied check/mate suffix must be correct. Filter by destination, piece,
     promotion and origin before computing canonical SAN; do not format the
@@ -82,10 +87,11 @@ def parse_san(position: Position, text: str) -> Move:
         ]
     matches = []
     for move in candidates:
-        canonical = _san(position, move, legal).replace("=", "")
-        expected = canonical if normalized.endswith(("+", "#")) else canonical.rstrip("+#")
+        canonical = _san(position, move, legal)
+        bare = canonical.replace("=", "")
+        expected = bare if normalized.endswith(("+", "#")) else bare.rstrip("+#")
         if normalized.replace("=", "") == expected:
-            matches.append(move)
+            matches.append((move, canonical))
     if len(matches) != 1:
         raise ChessError("Illegal, ambiguous, or incorrect SAN.")
     return matches[0]

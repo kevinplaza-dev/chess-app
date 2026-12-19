@@ -10,7 +10,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 
 from app.chess.engine import START_FEN, ChessError, Game, Position
-from app.chess.notation import parse_san, san
+from app.chess.notation import _parse_san
 
 MAX_PGN_BYTES = 65_536
 MAX_PGN_PLIES = 1_000
@@ -150,8 +150,7 @@ def parse_pgn(text: str) -> PGNGame:
         if len(moves) >= MAX_PGN_PLIES:
             raise ChessError("PGN may contain at most 1,000 plies.")
         try:
-            move = parse_san(game.position, token)
-            notation = san(game.position, move)
+            move, notation = _parse_san(game.position, token)
             game.push(move)
         except ChessError as exc:
             raise ChessError(f"Invalid move at ply {len(moves) + 1}: {token}. {exc}") from exc
