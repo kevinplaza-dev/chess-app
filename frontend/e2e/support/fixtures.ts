@@ -14,6 +14,9 @@ export { expect };
 
 interface Account {
   username: string;
+  email: string;
+  /** The random password, for signing in through the UI. */
+  password: string;
   /** Access token from the register response, for direct API calls. */
   token: string;
 }
@@ -104,7 +107,8 @@ function uniqueName(prefix: string): string {
 
 /**
  * Registers a disposable account through the API. Pass a BrowserContext's `request`
- * so the refresh cookie lands in that context and its pages are signed in.
+ * so the refresh cookie lands in that context and its pages are signed in; pass the
+ * test's standalone `request` fixture for an account whose browser context stays signed out.
  */
 export async function register(request: APIRequestContext, base: string, prefix: string): Promise<Account> {
   const csrf = await request.get(`${base}/api/v1/auth/csrf`, { maxRedirects: 0 }).catch(() => {
@@ -112,13 +116,15 @@ export async function register(request: APIRequestContext, base: string, prefix:
   });
   expect(csrf.status(), "CSRF setup failed").toBe(200);
   const username = uniqueName(prefix);
+  const email = `${username}@example.com`;
+  const password = randomBytes(24).toString("base64url");
   const response = await request.post(`${base}/api/v1/auth/register`, {
     maxRedirects: 0,
     headers: { Origin: base, "X-CSRF-Token": (await csrf.json()).csrf_token },
-    data: { username, email: `${username}@example.com`, password: randomBytes(24).toString("base64url") },
+    data: { username, email, password },
   });
   expect(response.status(), `Registration failed: ${await response.text()}`).toBe(201);
-  return { username, token: (await response.json()).access_token };
+  return { username, email, password, token: (await response.json()).access_token };
 }
 
 export const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
