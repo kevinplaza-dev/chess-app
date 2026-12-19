@@ -68,7 +68,9 @@ Errors are `{"type":"error","code","message"}` with code `invalid`,
 `conflict`, `forbidden`, `rate_limited`, `ended` or `not_found`. The socket
 stays open. Limits: chat 5 per 10 s and 60 per game per user; draw, rematch
 and watch-link changes share `game-action` at 20 per 60 s; rematch accept
-also charges `create-game` for both players.
+also charges `create-game` for both players. Phase 13.1 added `action` and
+`request_id` to error frames and changed when the rematch charge happens;
+see Later changes at the end.
 
 New additive `state` fields:
 
@@ -83,7 +85,8 @@ New additive `state` fields:
 | `watchable` | `true` while a watch link exists. |
 
 Chat travels in separate frames:
-`{"type":"chat","messages":[{"id","color","text","sent_at"}]}`. The last 50
+`{"type":"chat","messages":[{"id","color","text","sent_at"}]}` (items gain
+`request_id` in Phase 13.1, see Later changes). The last 50
 are sent once after auth, then only messages with higher IDs.
 
 ### Watch-link REST
@@ -226,5 +229,6 @@ merge. Fixed, each with a test:
   creates the game (an accept, or an offer that crosses the opponent's), inside
   the game transaction: a 429 rolls the rematch back, and concurrent accepts
   create one game.
-- Resignation and agreed draws freeze both clocks at the end time; before,
+- Resignation (including a resign before the first move, which aborts) and
+  agreed draws freeze both clocks at the end time; before,
   the final state showed the mover's clock back at its turn-start balance.
