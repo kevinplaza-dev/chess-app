@@ -1,6 +1,5 @@
 """HTTP edge cases: room creation, tickets, login, matchmaking and the 503 handler."""
 
-from typing import Any
 from uuid import uuid4
 
 import pytest
@@ -8,11 +7,21 @@ from fastapi.testclient import TestClient
 from sqlalchemy.exc import OperationalError
 
 from app.services import profiles
-from tests.integration.helpers import bearer, execute, mutation, player, queue, register, room
+from tests.integration.helpers import (
+    HISTORY,
+    bearer,
+    execute,
+    history,
+    login,
+    mutation,
+    player,
+    queue,
+    register,
+    room,
+)
 
 GAMES = "/api/v1/games"
 MATCHMAKING = "/api/v1/matchmaking"
-HISTORY = "/api/v1/history"
 
 
 def test_room_needs_another_active_registered_player(auth_client: TestClient) -> None:
@@ -52,14 +61,13 @@ def test_a_deactivated_account_cannot_sign_in_with_the_right_password(
     register(auth_client, "sleeper")
     assert mutation(auth_client, "logout").status_code == 200
     execute("UPDATE users SET is_active=false WHERE username='sleeper'")
-    login = {"email": "sleeper@example.com", "password": "Long-password-123"}
-    response = mutation(auth_client, "login", login)
-    wrong = mutation(auth_client, "login", login | {"password": "Wrong-password-123"})
+    response = login(auth_client, "sleeper")
+    wrong = login(auth_client, "sleeper", "Wrong-password-123")
     assert response.status_code == wrong.status_code == 401
     # Indistinguishable from a wrong password.
     assert response.json() == wrong.json() == {"detail": "Incorrect email or password."}
     execute("UPDATE users SET is_active=true WHERE username='sleeper'")
-    assert mutation(auth_client, "login", login).status_code == 200
+    assert login(auth_client, "sleeper").status_code == 200
 
 
 def test_database_failures_become_a_generic_503(
@@ -82,8 +90,7 @@ def test_search_after_signing_in_again_replaces_the_stale_ticket(auth_client: Te
     first = queue(auth_client, token)
     # Logging out leaves the row but makes it ineligible; a new session must start over.
     assert mutation(auth_client, "logout").status_code == 200
-    login = {"email": "returner@example.com", "password": "Long-password-123"}
-    response = mutation(auth_client, "login", login)
+    response = login(auth_client, "returner")
     assert response.status_code == 200
     token = response.json()["access_token"]
     assert queue(auth_client, token, method="GET") == {"state": "idle"}
@@ -108,12 +115,8 @@ def test_matchmaking_rate_limit_is_per_user(auth_client: TestClient) -> None:
     limited = auth_client.get(MATCHMAKING, headers=bearer(token))
     assert limited.status_code == 429
     assert 0 < int(limited.headers["retry-after"]) <= 60
-    assert (
-        auth_client.post(
-            MATCHMAKING, json={"time_control": "3+2"}, headers=bearer(token)
-        ).status_code
-        == 429
-    )
+    search = auth_client.post(MATCHMAKING, json={"time_control": "3+2"}, headers=bearer(token))
+    assert search.status_code == 429
     assert execute("SELECT count(*) FROM matchmaking_tickets") == [(0,)]
     other = player(auth_client, "patient")
     assert queue(auth_client, other, method="GET") == {"state": "idle"}
@@ -157,9 +160,3 @@ def test_history_hides_live_games_and_never_mixes_sources(auth_client: TestClien
     assert history(auth_client, white, source="online")["items"][0]["id"] == game_id
     assert history(auth_client, black, source="import")["items"] == []
     assert history(auth_client, outsider)["items"] == []
-
-
-def history(client: TestClient, token: str, **params: str) -> dict[str, Any]:
-    response = client.get(HISTORY, params=params, headers=bearer(token))
-    assert response.status_code == 200, response.text
-    return dict(response.json())

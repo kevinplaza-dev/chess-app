@@ -1,8 +1,7 @@
 """Edge cases of the player socket: handshakes, bad frames, request ids and late flags."""
 
 import json
-from itertools import count
-from types import SimpleNamespace
+from typing import Any
 from uuid import uuid4
 
 import pytest
@@ -15,22 +14,25 @@ from tests.integration.helpers import (
     connect,
     error,
     execute,
+    expire_turn,
+    fast_clock,
     frame,
     game_row,
     move,
     moves,
     pair,
     room,
+    send_raw,
 )
 
 
 def refused(client: TestClient, game_id: str, first_frame: str | bytes) -> int:
-    """Send one raw first frame and return the close code."""
+    """Send one raw first frame and return the close code.
+
+    Unlike closed_with, the very next receive must be the close: an accepted handshake fails.
+    """
     with client.websocket_connect(f"/api/v1/games/{game_id}/ws") as ws:
-        if isinstance(first_frame, bytes):
-            ws.send_bytes(first_frame)
-        else:
-            ws.send_text(first_frame)
+        send_raw(ws, first_frame)
         with pytest.raises(WebSocketDisconnect) as closed:
             ws.receive_json()
     return closed.value.code
@@ -134,38 +136,22 @@ def test_moves_after_the_game_ended_are_refused_as_ended(auth_client: TestClient
         error(b, "ended")
 
 
-def expire_white(game_id: str) -> None:
-    """White is on move with an expired clock; the database clock decides."""
-    execute(
-        "UPDATE games SET turn_started_at=clock_timestamp()-interval '11 minutes' WHERE id=:id",
-        id=game_id,
-    )
-
-
-def until_error(ws: object, code: str) -> dict[str, object]:
-    """Skip states the clock worker may have sent first, then return the following state."""
-    while (message := ws.receive_json())["type"] == "state":  # type: ignore[attr-defined]
-        pass
-    assert message["code"] == code, message
-    return dict(ws.receive_json())  # type: ignore[attr-defined]
-
-
-@pytest.mark.parametrize("action", ["resign", "offer"])
+@pytest.mark.parametrize(
+    "sender, message",
+    [("black", {"type": "resign"}), ("white", {"type": "draw", "action": "offer"})],
+)
 def test_a_fallen_flag_beats_a_late_resignation_or_offer(
-    auth_client: TestClient, action: str
+    auth_client: TestClient, sender: str, message: dict[str, Any]
 ) -> None:
     game = room(auth_client)
     with pair(auth_client, game) as (w, b):
         moves(w, b, ["e2e4", "e7e5"])
-        expire_white(game[0])
+        expire_turn(game[0])
         # Black resigning (or White offering a draw) after White's flag fell: Black wins
         # on time, not by White's offer and not by Black's resignation.
-        if action == "resign":
-            b.send_json({"type": "resign"})
-            state = until_error(b, "ended")
-        else:
-            w.send_json({"type": "draw", "action": "offer"})
-            state = until_error(w, "ended")
+        ws = w if sender == "white" else b
+        ws.send_json(message)
+        state = error(ws, "ended", skip_states=True)
         assert (state["result"], state["termination"]) == ("0-1", "timeout")
     assert game_row(game[0], "status, result, termination, draw_offer_from") == (
         "finished",
@@ -243,9 +229,7 @@ def test_idle_sockets_get_a_heartbeat(
     auth_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     game_id, white, _ = room(auth_client)
-    # Only this module's clock jumps 20 s per reading, so no real waiting is needed.
-    ticks = count(step=20)
-    monkeypatch.setattr(games_api, "time", SimpleNamespace(monotonic=lambda: next(ticks)))
+    fast_clock(monkeypatch, games_api)
     with connect(auth_client, game_id, white) as ws:
         assert frame(ws)["version"] == 0
         assert ws.receive_json() == {"type": "heartbeat"}
