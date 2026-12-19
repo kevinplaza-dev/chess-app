@@ -75,7 +75,7 @@ async def locked_game(
 ) -> Game:
     # Shared locks keep game and move rows in one snapshot while allowing both
     # players to reconnect concurrently. Applying a move takes an exclusive lock.
-    # populate_existing: a row already in this session is refreshed from the locked read.
+    # populate_existing: guard against a stale identity-map copy if a caller ever pre-reads.
     statement = (
         select(Game)
         .where(Game.id == game_id)
