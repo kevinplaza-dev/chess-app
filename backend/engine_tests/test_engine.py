@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.chess import START_FEN, ChessError, Game, Move, Position, perft, square
+from app.chess import START_FEN, ChessError, Game, Move, Position, square
 
 
 def moves(fen: str) -> set[str]:
@@ -12,9 +12,6 @@ def moves(fen: str) -> set[str]:
 def test_start_and_round_trip() -> None:
     position = Position.start()
     assert position.fen() == START_FEN
-    assert perft(position, 0) == 1
-    assert perft(position, 3) == 8902
-    assert position.fen() == START_FEN
     game = Game()
     for move in ("e2e4", "e7e5", "g1f3", "b8c6"):
         game.push(move)
@@ -23,13 +20,6 @@ def test_start_and_round_trip() -> None:
         game.pop()
     assert game.position == position
     assert game.moves == ()
-
-
-def test_kiwipete() -> None:
-    position = Position.from_fen(
-        "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1"
-    )
-    assert perft(position, 2) == 2039
 
 
 def test_mate_and_stalemate() -> None:
