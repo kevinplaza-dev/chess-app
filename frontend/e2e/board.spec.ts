@@ -1,5 +1,5 @@
 import { expect, expectNoHorizontalOverflow, screenshot, test } from "./support/fixtures";
-import { button, square as boardSquare } from "./support/game";
+import { button, load as loadFen, square as boardSquare } from "./support/game";
 
 // Practice board (no account): responsive fit, clicks, drag, keyboard, flip, undo,
 // promotion, castling, en passant, checkmate and dark mode.
@@ -10,13 +10,7 @@ test("practice board", async ({ page }, testInfo) => {
     await square(from).click();
     await square(to).click();
   }
-  async function load(fen: string) {
-    await page.locator("details").evaluate(node => { (node as HTMLDetailsElement).open = true; });
-    await page.getByLabel("FEN", { exact: true }).fill(fen);
-    await button(page, "Load position").click();
-    await page.waitForFunction(() =>
-      !document.querySelector('[aria-label="Chessboard"]')?.getAttribute("aria-busy")?.includes("true"));
-  }
+  const load = (fen: string) => loadFen(page, fen);
   const expectLabel = (name: string, piece: RegExp) => expect(square(name)).toHaveAttribute("aria-label", piece);
 
   await page.goto("/practice");
