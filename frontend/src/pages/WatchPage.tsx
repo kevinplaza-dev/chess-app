@@ -14,7 +14,8 @@ const INVALID = "This watch link is no longer valid";
 
 /**
  * Moves the `#k=` key out of the address bar before anything else runs, so it never reaches
- * a request, the history entry or a referrer. The key waits in sessionStorage across a sign-in.
+ * a request, the history entry or a referrer. The key stays in this tab's sessionStorage, across a
+ * sign-in and reloads, until the server rejects it.
  */
 function takeWatchKey(id: string): string | null {
   const match = /(?:^#|&)k=([^&]+)/.exec(location.hash);
@@ -60,7 +61,6 @@ function WatchRoom({ id, watchKey }: { id: string; watchKey: string | null }) {
       onFrame: data => {
         const next = spectatorStateSchema.parse(data);
         if (next.id !== id) throw new Error("Different game");
-        forgetWatchKey(id); // Accepted once; reconnects use the copy in memory.
         setState(previous => isNewer(next, previous) ? { ...next, receivedAt: performance.now() } : previous);
         setError(null);
         setConnection("Connected");
