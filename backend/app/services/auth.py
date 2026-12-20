@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from uuid import UUID, uuid4
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -96,6 +96,12 @@ async def start_session(
     session: AsyncSession, security: Security, user: User, old_cookie: str
 ) -> IssuedSession:
     await revoke_cookie(session, security, old_cookie)
+    # Rotation adds a row per refresh; drop this user's dead families so the table stays bounded.
+    await session.execute(
+        delete(RefreshSession).where(
+            RefreshSession.user_id == user.id, RefreshSession.expires_at <= func.clock_timestamp()
+        )
+    )
     family_id = uuid4()
     expires = utc_now().replace(microsecond=0) + timedelta(
         days=security.settings.refresh_token_days

@@ -1,3 +1,4 @@
+import secrets
 from collections.abc import AsyncIterator
 from typing import Any
 from unittest.mock import AsyncMock, patch
@@ -13,8 +14,9 @@ from tests.helpers import ORIGIN, make_settings
 
 
 def production(**overrides: Any) -> Settings:
+    values: dict[str, Any] = {"jwt_secret": SecretStr(secrets.token_hex(32)), **overrides}
     return make_settings(
-        app_env="production", bcrypt_rounds=12, cors_origins=["https://chess.example"], **overrides
+        app_env="production", bcrypt_rounds=12, cors_origins=["https://chess.example"], **values
     )
 
 
@@ -99,3 +101,15 @@ def test_production_refuses_the_published_secrets(published: str) -> None:
     with pytest.raises(ValidationError, match="JWT_SECRET"):
         production(jwt_secret=secret)
     assert make_settings(jwt_secret=secret).jwt_secret == secret
+
+
+@pytest.mark.parametrize(
+    "published",
+    [
+        "test-only-signing-key-never-use-in-production-123456",  # compose.yaml, ci.yml, docs
+        "unit-test-key-that-is-never-used-for-production-123456",  # tests/conftest.py
+    ],
+)
+def test_production_refuses_every_published_test_secret(published: str) -> None:
+    with pytest.raises(ValidationError, match="JWT_SECRET"):
+        production(jwt_secret=SecretStr(published))

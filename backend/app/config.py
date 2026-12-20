@@ -118,8 +118,11 @@ class Settings(BaseSettings):
             not origin.startswith("https://") for origin in self.cors_origins
         ):
             raise ValueError("Production CORS origins must use HTTPS")
+        # Every key published in this repository (compose, CI, tests) carries one of these.
         secret = self.jwt_secret.get_secret_value()
-        if self.app_env == "production" and ("e2e-only" in secret or "test-only" in secret):
+        if self.app_env == "production" and any(
+            marker in secret for marker in ("e2e-only", "test-only", "never-use")
+        ):
             raise ValueError("JWT_SECRET is a published test key; generate a random secret")
         if (
             self.app_env == "production"
