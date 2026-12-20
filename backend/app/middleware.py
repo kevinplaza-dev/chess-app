@@ -15,6 +15,25 @@ AVATAR_BODY_TIMEOUT = 30
 MULTIPART_OVERHEAD = 65_536
 
 
+def add_security_headers(headers: MutableHeaders, is_api: bool) -> None:
+    headers["X-Content-Type-Options"] = "nosniff"
+    headers["Referrer-Policy"] = "same-origin"
+    headers["X-Frame-Options"] = "DENY"
+    if is_api:
+        # JSON needs no content sources (development /docs does, so it
+        # is left out); the avatar route sets its own policy.
+        headers.setdefault("Content-Security-Policy", NO_CONTENT_POLICY)
+    # API responses are private by default; a route such as the public
+    # avatar download may choose its own caching instead.
+    if is_api and "cache-control" not in headers:
+        headers["Cache-Control"] = "no-store"
+        headers["Pragma"] = "no-cache"
+
+
+def is_api_path(path: str) -> bool:
+    return path.startswith("/api/v1/")
+
+
 class SecurityHeadersMiddleware:
     def __init__(self, app: ASGIApp, avatar_max_bytes: int = 2_097_152) -> None:
         self.app = app
@@ -32,23 +51,11 @@ class SecurityHeadersMiddleware:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
-        is_api = scope["path"].startswith("/api/v1/")
+        is_api = is_api_path(scope["path"])
 
         async def secure_send(message: Message) -> None:
             if message["type"] == "http.response.start":
-                headers = MutableHeaders(scope=message)
-                headers["X-Content-Type-Options"] = "nosniff"
-                headers["Referrer-Policy"] = "same-origin"
-                headers["X-Frame-Options"] = "DENY"
-                if is_api:
-                    # JSON needs no content sources (development /docs does, so it
-                    # is left out); the avatar route sets its own policy.
-                    headers.setdefault("Content-Security-Policy", NO_CONTENT_POLICY)
-                # API responses are private by default; a route such as the public
-                # avatar download may choose its own caching instead.
-                if is_api and "cache-control" not in headers:
-                    headers["Cache-Control"] = "no-store"
-                    headers["Pragma"] = "no-cache"
+                add_security_headers(MutableHeaders(scope=message), is_api)
             await send(message)
 
         async def reject(status_code: int, detail: str) -> None:
