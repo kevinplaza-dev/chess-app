@@ -52,7 +52,7 @@
 .replay-move span { color: var(--muted); display: inline-block; min-width: 40px; }
 .replay-move:hover { background: var(--subtle); }
 .replay-move:focus-visible { outline-offset: -6px; }
-.replay-move[aria-current="step"] { background: var(--subtle); border-color: var(--accent); font-weight: 700; }
+.replay-move[aria-current="step"] { background: var(--subtle); border-color: var(--accent); font-weight: 650; }
 .replay-details { margin-top: 24px; font-size: .8rem; }
 .replay-details summary { cursor: pointer; padding-block: 12px; }
 .replay-details dl { display: grid; gap: 8px; margin-bottom: 16px; }
