@@ -62,7 +62,9 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
     else if (registering && Array.from(password).length < 12) {
       fields.password = "Use at least 12 characters. A passphrase works well.";
     } else if (new TextEncoder().encode(password).length > 72 || password.includes("\0")) {
-      fields.password = "This password is too long or contains an unsupported character. Try a shorter passphrase.";
+      fields.password = registering
+        ? "This password is too long or contains an unsupported character. Try a shorter passphrase."
+        : "This password is too long or has an unsupported character.";
     }
     return fields;
   }
