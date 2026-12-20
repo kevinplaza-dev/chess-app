@@ -11,6 +11,7 @@ from starlette.websockets import WebSocketDisconnect
 from app.api import games as games_api
 from tests.integration.helpers import (
     both,
+    closed_with,
     connect,
     error,
     execute,
@@ -72,6 +73,21 @@ def test_full_server_refuses_before_accepting(auth_client: TestClient) -> None:
     finally:
         del slots["filler"]
     assert slots == {}
+
+
+def test_flooding_the_socket_gets_a_refusal_then_a_close(auth_client: TestClient) -> None:
+    """120 frames a minute is far above any real player, so going over closes the socket
+    instead of letting each extra frame keep costing a database write."""
+    game_id, white, _ = room(auth_client)
+    with connect(auth_client, game_id, white) as ws:
+        frame(ws)
+        for _ in range(120):
+            ws.send_json({"type": "nope"})
+            error(ws, "invalid")
+        ws.send_json({"type": "nope"})
+        reply = ws.receive_json()
+        assert (reply["type"], reply["code"]) == ("error", "rate_limited")
+        closed_with(ws, 1008)
 
 
 def test_illegal_move_is_invalid_and_keeps_the_socket(auth_client: TestClient) -> None:
