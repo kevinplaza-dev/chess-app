@@ -138,6 +138,12 @@ is, reason below), Known limitation, Proposal needs Kevin, or Phase 16.
 
 ## Performance: before and after
 
+> Phase 15 measured the frontend bundle, cold load and WebSocket delivery. The final review
+> added the profiling Phase 15 did not cover: the engine and computer opponent
+> ([perf/ENGINE_AI.md](perf/ENGINE_AI.md)), SQL per action with `EXPLAIN ANALYZE` and
+> spectator load ([perf/DATABASE_WEBSOCKET.md](perf/DATABASE_WEBSOCKET.md)), and React
+> re-renders in the game room ([perf/FRONTEND_RENDERS.md](perf/FRONTEND_RENDERS.md)).
+
 Base is `f480344` (Phase 14 head). Builds came from `git archive` copies
 sharing one `npm ci`. Throttled timings ran on a shared 4-CPU container, so
 treat milliseconds as indicative and bytes as exact.

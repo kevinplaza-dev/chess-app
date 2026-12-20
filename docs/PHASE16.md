@@ -1,5 +1,8 @@
 # Phase 16 — documentation, screenshots and deployment preparation
 
+> Later status: findings P16-01, P16-06 and P16-10 were fixed in the final review; see
+> [FINAL_REVIEW.md](FINAL_REVIEW.md). Their status cells below are updated; the rest is the Phase 16 record.
+
 Phase 16 finishes the fifth area of the independent review of Phase 14,
 documentation and presentation, and prepares a deployment without making
 one. It adds current screenshots, an architecture document, a Render
@@ -132,17 +135,17 @@ Type and status follow the Phase 15 table.
 
 | ID | Area | Finding | Type | Severity | Status | File |
 | --- | --- | --- | --- | --- | --- | --- |
-| P16-01 | Deploy | `TRUSTED_PROXY_IPS=` (empty) is not an empty list: the API refuses to start ("error parsing value for field trusted_proxy_ips") | Defect (reproduced: `Settings()` in the test image with `TRUSTED_PROXY_IPS=` raises `SettingsError`) | Low | Documented in `DEPLOY.md` step 2 and `ENVIRONMENT.md`. Treating an empty value as `[]` changes config parsing: proposal needs Kevin | `backend/app/config.py` |
+| P16-01 | Deploy | `TRUSTED_PROXY_IPS=` (empty) is not an empty list: the API refuses to start ("error parsing value for field trusted_proxy_ips") | Defect (reproduced: `Settings()` in the test image with `TRUSTED_PROXY_IPS=` raises `SettingsError`) | Low | Fixed in the final review (`ecb2b03`): an empty value now means `[]` | `backend/app/config.py` |
 | P16-02 | Deploy | `/docs` through nginx returns the React app with 200 in every environment, so the public URL cannot prove production mode | Limitation | Info | Documented: `DEPLOY.md` step 6 checks `APP_ENV` from the API's shell instead | `frontend/nginx.conf.template` |
 | P16-03 | Docs | `.env.example` omits six optional settings (`JWT_ISSUER`, `JWT_AUDIENCE`, `ACCESS_TOKEN_SECONDS`, `REFRESH_TOKEN_DAYS`, `BCRYPT_ROUNDS`, `FORFEIT_GRACE_SECONDS`); they keep their defaults | Suggestion | Info | Listed in `ENVIRONMENT.md`; `.env.example` unchanged | `.env.example` |
 | P16-04 | UI | The replay page's player strips show a letter avatar for players who have an uploaded avatar (`replay.png`: marco_d and ravi_n) | Observed in screenshots | Low | Not investigated | `frontend/src/pages/ReplayPage.tsx` |
 | P16-05 | UI | The rating-history summary starts from the first charted game's rating, not the rating before it ("from 1216 to 1216 over 1 game" with one game; P15-35, Unslop review D2) | Defect (Phase 15) | Low | Proposal needs Kevin (copy or API change) | `frontend/src/components/RatingChart.tsx` |
-| P16-06 | UI | At 390 px the header wraps onto three rows (logo, links, Sign out) before the page content (`phone-game.png`) | Observed in screenshots | Low | Not changed; would be a layout change | `frontend/src/components/Layout.tsx` |
+| P16-06 | UI | At 390 px the header wraps onto three rows (logo, links, Sign out) before the page content (`phone-game.png`) | Observed in screenshots | Low | Fixed in the final review (`3097099`, `d3ecf1b`): two rows below 1100 px; `phone-game.png` retaken | `frontend/src/components/Layout.tsx` |
 | P16-07 | Deps | Runtime npm licence text was not in the build (P14-36, P15-38) | Defect | Low | Fixed (`97732fd`) | `frontend/scripts/collect-licenses.mjs` |
 | P16-08 | Docs | The README screenshot predated themes, profiles and the leaderboard (P15-37) | Review finding | Low | Fixed (`b314c0e`, this commit) | `docs/images/` |
 | P16-09 | Deps | If the API image is ever distributed, psycopg's GPLv3 text and psycopg-binary's bundled native-library licences are missing from it | Limitation | Info | Known limitation; no obligation while hosted | `backend/Dockerfile` |
-| P16-10 | Deploy | nginx resolves `API_UPSTREAM` (a fixed `proxy_pass` host) only when it starts. After a `chess-api` deploy the private address can change, and `chess-web` would answer 502 on every `/api/` request while the API logs look healthy. On the first Blueprint apply nginx can also start before the API's name exists and stop with "host not found in upstream" | Risk (not reproduced on Render; follows from nginx's documented resolve-at-start behaviour) | Medium | Documented: `DEPLOY.md` section 3 says to restart `chess-web` after every API deploy. Proposal needs Kevin: a `resolver` line plus a variable in `proxy_pass` so nginx looks the name up at run time (changes `frontend/nginx.conf.template`) | `frontend/nginx.conf.template` |
-| P16-11 | Deploy | `render.yaml` uses the plan names `0.5c-512mb` and (as the paid database option) `0.1c-256mb` from the Blueprint spec; older names are `starter` and `basic-256mb`. Which ones Render accepts was not checked | Uncertainty | Low | Documented: `DEPLOY.md` "Cost" gives the fallback names | `render.yaml` |
+| P16-10 | Deploy | nginx resolves `API_UPSTREAM` (a fixed `proxy_pass` host) only when it starts. After a `chess-api` deploy the private address can change, and `chess-web` would answer 502 on every `/api/` request while the API logs look healthy. On the first Blueprint apply nginx can also start before the API's name exists and stop with "host not found in upstream" | Risk (not reproduced on Render; follows from nginx's documented resolve-at-start behaviour) | Medium | Fixed in the final review (`a2ec307`): nginx re-resolves the name every 10 s; reproduced and checked locally with `scripts/nginx_redeploy_check.sh` | `frontend/nginx.conf.template` |
+| P16-11 | Deploy | `render.yaml` uses the plan names `0.5c-512mb` and (as the paid database option) `0.1c-256mb` from the Blueprint spec; older names are `starter` and `basic-256mb`. Which ones Render accepts was not checked | Uncertainty | Low | The final review checked both names against Render's Blueprint JSON schema (valid; the old names are also accepted). Acceptance by a live Render apply is still unconfirmed | `render.yaml` |
 
 ## UNCONFIRMED until a real deploy
 
@@ -161,7 +164,8 @@ From [`DEPLOY.md`](DEPLOY.md#still-unconfirmed-until-a-real-deploy):
   the sandbox's CA).
 
 - That nginx keeps a stale API address after a `chess-api` deploy
-  (P16-10), and that the plan names are accepted (P16-11).
+  (P16-10), and that the plan names are accepted (P16-11). The final review
+  reproduced P16-10 locally and fixed it; the plan names still need a live apply.
 
 Still open from Phase 15: lowering `public-read` (600 per minute) once
 production trusts the proxy, and the proposals listed in
@@ -173,7 +177,8 @@ Not applied; each needs Kevin's approval.
 
 - **nginx run-time lookup of the API (P16-10).** Add a `resolver` and put
   the upstream in a variable so a `chess-api` deploy does not need a
-  `chess-web` restart. Changes the nginx config.
+  `chess-web` restart. Changes the nginx config. *Applied in the final
+  review (`a2ec307`, with an `upstream ... resolve` block instead of a variable).*
 - **One free web service instead of a paid private API.** Run nginx and the
   API in one container on a single free web service, and pay only for the
   database (`0.1c-256mb`, $6/month as of 2026-12-20). That gives durable
