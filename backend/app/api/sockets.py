@@ -9,9 +9,10 @@ from anyio import CancelScope
 from fastapi import WebSocket, WebSocketDisconnect
 
 # Both kinds of socket share one budget in app.state.game_connections, keyed by user
-# id ("pending" until the first frame authenticates).
+# id ("pending:<client address>" until the first frame authenticates).
 TOTAL_SOCKETS = 128
 USER_SOCKETS = 4
+PENDING_SOCKETS = 8
 
 
 async def cancel_tasks(*tasks: asyncio.Task[Any]) -> None:

@@ -13,6 +13,8 @@
 .leaderboard-tab[aria-current="page"] { color: var(--text); border-bottom-color: var(--accent); }
 
 .leaderboard-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; padding: 16px 0; margin-bottom: 8px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+/* The signed-out prompt is one sentence (a link plus text), not a row of items. */
+p.leaderboard-summary { display: block; }
 .leaderboard-summary a:not(.button-quiet) { text-decoration: underline; text-underline-offset: 4px; }
 
 .leaderboard-table-wrap { max-width: 100%; overflow-x: auto; }

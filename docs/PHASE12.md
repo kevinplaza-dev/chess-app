@@ -168,7 +168,7 @@ key.
 | Header | Value |
 | --- | --- |
 | `Content-Type` | `image/webp` |
-| `Cache-Control` | `public, max-age=31536000, immutable` when `v` equals the current key; otherwise `no-cache` |
+| `Cache-Control` | `private, max-age=31536000, immutable` when `v` equals the current key; otherwise `private, no-cache`. `private` keeps CDNs and shared proxies from storing a copy that would outlive a removal (Phase 14). |
 | `ETag` | `"<avatar_key>"`. `If-None-Match` with that tag (or `*`) returns 304. |
 | `X-Content-Type-Options` | `nosniff` |
 | `Content-Security-Policy` | `default-src 'none'; sandbox` |
@@ -214,20 +214,20 @@ upload and a delete, from the same account run one after the other and
 
 Bearer token required. Removes the stored picture and sets `avatar_key` to
 `null`, under the same row lock as an upload. Returns 200 with the user
-object. Repeating it is harmless. It has no rate limit of its own.
+object. Repeating it is harmless. Rate limited per user (`avatar-remove`, Phase 14).
 
 ### Rate limits
 
 | Bucket | Limit | Applies to |
 | --- | --- | --- |
-| `public-read` | 600 per 60 s per client IP | Leaderboard, profile and rating history. The IP is the ASGI peer address, never a forwarding header. |
+| `public-read` | 600 per 60 s per client IP | Leaderboard, profile and rating history. The IP is the ASGI peer address unless `TRUSTED_PROXY_IPS` lists it (Phase 14). |
 | `avatar-user` | 10 per 3600 s per user | Avatar upload. |
+| `avatar-remove` | 30 per 3600 s per user | Avatar removal (Phase 14). Separate from uploads, so removing is never blocked by a spent upload budget. |
 
-uvicorn runs with `--no-proxy-headers`, so behind nginx (or Render's proxy)
-every visitor has the proxy's address and `public-read` acts as one
-site-wide budget. That is why the limit is 600 rather than a per-person
-number. Phase 14 will configure a trusted proxy (`--forwarded-allow-ips`)
-and restore a real per-client limit; the code carries a `TODO(Phase 14)`.
+Until `TRUSTED_PROXY_IPS` lists the proxies (Phase 14), every visitor behind
+nginx or Render's proxy has the proxy's address, so each per-IP limit is one
+site-wide budget; `public-read` is 600 for that reason. With it set, the limits
+key on the client address (an IPv6 client by its /64).
 
 ### Body limits and caching
 

@@ -3,6 +3,8 @@ import { configDefaults, defineConfig } from "vitest/config";
 
 export default defineConfig({
   plugins: [react()],
+  // A small font subset would otherwise be inlined as a data: URL, which font-src 'self' blocks.
+  build: { assetsInlineLimit: (file) => file.endsWith(".woff2") ? false : undefined },
   server: {
     port: 5173,
     strictPort: true,

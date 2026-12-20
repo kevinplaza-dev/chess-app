@@ -8,7 +8,8 @@ import { FakeSocket, gameId, startBoard } from "./fixtures";
 const hashesSeen: string[] = [];
 const accessTokenNow = vi.fn();
 const session = { accessTokenNow };
-const auth = { status: "authenticated", user: { id: "c1f9a0a3-6b2f-4a7e-9a35-6d3a3f0f8e21", username: "viewer" } as unknown };
+const viewer = { id: "c1f9a0a3-6b2f-4a7e-9a35-6d3a3f0f8e21", username: "viewer" };
+const auth = { status: "authenticated", user: viewer as unknown };
 vi.mock("../auth/AuthProvider", () => ({
   useAuth: () => ({ ...auth, session }),
 }));
@@ -27,7 +28,7 @@ const spectatorState = {
 
 beforeEach(() => {
   sockets.length = 0; hashesSeen.length = 0;
-  auth.status = "authenticated";
+  auth.status = "authenticated"; auth.user = viewer;
   sessionStorage.clear();
   accessTokenNow.mockReset();
   accessTokenNow.mockImplementation(async () => { hashesSeen.push(location.hash); return "access-token"; });
@@ -85,7 +86,7 @@ it("stops after the server closes normally once the game has ended", async () =>
   renderWatch();
   await act(async () => { await Promise.resolve(); await Promise.resolve(); });
   sockets[0]?.receive({ ...spectatorState, version: 5, status: "finished", result: "1-0", termination: "checkmate" });
-  sockets[0]?.close(1000);
+  sockets[0]?.drop(1000);
   await act(async () => { await vi.advanceTimersByTimeAsync(30000); });
   expect(sockets).toHaveLength(1);
   expect(screen.getByRole("heading", { name: "Game over" })).toBeVisible();
@@ -97,7 +98,7 @@ it.each([1008, 4403])("shows an invalid-link message on close %i and does not re
   renderWatch();
   await act(async () => { await Promise.resolve(); await Promise.resolve(); });
   expect(sockets).toHaveLength(1);
-  sockets[0]?.close(code);
+  sockets[0]?.drop(code);
   expect(screen.getByText("This watch link is no longer valid")).toBeVisible();
   await act(async () => { await vi.advanceTimersByTimeAsync(30000); });
   expect(sockets).toHaveLength(1);
@@ -108,7 +109,7 @@ it("reconnects after an ordinary drop with the same key", async () => {
   vi.useFakeTimers();
   renderWatch();
   await act(async () => { await Promise.resolve(); await Promise.resolve(); });
-  sockets[0]?.close(1006);
+  sockets[0]?.drop(1006);
   expect(screen.getByText("Reconnecting…")).toBeVisible();
   await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
   expect(sockets).toHaveLength(2);
@@ -120,12 +121,12 @@ it("keeps the key and retries with backoff when the server is busy (1013)", asyn
   vi.useFakeTimers();
   renderWatch();
   await act(async () => { await Promise.resolve(); await Promise.resolve(); });
-  sockets[0]?.close(1013);
+  sockets[0]?.drop(1013);
   expect(screen.queryByText("This watch link is no longer valid")).not.toBeInTheDocument();
   expect(screen.getByText("Reconnecting…")).toBeVisible();
   await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
   expect(sockets).toHaveLength(2);
-  sockets[1]?.close(1013);
+  sockets[1]?.drop(1013);
   await act(async () => { await vi.advanceTimersByTimeAsync(1999); });
   expect(sockets).toHaveLength(2); // Backs off: the second retry waits twice as long.
   await act(async () => { await vi.advanceTimersByTimeAsync(1); });

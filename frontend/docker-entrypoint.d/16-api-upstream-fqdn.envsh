@@ -1,0 +1,25 @@
+#!/bin/sh
+# nginx's own resolver (used by the `resolve` servers in nginx.conf.template)
+# sends a name to the nameserver as it is and ignores the search domains in
+# /etc/resolv.conf. Render's private `hostport` is a bare name (chess-api:8000)
+# that may resolve only through them. So for a bare host, when resolv.conf has a
+# search domain, API_UPSTREAM_FQDN is the host with the first search domain
+# added; otherwise it is API_UPSTREAM itself. The template uses it as a `backup`
+# server: nginx sends to it only while API_UPSTREAM has no working address.
+# Nothing is looked up here, so it does not matter whether the API is up yet,
+# and API_UPSTREAM itself is never changed.
+# The entrypoint sources this after 15-local-resolvers.envsh ran `set -eu`:
+# use `if`, not `&&`, so a false test does not stop the container.
+api_host=${API_UPSTREAM%%:*}
+api_port=${API_UPSTREAM#"$api_host"}
+api_domain=$(awk '$1 == "search" { print $2; exit }' /etc/resolv.conf)
+export API_UPSTREAM_FQDN="$API_UPSTREAM"
+case $api_host in
+    "" | *.* | \[*) ;;
+    *)
+        if [ -n "$api_domain" ] && [ "$api_domain" != . ]; then
+            export API_UPSTREAM_FQDN="$api_host.$api_domain$api_port"
+            echo "16-api-upstream-fqdn.envsh: backup upstream $API_UPSTREAM_FQDN"
+        fi
+        ;;
+esac

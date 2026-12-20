@@ -9,6 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import OperationalError
 
+from app import main
 from app.db.models import Game
 from app.db.session import Database
 from app.services import clocks, presence
@@ -24,10 +25,22 @@ from tests.integration.helpers import (
     player,
     ranked_room,
     rating_rows,
+    register,
     room,
 )
 
 AGO = "clock_timestamp() - make_interval(secs => :seconds)"
+
+
+@pytest.fixture(autouse=True)
+def only_explicit_sweeps(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Replace the app's 0.5 s clock worker before auth_client starts it: these tests set
+    up games that are already due, so a background sweep could settle one mid-setup."""
+
+    async def idle(*_: object) -> None:
+        return None
+
+    monkeypatch.setattr(main, "clock_worker", idle)
 
 
 def started(client: TestClient, seconds: float) -> None:
@@ -400,3 +413,41 @@ async def test_a_failing_refresh_is_logged_and_retried(
     assert not task.done()
     await cancel(task)
     assert caplog.text.count("Presence refresh failed") >= 2
+
+
+def test_one_failing_flag_keeps_the_other_flags(
+    auth_client: TestClient, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A game that breaks settlement must not hold back every other flag in the batch.
+    It stays due, so each sweep retries it; its traceback is logged only the first time."""
+    white = register(auth_client, "whiteplayer")
+    player(auth_client, "blackplayer")
+    bad, good = (
+        auth_client.post(
+            "/api/v1/games",
+            json={"opponent": "blackplayer", "time_control": "3+2"},
+            headers=bearer(white),
+        ).json()["id"]
+        for _ in range(2)
+    )
+    execute(
+        "UPDATE games SET first_move_deadline=NULL, "
+        "turn_started_at=clock_timestamp() - interval '200 seconds' WHERE id IN (:bad, :good)",
+        bad=bad,
+        good=good,
+    )
+    settle = clocks.settle_ratings
+
+    async def failing(session: Any, game: Game) -> None:
+        if game.id == UUID(bad):
+            raise RuntimeError("broken game")
+        await settle(session, game)
+
+    monkeypatch.setattr(clocks, "settle_ratings", failing)
+    sweep(auth_client)
+    assert game_row(bad, "status, result, termination") == ("active", "*", None)
+    assert game_row(good, "status, result, termination") == ("finished", "0-1", "timeout")
+    sweep(auth_client)
+    assert game_row(bad, "status, result, termination") == ("active", "*", None)
+    assert caplog.text.count(f"Flag deferred: game {bad} failed") == 1
+    assert caplog.text.count("RuntimeError: broken game") == 1

@@ -1,0 +1,60 @@
+# Render Blueprint (https://render.com/docs/blueprint-spec). Guide: docs/DEPLOY.md.
+# NOT applied. Applying it creates one PAID service (chess-api, about $7/month);
+# chess-web and chess-db are free. The free database expires 30 days after creation.
+#
+# Chain: visitor -> Render (TLS) -> chess-web (nginx, public) -> chess-api (private) -> chess-db.
+# The app is same-origin: the browser only ever talks to chess-web.
+services:
+  - type: web
+    name: chess-web
+    runtime: docker
+    plan: free
+    region: oregon
+    dockerContext: ./frontend
+    dockerfilePath: ./frontend/Dockerfile # last stage = production (nginx); Render builds the last stage
+    # nginx serves index.html here; this check cannot see the API (see DEPLOY.md).
+    # nginx re-resolves API_UPSTREAM every 10 s, and the bare hostport with the
+    # resolv.conf search domain as a backup (its resolver ignores it). Docker-verified only.
+    healthCheckPath: /
+    envVars:
+      - key: API_UPSTREAM # host:port, no scheme (nginx.conf.template adds http://)
+        fromService:
+          name: chess-api
+          type: pserv
+          property: hostport
+
+  - type: pserv
+    name: chess-api
+    runtime: docker
+    # PAID: free instances cannot receive private-network traffic, and private services
+    # have no free plan. 0.5c-512mb ($7/month) is the current name of the plan formerly
+    # called "starter"; Render's JSON schema still accepts both (see DEPLOY.md "Cost").
+    plan: 0.5c-512mb
+    region: oregon
+    dockerContext: ./backend
+    dockerfilePath: ./backend/Dockerfile # last stage = production (sets APP_ENV=production too)
+    preDeployCommand: alembic upgrade head # paid services only
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: PORT # the Dockerfile CMD binds ${PORT:-8000}; pin it so hostport is predictable
+        value: "8000"
+      - key: DATABASE_URL # postgresql://... ; config.py rewrites it to postgresql+psycopg://
+        fromDatabase:
+          name: chess-db
+          property: connectionString
+      - key: JWT_SECRET # random base64 256-bit value (44 characters; config.py needs 32+ bytes)
+        generateValue: true
+      - key: CORS_ORIGINS # JSON list with chess-web's exact https origin, e.g. ["https://chess-web.onrender.com"]
+        sync: false
+      - key: TRUSTED_PROXY_IPS # leave blank or type [] at creation (both mean none); set after the proxy check in DEPLOY.md
+        sync: false
+
+databases:
+  - name: chess-db
+    plan: free # 1 GB, expires after 30 days, no backups. Paid: 0.1c-256mb ($6/month), older name basic-256mb (see DEPLOY.md)
+    region: oregon
+    databaseName: chess
+    user: chess
+    postgresMajorVersion: "17" # matches compose and CI
+    ipAllowList: [] # private network only

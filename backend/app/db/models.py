@@ -177,6 +177,10 @@ class Game(CreatedAt, Base):
             "rematch_offer_from IS NULL OR rematch_offer_from IN ('w', 'b')",
             name="rematch_offer_color",
         ),
+        CheckConstraint(
+            "aborted_by IS NULL OR (aborted_by IN ('w', 'b') AND status = 'aborted')",
+            name="aborted_by_seat",
+        ),
         Index("ix_games_white_history", "white_user_id", text("created_at DESC"), "id"),
         Index("ix_games_black_history", "black_user_id", text("created_at DESC"), "id"),
         Index("ix_games_status", "status"),
@@ -226,6 +230,9 @@ class Game(CreatedAt, Base):
     rematch_game_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("games.id", ondelete="SET NULL")
     )
+    # The seat that aborted a rated (queue) game before the first moves; drives the
+    # queue's abort cooldown. Aborting clears `rated`, so this is the only record.
+    aborted_by: Mapped[str | None] = mapped_column(String(1))
 
 
 class GameMessage(CreatedAt, Base):
@@ -308,8 +315,7 @@ class RatingChange(CreatedAt, Base):
             ondelete="RESTRICT",
         ),
         CheckConstraint("rating_before >= 0 AND rating_after >= 0", name="ratings_nonnegative"),
-        Index("ix_rating_changes_user_id", "user_id"),
-        # Rating history and peak rating per speed on public profiles.
+        # Rating history, peak rating per speed and every other user_id lookup.
         Index("ix_rating_changes_user_speed_created", "user_id", "speed", "created_at"),
     )
 

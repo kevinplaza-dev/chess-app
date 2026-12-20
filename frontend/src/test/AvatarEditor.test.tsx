@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import { ApiError } from "../api/client";
@@ -65,7 +65,8 @@ it("previews, uploads as FormData, reloads the user and announces success", asyn
   expect(await screen.findByText("Avatar updated.")).toHaveAttribute("role", "status");
   expect(reloadUser).toHaveBeenCalledOnce();
   expect(onChanged).toHaveBeenCalledOnce();
-  expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:preview");
+  // The preview URL is revoked in an effect cleanup, which React may run after the status text commits.
+  await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:preview"));
   expect(screen.queryByRole("img", { name: "Preview of your new avatar" })).toBeNull();
 });
 

@@ -229,6 +229,41 @@ def test_login_rate_limit(auth_client: TestClient) -> None:
     assert int(response.headers["retry-after"]) > 0
 
 
+def from_address(client: TestClient, address: str) -> TestClient:
+    """Another caller of the same running app, seen at `address`. It shares the running
+    client's event loop: a client of its own would start a new loop per request and reuse
+    pooled database connections across loops, which hangs at random."""
+    other = TestClient(
+        client.app, client=(address, 50000), headers={"Origin": client.headers["origin"]}
+    )
+    other.portal = client.portal
+    return other
+
+
+def test_login_lockout_from_one_address_spares_the_owner(auth_client: TestClient) -> None:
+    register(auth_client)
+    attacker = from_address(auth_client, "203.0.113.66")
+    wrong = {"email": ACCOUNT["email"], "password": "wrong"}
+    for _ in range(10):
+        assert mutation(attacker, "login", wrong).status_code == 401
+    assert mutation(attacker, "login", wrong).status_code == 429
+    owner = from_address(auth_client, "198.51.100.20")
+    right = {"email": ACCOUNT["email"], "password": ACCOUNT["password"]}
+    assert mutation(owner, "login", right).status_code == 200
+
+
+def test_login_guessing_across_addresses_is_capped_per_email(auth_client: TestClient) -> None:
+    wrong = {"email": "Absent@example.com", "password": "wrong"}
+    for host in range(10):
+        client = from_address(auth_client, f"203.0.113.{host + 1}")
+        for _ in range(10):
+            assert mutation(client, "login", wrong).status_code == 401
+    fresh = from_address(auth_client, "198.51.100.20")
+    response = mutation(fresh, "login", {**wrong, "email": "absent@example.com"})
+    assert response.status_code == 429
+    assert int(response.headers["retry-after"]) > 0
+
+
 def test_body_limit(auth_client: TestClient) -> None:
     assert (
         auth_client.post(
@@ -296,3 +331,25 @@ def test_production_cookie_is_secure_and_host_only(auth_client: TestClient) -> N
     assert "Secure" in cookie and "HttpOnly" in cookie and "Path=/" in cookie
     assert "Domain=" not in cookie
     assert auth_client.get("/docs").status_code == 404
+
+
+def test_sign_in_prunes_the_users_expired_refresh_rows(auth_client: TestClient) -> None:
+    kevin = register(auth_client)["user"]["id"]
+    assert mutation(auth_client, "refresh").status_code == 200
+    auth_client.cookies.clear()
+    other = mutation(auth_client, "register", {**ACCOUNT, "username": "other", "email": "o@x.io"})
+    assert other.status_code == 201
+    execute(
+        "UPDATE refresh_sessions SET created_at = created_at - interval '40 days',"
+        " expires_at = clock_timestamp() - interval '1 day'"
+    )
+    assert execute("SELECT count(*) FROM refresh_sessions")[0][0] == 3
+    login = {"email": ACCOUNT["email"], "password": ACCOUNT["password"]}
+    # Two devices: the second sign-in keeps the first one's live session.
+    sessions = set()
+    for _ in range(2):
+        auth_client.cookies.clear()
+        sessions.add(mutation(auth_client, "login", login).json()["session_id"])
+    rows = "SELECT id::text FROM refresh_sessions WHERE user_id = :user"
+    assert {row[0] for row in execute(rows, user=kevin)} == sessions
+    assert len(execute(rows, user=other.json()["user"]["id"])) == 1

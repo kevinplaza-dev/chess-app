@@ -20,6 +20,17 @@ PRESENCE_WINDOW = timedelta(seconds=20)
 # A new timed game aborts unless each side makes its first move within this window.
 FIRST_MOVE_WINDOW = timedelta(seconds=30)
 logger = logging.getLogger(__name__)
+# A game whose flag or forfeit fails stays due, so every sweep (twice a second) picks it
+# again: log its traceback once per process, then only at debug level.
+_failed_games: set[UUID] = set()
+
+
+def _log_failure(message: str, game_id: UUID) -> None:
+    if game_id in _failed_games:
+        logger.debug(message, game_id)
+    else:
+        _failed_games.add(game_id)
+        logger.exception(message, game_id)
 
 PRESETS = {
     TimeControl.BULLET_1: (60000, 0, Speed.BULLET),
@@ -126,6 +137,8 @@ def expire(game: Game, now: datetime) -> bool:
     if game.first_move_deadline is not None:
         if now < game.first_move_deadline:
             return False
+        if game.rated:
+            game.aborted_by = side_to_move(game)
         finish_game(game, "*", "aborted", now)
         return True
     white, black = remaining(game, now)
@@ -190,10 +203,19 @@ async def sweep_once(database: Database, notifications: GameNotifications | None
         if database.clock_started_at is None:
             database.clock_started_at = now
         for game in games:
-            if expire(game, now):
-                await settle_ratings(session, game)
-                await notify_transaction(session, game.id)
-                changed.append(game.id)
+            game_id = game.id
+            try:
+                # One savepoint each, as in sweep_forfeits: one bad game never holds
+                # back the other flags in the batch.
+                async with session.begin_nested():
+                    if not expire(game, now):
+                        continue
+                    await settle_ratings(session, game)
+                    await notify_transaction(session, game_id)
+            except Exception:
+                _log_failure("Flag deferred: game %s failed", game_id)
+                continue
+            changed.append(game_id)
         await session.flush()
         changed += await sweep_forfeits(
             session, database.clock_started_at, timedelta(seconds=database.forfeit_grace_seconds)
@@ -222,7 +244,7 @@ async def sweep_forfeits(
             select(Game)
             .where(
                 Game.status == GameStatus.ACTIVE,
-                Game.rated.is_(True),
+                Game.rated,  # bare, so ix_games_active_rated_* apply (see matchmaking)
                 Game.kind == GameKind.MULTIPLAYER,
                 Game.first_move_deadline.is_(None),
                 forfeit_due(color, started_at, grace),
@@ -244,16 +266,27 @@ async def sweep_forfeits(
                 await notify_transaction(session, game.id)
         except Exception:
             # Leaving the savepoint rolled it back; the other results stay intact.
-            logger.exception("Forfeit deferred: game %s failed", game_id)
+            _log_failure("Forfeit deferred: game %s failed", game_id)
             continue
         changed.append(game_id)
     return changed
 
 
 async def clock_worker(database: Database, notifications: GameNotifications | None = None) -> None:
+    last_error = None
     while True:
         try:
             await sweep_once(database, notifications)
+            last_error = None
         except SQLAlchemyError:
             logger.warning("Clock sweep deferred: database unavailable")
+        except Exception as error:
+            # A bug must not end the task: flags and forfeits would stop for good
+            # while /health/ready still answers 200. CancelledError is not caught.
+            # The same error again is logged without its traceback.
+            if repr(error) == last_error:
+                logger.warning("Clock sweep failed again: %r", error)
+            else:
+                logger.exception("Clock sweep failed")
+            last_error = repr(error)
         await asyncio.sleep(0.5)

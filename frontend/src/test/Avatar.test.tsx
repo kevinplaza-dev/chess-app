@@ -53,7 +53,7 @@ it("shows the Leaderboard link to everyone and titles the page", () => {
   const nav = renderNav("/leaderboard");
   expect(nav.getByRole("link", { name: "Leaderboard" })).toHaveAttribute("href", "/leaderboard");
   expect(nav.getByRole("link", { name: "Leaderboard" })).toHaveAttribute("aria-current", "page");
-  expect(nav.queryByRole("link", { name: /@/ })).toBeNull();
+  expect(screen.queryByRole("link", { name: /@/ })).toBeNull();
   expect(document.title).toBe("Leaderboard | Chess Room");
 });
 
@@ -61,7 +61,7 @@ it("links the signed-in username to the public profile", () => {
   const user: User = { ...authResult.user, avatar_key: "feedfacefeedface" };
   auth.value = { user, status: "authenticated", session: { logout: () => {} } };
   const nav = renderNav(`/players/${user.username}`);
-  const profile = nav.getByRole("link", { name: `@${user.username}` });
+  const profile = within(screen.getByRole("navigation", { name: "Account" })).getByRole("link", { name: `@${user.username}` });
   expect(profile).toHaveAttribute("href", `/players/${user.username}`);
   expect(profile.querySelector("img")).toHaveAttribute("alt", "");
   expect(nav.getByRole("link", { name: "Leaderboard" })).toBeInTheDocument();

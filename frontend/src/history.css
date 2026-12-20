@@ -67,7 +67,8 @@
   .history-table td:first-child { max-width: 28vw; }
   .history-pagination .button-quiet { padding-inline: 10px; }
   .replay-layout { display: block; }
-  .replay-layout .board-column { max-width: min(100%, clamp(240px, calc(100dvh - 400px), 640px)); }
+  /* Leaves room below the board for the replay controls on a 375x667 phone. */
+  .replay-layout .board-column { max-width: min(100%, clamp(240px, calc(100dvh - 360px), 640px)); }
   .replay-summary h1 { font-size: 1.2rem; }
   .replay-sidebar { padding-top: 24px; }
 }

@@ -8,10 +8,11 @@ from anyio import CapacityLimiter
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from app.api.auth import router as auth_router
 from app.api.avatars import router as avatars_router
@@ -25,7 +26,7 @@ from app.api.players import router as players_router
 from app.api.watch import router as watch_router
 from app.config import Settings, get_settings
 from app.db.session import Database
-from app.middleware import SecurityHeadersMiddleware
+from app.middleware import SecurityHeadersMiddleware, add_security_headers, is_api_path
 from app.services.clocks import clock_worker
 from app.services.computer import ComputerPlayer
 from app.services.notifications import GameNotifications
@@ -89,6 +90,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type", "X-CSRF-Token"],
     )
+    # Outermost, so every reader of the client address (rate limits, uvicorn's access
+    # log) sees the same one: the right-most X-Forwarded-For hop that is not trusted.
+    application.add_middleware(ProxyHeadersMiddleware, trusted_hosts=settings.trusted_proxy_ips)
     application.include_router(auth_router)
     application.include_router(board_router)
     application.include_router(games_router)
@@ -121,6 +125,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def database_error(request: Request, exc: SQLAlchemyError) -> JSONResponse:
         logger.warning("Database operation failed (%s)", type(exc).__name__)
         return JSONResponse({"detail": "Service temporarily unavailable"}, status_code=503)
+
+    @application.exception_handler(Exception)
+    async def unhandled_error(request: Request, exc: Exception) -> PlainTextResponse:
+        # Starlette answers this from ServerErrorMiddleware, outside every added
+        # middleware, so the security headers are added here. Same body as
+        # Starlette's default; the exception is still re-raised for the server log.
+        response = PlainTextResponse("Internal Server Error", status_code=500)
+        add_security_headers(response.headers, is_api_path(request.url.path))
+        return response
 
     @application.get("/health/live", response_model=HealthResponse, tags=["health"])
     async def live() -> HealthResponse:

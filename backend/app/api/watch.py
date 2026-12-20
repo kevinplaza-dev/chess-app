@@ -7,6 +7,7 @@ import logging
 import secrets
 import time
 from hmac import compare_digest
+from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
@@ -17,6 +18,7 @@ from starlette.types import Message
 
 from app.api.dependencies import SecurityDep, SessionDep, UserDep, client_address, session_user
 from app.api.sockets import (
+    PENDING_SOCKETS,
     TOTAL_SOCKETS,
     USER_SOCKETS,
     cancel_tasks,
@@ -66,6 +68,48 @@ async def _set_watch_key(
     notifications.notify(game_id)
 
 
+async def _load_public_state(
+    database: Database, game_id: UUID
+) -> tuple[str | None, dict[str, Any]] | None:
+    """The game's link hash and spectator state, or None for an unknown game."""
+    async with database.sessions() as session, session.begin():
+        # A consistent snapshot without row locks: never blocks moves or the sweep.
+        await session.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
+        game = await session.scalar(select(Game).where(Game.id == game_id))
+        return None if game is None else (game.watch_key_hash, await public_state(session, game))
+
+
+async def shared_public_state(
+    database: Database, game_id: UUID, counters: tuple[int, int]
+) -> tuple[str | None, dict[str, Any]] | None:
+    """One load for all of this process's spectators that saw the same counters and ask
+    while it runs.
+
+    A commit wakes every spectator at once and building the state is most of each
+    reload; done one by one, those reloads hold up the players' sockets on the same
+    event loop (docs/perf/DATABASE_WEBSOCKET.md). A load requested after `counters`
+    were read sees at least those counters, and only in-flight loads are shared, so no
+    spectator ever gets a state older than the counters it read."""
+    loads = database.spectator_loads
+    current = loads.get(game_id)
+    if current is not None and current[0] == counters:
+        task = current[1]
+    else:
+        task = asyncio.create_task(_load_public_state(database, game_id))
+        entry = (counters, task)
+        loads[game_id] = entry
+
+        def forget(done: asyncio.Task[Any]) -> None:
+            if loads.get(game_id) is entry:
+                del loads[game_id]
+            if not done.cancelled():
+                done.exception()  # every waiter re-raises it; don't log it as unretrieved
+
+        task.add_done_callback(forget)
+    # Shielded: a spectator leaving mid-load does not cancel it for the others.
+    return await asyncio.shield(task)
+
+
 @router.post("/{game_id}/watch-link", status_code=201)
 async def create_watch_link(
     game_id: UUID,
@@ -107,18 +151,20 @@ async def watch_socket(ws: WebSocket, game_id: UUID) -> None:
         if ws.headers.get("origin") not in security.settings.cors_origins:
             await ws.close(code=1008)
             return
+        address = client_address(ws)
+        pending = f"pending:{address}"
         if (
             sum(slots.values()) >= TOTAL_SOCKETS
+            or slots.get(pending, 0) >= PENDING_SOCKETS
             or ws.app.state.spectator_connections >= SPECTATOR_SOCKETS
         ):
             await ws.close(code=1013)
             return
-        key = "pending"
+        key = pending
         claim_slot(slots, key)
         ws.app.state.spectator_connections += 1
         counted = True
         async with database.sessions() as session:
-            address = client_address(ws)
             await enforce_rate_limit(session, security.throttle_key("ws-open", address), 60, 60)
         await ws.accept()
         accepted = True
@@ -153,10 +199,7 @@ async def watch_socket(ws: WebSocket, game_id: UUID) -> None:
             async with database.sessions() as session:
                 await session_user(session, claims)
                 async with session.begin():
-                    # A consistent snapshot without row locks: never blocks moves or the sweep.
-                    await session.execute(
-                        text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-                    )
+                    # Plain reads take no row locks: never blocks moves or the sweep.
                     game = await session.scalar(select(Game).where(Game.id == game_id))
                     # Rotated or turned off: drop the watcher before sending anything else.
                     if game is None or not compare_digest(
@@ -166,12 +209,18 @@ async def watch_socket(ws: WebSocket, game_id: UUID) -> None:
                     else:
                         counters = (game.version, game.activity_version)
                         due = time.monotonic() - heartbeat >= 15
-                        state = (
-                            await public_state(session, game) if counters != sent or due else None
-                        )
                         if game.status != GameStatus.ACTIVE and game.ended_at is not None:
                             ended = await database_now(session) - game.ended_at
                             closes_in = ENDED_GRACE_SECONDS - ended.total_seconds()
+            state: dict[str, Any] | None = None
+            if counters is not None and (counters != sent or due):
+                loaded = await shared_public_state(database, game_id, counters)
+                # The shared load is a later snapshot: check the link against it too.
+                if loaded is None or not compare_digest(loaded[0] or _DUMMY_HASH, candidate):
+                    counters = None
+                else:
+                    state = loaded[1]
+                    counters = (state["version"], state["activity_version"])
             if counters is None:
                 await ws.close(code=4403)
                 return

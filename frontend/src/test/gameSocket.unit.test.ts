@@ -75,7 +75,7 @@ describe("openGameSocket", () => {
     await settle();
     const delays = [1000, 2000, 4000, 8000, 15000, 15000];
     for (const [attempt, delay] of delays.entries()) {
-      FakeSocket.latest().close(1011);
+      FakeSocket.latest().drop(1011);
       expect(socket.onRetry).toHaveBeenCalledTimes(attempt + 1);
       await vi.advanceTimersByTimeAsync(delay - 1);
       expect(FakeSocket.instances).toHaveLength(attempt + 1);
@@ -90,7 +90,7 @@ describe("openGameSocket", () => {
     vi.mocked(Math.random).mockReturnValue(0.5);
     const socket = open();
     await settle();
-    FakeSocket.latest().close(1006);
+    FakeSocket.latest().drop(1006);
     await vi.advanceTimersByTimeAsync(1249);
     expect(FakeSocket.instances).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(1);
@@ -102,13 +102,13 @@ describe("openGameSocket", () => {
     let confirm = false;
     const socket = open({ onFrame: () => confirm });
     await settle();
-    FakeSocket.latest().close(1006);
+    FakeSocket.latest().drop(1006);
     await vi.advanceTimersByTimeAsync(1000);
-    FakeSocket.latest().close(1006);
+    FakeSocket.latest().drop(1006);
     await vi.advanceTimersByTimeAsync(2000);
     confirm = true;
     FakeSocket.latest().receive({ type: "state" });
-    FakeSocket.latest().close(1006);
+    FakeSocket.latest().drop(1006);
     await vi.advanceTimersByTimeAsync(1000);
     expect(FakeSocket.instances).toHaveLength(4);
     socket.stop();
@@ -118,7 +118,7 @@ describe("openGameSocket", () => {
     const onClose = vi.fn((code: number) => code === 4403);
     const socket = open({ onClose });
     await settle();
-    FakeSocket.latest().close(4403);
+    FakeSocket.latest().drop(4403);
     expect(onClose).toHaveBeenCalledWith(4403);
     expect(socket.onRetry).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(60_000);
@@ -183,7 +183,7 @@ describe("openGameSocket", () => {
     await settle();
     const old = FakeSocket.latest();
     const oldHandler = old.onmessage;
-    old.close(1006);
+    old.drop(1006);
     await vi.advanceTimersByTimeAsync(1000);
     oldHandler?.({ data: JSON.stringify({ type: "state", stale: true }) } as MessageEvent);
     expect(socket.onFrame).not.toHaveBeenCalled();
@@ -216,7 +216,7 @@ describe("openGameSocket", () => {
   it("does not reconnect after stop when a retry was already scheduled", async () => {
     const socket = open();
     await settle();
-    FakeSocket.latest().close(1006);
+    FakeSocket.latest().drop(1006);
     socket.stop();
     await vi.advanceTimersByTimeAsync(20_000);
     expect(FakeSocket.instances).toHaveLength(1);

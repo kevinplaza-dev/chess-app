@@ -1,6 +1,8 @@
+import asyncio
 from collections.abc import AsyncIterator
 from datetime import datetime
-from typing import cast
+from typing import Any, cast
+from uuid import UUID
 
 from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -16,6 +18,8 @@ class Database:
         # gets a full forfeit grace period after a restart.
         self.clock_started_at: datetime | None = None
         self.forfeit_grace_seconds = settings.forfeit_grace_seconds
+        # In-flight spectator state loads by game, shared by api.watch.shared_public_state.
+        self.spectator_loads: dict[UUID, tuple[tuple[int, int], asyncio.Task[Any]]] = {}
         self.engine = create_async_engine(
             settings.database_url.get_secret_value(),
             pool_pre_ping=True,

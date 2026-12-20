@@ -66,6 +66,15 @@ describe("AuthForm validation", () => {
     expect(await screen.findByRole("heading", { name: "At /" })).toBeInTheDocument();
   });
 
+  it("words an over-long password as a sign-in problem, not a registration hint", async () => {
+    form("login");
+    await userEvent.type(field(/email/i), "kevin@example.com");
+    await userEvent.type(field(/^password$/i), "é".repeat(40));
+    await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(field(/^password$/i)).toHaveAccessibleDescription("This password is too long or has an unsupported character.");
+    expect(auth.value.session.login).not.toHaveBeenCalled();
+  });
+
   it("asks for a missing password", async () => {
     form("login");
     await userEvent.type(field(/email/i), "kevin@example.com");
@@ -204,7 +213,8 @@ describe("Layout", () => {
     const view = render(<MemoryRouter initialEntries={[path]}><Routes><Route element={<Layout />}>
       <Route path="*" element={<h1 tabIndex={-1}>Page</h1>} />
     </Route></Routes></MemoryRouter>);
-    return { view, nav: within(screen.getByRole("navigation", { name: "Main navigation" })) };
+    const account = screen.queryByRole("navigation", { name: "Account" });
+    return { view, nav: within(screen.getByRole("navigation", { name: "Main navigation" })), account: account && within(account) };
   }
 
   it.each([
@@ -232,16 +242,17 @@ describe("Layout", () => {
   });
 
   it("hides the link to the auth page you are already on", () => {
-    const { nav } = layout("/login");
-    expect(nav.queryByRole("link", { name: "Sign in" })).toBeNull();
-    expect(nav.getByRole("link", { name: "Create account" })).toBeInTheDocument();
+    const { account } = layout("/login");
+    expect(account!.queryByRole("link", { name: "Sign in" })).toBeNull();
+    expect(account!.getByRole("link", { name: "Create account" })).toBeInTheDocument();
   });
 
   it("shows no account links while the session is loading", () => {
     auth.value.status = "loading";
-    const { nav } = layout("/");
-    expect(nav.queryByRole("link", { name: "Sign in" })).toBeNull();
-    expect(nav.queryByRole("button", { name: "Sign out" })).toBeNull();
+    const { account } = layout("/");
+    expect(account).toBeNull();
+    expect(screen.queryByRole("link", { name: "Sign in" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
   });
 
   it("disables Sign out while it runs and shows a failure", async () => {
@@ -249,13 +260,13 @@ describe("Layout", () => {
     auth.value.user = authResult.user;
     const pending = deferred<undefined>();
     auth.value.session.logout.mockReturnValue(pending.promise);
-    const { nav } = layout("/");
+    const { nav, account } = layout("/");
     expect(nav.getByRole("link", { name: "History" })).toHaveAttribute("href", "/history");
-    await userEvent.click(nav.getByRole("button", { name: "Sign out" }));
-    expect(nav.getByRole("button", { name: "Signing out..." })).toBeDisabled();
+    await userEvent.click(account!.getByRole("button", { name: "Sign out" }));
+    expect(account!.getByRole("button", { name: "Signing out..." })).toBeDisabled();
     pending.reject(new ApiError(0, "Could not reach the server."));
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not reach the server.");
-    expect(nav.getByRole("button", { name: "Sign out" })).toBeEnabled();
+    expect(account!.getByRole("button", { name: "Sign out" })).toBeEnabled();
   });
 
   function From() {
@@ -268,7 +279,7 @@ describe("Layout", () => {
       <Route path="/register" element={<From />} />
       <Route path="*" element={<h1 tabIndex={-1}>Page</h1>} />
     </Route></Routes></MemoryRouter>);
-    return within(screen.getByRole("navigation", { name: "Main navigation" }));
+    return within(screen.getByRole("navigation", { name: "Account" }));
   }
 
   it.each(["Sign in", "Create account"])("hands a room invite to %s in the header", async (name) => {

@@ -1,3 +1,4 @@
+import secrets
 from collections.abc import AsyncIterator
 from typing import Any
 from unittest.mock import AsyncMock, patch
@@ -13,8 +14,9 @@ from tests.helpers import ORIGIN, make_settings
 
 
 def production(**overrides: Any) -> Settings:
+    values: dict[str, Any] = {"jwt_secret": SecretStr(secrets.token_hex(32)), **overrides}
     return make_settings(
-        app_env="production", bcrypt_rounds=12, cors_origins=["https://chess.example"], **overrides
+        app_env="production", bcrypt_rounds=12, cors_origins=["https://chess.example"], **values
     )
 
 
@@ -86,9 +88,17 @@ def test_register_route_uses_the_setting() -> None:
     assert (limit, window) == (37, 3600)
 
 
-def test_production_refuses_the_published_e2e_secret() -> None:
-    # compose.e2e.yaml publishes this key; tokens signed with it are forgeable.
-    secret = SecretStr("e2e-only-signing-key-never-use-in-production-0123456789")
+@pytest.mark.parametrize(
+    "published",
+    [
+        "e2e-only-signing-key-never-use-in-production-0123456789",  # compose.e2e.yaml
+        "test-only-signing-key-never-use-in-production-123456",  # compose.yaml, ci.yml, docs
+        "unit-test-key-that-is-never-used-for-production-123456",  # tests/conftest.py
+    ],
+)
+def test_production_refuses_the_published_secrets(published: str) -> None:
+    # These keys are in the repository; tokens signed with them are forgeable.
+    secret = SecretStr(published)
     with pytest.raises(ValidationError, match="JWT_SECRET"):
         production(jwt_secret=secret)
     assert make_settings(jwt_secret=secret).jwt_secret == secret
