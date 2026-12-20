@@ -1,3 +1,4 @@
+import { ArrowClockwise } from "@phosphor-icons/react";
 import { lazy, Suspense, useLayoutEffect } from "react";
 import { Link, Outlet, Route, Routes } from "react-router-dom";
 import { Layout } from "./components/Layout";
@@ -5,13 +6,18 @@ import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
 import { RegisterPage } from "./pages/RegisterPage";
 
-/** A page chunk that cannot load (offline, or removed by a redeploy) would otherwise blank the whole app. */
+/**
+ * A page chunk that cannot load (offline, or removed by a redeploy) would otherwise blank the whole app.
+ * Same look as the session error in SessionStatus; React.lazy keeps the failure, so trying again reloads.
+ */
 function PageFailed() {
-  return <div className="not-found page-width">
+  return <section className="session-status page-width">
     <h1 tabIndex={-1}>This page didn't load.</h1>
     <p>Check your connection, then try again.</p>
-    <button type="button" className="button-primary" onClick={() => location.reload()}>Try again</button>
-  </div>;
+    <button type="button" className="button-primary" onClick={() => location.reload()}>
+      Try again<ArrowClockwise size={18} aria-hidden="true" />
+    </button>
+  </section>;
 }
 const failed = () => ({ default: PageFailed });
 
