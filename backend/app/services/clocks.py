@@ -224,7 +224,7 @@ async def sweep_forfeits(
             select(Game)
             .where(
                 Game.status == GameStatus.ACTIVE,
-                Game.rated.is_(True),
+                Game.rated,  # bare, so ix_games_active_rated_* apply (see matchmaking)
                 Game.kind == GameKind.MULTIPLAYER,
                 Game.first_move_deadline.is_(None),
                 forfeit_due(color, started_at, grace),

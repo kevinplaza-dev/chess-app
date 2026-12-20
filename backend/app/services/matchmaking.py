@@ -56,7 +56,9 @@ async def search_state(session: AsyncSession, user_id: UUID, now: datetime) -> S
     game_id = await session.scalar(
         select(Game.id)
         .where(
-            Game.rated.is_(True),
+            # Bare `rated`, not `rated IS true`: only this form matches the partial
+            # ix_games_active_rated_* predicate, so PostgreSQL can use those indexes.
+            Game.rated,
             Game.status == GameStatus.ACTIVE,
             or_(Game.white_user_id == user_id, Game.black_user_id == user_id),
         )
