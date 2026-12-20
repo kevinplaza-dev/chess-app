@@ -9,6 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import OperationalError
 
+from app import main
 from app.db.models import Game
 from app.db.session import Database
 from app.services import clocks, presence
@@ -28,6 +29,17 @@ from tests.integration.helpers import (
 )
 
 AGO = "clock_timestamp() - make_interval(secs => :seconds)"
+
+
+@pytest.fixture(autouse=True)
+def only_explicit_sweeps(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Replace the app's 0.5 s clock worker before auth_client starts it: these tests set
+    up games that are already due, so a background sweep could settle one mid-setup."""
+
+    async def idle(*_: object) -> None:
+        return None
+
+    monkeypatch.setattr(main, "clock_worker", idle)
 
 
 def started(client: TestClient, seconds: float) -> None:
