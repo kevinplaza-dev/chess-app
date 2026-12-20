@@ -9,11 +9,11 @@ Chess Room is a portfolio project for playing chess with other people in the bro
 
 ![A rated 10+0 game in the Classic theme, seen by White after 1.e4 e5 2.Nf3 Nc6 3.Bc4 Bc5 4.c3 Nf6: the d2 pawn is selected with its two legal moves marked, Black's last move is highlighted, and the page shows both players' avatars, clocks and ratings, Offer draw and Resign buttons, the move list and a short chat exchange](docs/images/game-classic.png)
 
-> **Status:** Phases 15 (performance, test quality, production hardening) and 16 (documentation, screenshots, deployment guide) are complete; see [`docs/PHASE15.md`](docs/PHASE15.md) and [`docs/PHASE16.md`](docs/PHASE16.md). **Not deployed.** The Render deployment guide ([`docs/DEPLOY.md`](docs/DEPLOY.md)) and [`render.yaml`](render.yaml) are ready, but applying them creates one paid service ($7/month), so they have not been applied yet.
+> **Status:** All 16 phases and a final engineering review are complete; see [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md) and [`docs/FINAL_REVIEW.md`](docs/FINAL_REVIEW.md). **Not deployed.** The Render deployment guide ([`docs/DEPLOY.md`](docs/DEPLOY.md)) and [`render.yaml`](render.yaml) are ready, but applying them creates one paid service ($7/month), so they have not been applied yet.
 
 ## Screenshots
 
-All screenshots come from the current build running locally, with fictional players and games played through the real API ([how they were made](docs/PHASE16.md#screenshots)).
+All screenshots come from the app running locally, with fictional players and games played through the real API ([how they were made](docs/PHASE16.md#screenshots)). The phone screenshot was retaken in the final review, after the header change.
 
 **Themes.** Classic, Gilded and Nitro, set at `/appearance`:
 
@@ -29,7 +29,7 @@ All screenshots come from the current build running locally, with fictional play
 
 | Home page (signed out) | Phone (390 px wide) |
 | --- | --- |
-| ![The signed-out home page: the headline "Your next move starts here." with Create account and Sign in buttons on the left and a photo-style image of a dark wooden knight and a light pawn on a green board on the right](docs/images/home.png) | ![The live rated game from the top screenshot on a phone-sized screen: the header wraps onto three rows, then the game title, the opponent's clock at 10:00, the full-width board with d2 selected, and White's running clock at 9:54](docs/images/phone-game.png) |
+| ![The signed-out home page: the headline "Your next move starts here." with Create account and Sign in buttons on the left and a photo-style image of a dark wooden knight and a light pawn on a green board on the right](docs/images/home.png) | ![An unrated 3+2 game on a 390 px wide screen after 1.e4 e5: a two-row header with the logo, avatar and Sign out on top and Practice, Play, Leaderboard, Appearance and History below, then the game title, the opponent's clock at 3:00, the full-width board, the player's running clock at 2:50, and Offer draw and Resign buttons, all without scrolling](docs/images/phone-game.png) |
 
 ## Features
 
@@ -57,9 +57,12 @@ Each number below links to the record that holds the command and its output.
 | Opponent move delivery (100 ms limit) | Slowest move per run 32.9 to 51.3 ms across 7 runs of 30 moves, in a shared 4-vCPU cloud container | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#a-move-end-to-end), [`docs/PHASE15.md`](docs/PHASE15.md#websocket-delivery) |
 | Entry JavaScript after route-based lazy loading | 606.83 kB (176.50 kB gzip) before, 426.69 kB (131.58 kB gzip) after; CI fails above 140,000 B gzip | [`docs/PHASE15.md`](docs/PHASE15.md#build-output-cd-frontend--npx-vite-build) |
 | Signed-out cold load of `/`, throttled to 150 ms RTT and 1.6 Mbit/s, production nginx | Heading shown after 3734 to 3900 ms before, 1146 to 1218 ms after lazy loading and gzip (3 runs each) | [`docs/PHASE15.md`](docs/PHASE15.md#cold-first-load-signed-out) |
+| Computer opponent | Easy and Medium replies finish their full depth within 0.1 s and 0.45 s; Hard stops at 1.5 s (about 2.7 s on the first search, while a worker process starts). A move in another game was delivered in 28.8 to 52.7 ms during a Hard search | [`docs/perf/ENGINE_AI.md`](docs/perf/ENGINE_AI.md) |
+| Database queries | Each action runs a fixed number of SQL statements whatever the number of games, moves or players (no N+1); query plans checked with `EXPLAIN ANALYZE` on 6,040 seeded games | [`docs/perf/DATABASE_WEBSOCKET.md`](docs/perf/DATABASE_WEBSOCKET.md) |
+| Game-room rendering | A clock tick re-renders only the clock (0.27 ms with 4x CPU throttling); the largest React commit in an 82-ply game was 22.8 ms | [`docs/perf/FRONTEND_RENDERS.md`](docs/perf/FRONTEND_RENDERS.md) |
 | Engine correctness | Perft depth 5 from the start position must equal 4,865,609 nodes (a slow case, run weekly and with `--runslow`) | [`backend/engine_tests/test_perft.py`](backend/engine_tests/test_perft.py) |
 
-Timings come from one shared container and are indicative; byte counts are exact. The final test counts for the current head are in the "Verification (final gate)" section of [`docs/PHASE16.md`](docs/PHASE16.md#verification-final-gate).
+Timings come from one shared container and are indicative; byte counts are exact. The latest verified test counts and the commands that produced them are in [`docs/FINAL_REVIEW.md`](docs/FINAL_REVIEW.md).
 
 ## Technology stack
 
@@ -130,7 +133,7 @@ Every setting, its default and where it is set is listed in [`docs/ENVIRONMENT.m
 
 ## Deployment
 
-[`docs/DEPLOY.md`](docs/DEPLOY.md) is a step-by-step guide for Render using [`render.yaml`](render.yaml): a free nginx web service, a free PostgreSQL database and a paid private API service ($7/month per Render's pricing page, accessed 2026-12-20). It covers the secrets to set, `APP_ENV=production`, how to confirm the proxy chain before setting `TRUSTED_PROXY_IPS`, restarting the nginx service after each API deploy, and that the free database expires after 30 days. Nothing has been deployed; steps that need a real deploy are marked UNCONFIRMED in the guide.
+[`docs/DEPLOY.md`](docs/DEPLOY.md) is a step-by-step guide for Render using [`render.yaml`](render.yaml): a free nginx web service, a free PostgreSQL database and a paid private API service ($7/month per Render's pricing page, accessed 2026-12-20). It covers the secrets to set, `APP_ENV=production`, how to confirm the proxy chain before setting `TRUSTED_PROXY_IPS`, how nginx follows API redeploys (it re-resolves the API's private name every 10 seconds), and that the free database expires after 30 days. Nothing has been deployed; steps that need a real deploy are marked UNCONFIRMED in the guide.
 
 ## Tests and quality checks
 
@@ -161,7 +164,7 @@ docker compose -p chess-e2e -f compose.e2e.yaml down -v
 
 The tests refuse a non-loopback `E2E_BASE_URL` (default `http://127.0.0.1:5180`). Set `E2E_SCREENSHOTS=1` to save review screenshots under `frontend/test-results/`, and `APPEARANCE` to a saved appearance JSON to run the contrast tests in one theme, for example (from `frontend/`) `APPEARANCE='{"theme":"gilded","pieces":"classic","effects":true}' npx playwright test history-contrast` (see [`docs/THEMES.md`](docs/THEMES.md)). The full local gate, including the network and delivery smokes, is step 6 of [`docs/DOCKER_MAC.md`](docs/DOCKER_MAC.md). The smokes also refuse a non-loopback API or origin URL unless `SMOKE_ALLOW_REMOTE=1`.
 
-**CI** runs the backend tests (pytest with engine/perft and PostgreSQL integration tests), Ruff, mypy and an Alembic check, plus the frontend type check, Vitest suite, production build, bundle-size budget and documentation link check, on every push to `main`, every pull request, manual runs and a weekly run. A third job starts the e2e stack and runs the Playwright tests in `frontend/e2e/` and the network smokes in `backend/scripts/`. The 100 ms delivery smoke stays a local step because shared runners are too noisy. Deep perft trees run only in the weekly and manual runs. A separate security workflow audits the Python and npm dependencies and scans the git history for secrets. Exact commands, counts and measurements for each phase are in the phase records.
+**CI** runs the backend tests (pytest with engine/perft and PostgreSQL integration tests), Ruff, mypy, an Alembic check and the `scripts/` helper tests, plus the frontend type check, Vitest suite, production build, bundle-size budget and documentation link check, on every push to `main`, every pull request, manual runs and a weekly run. A third job starts the e2e stack and runs the Playwright tests in `frontend/e2e/` and the network smokes in `backend/scripts/`. The 100 ms delivery smoke stays a local step because shared runners are too noisy. Deep perft trees run only in the weekly and manual runs. A separate security workflow audits the Python and npm dependencies and scans the git history for secrets. Exact commands, counts and measurements for each phase are in the phase records.
 
 ## Repository layout
 
@@ -175,13 +178,14 @@ chess-app/
 │   │   └── services/      # Clocks, ratings, matchmaking, computer worker, rate limits
 │   ├── alembic/           # Database migrations
 │   ├── engine_tests/      # Chess rules and perft tests
+│   ├── scripts/           # Network smokes and benchmarks (engine, seeded database)
 │   └── tests/             # API and integration tests
 ├── frontend/
 │   ├── src/components/    # Board, pieces, clocks, layouts
 │   ├── src/pages/         # Practice, matchmaking, game, auth, leaderboard, profile
 │   ├── src/test/          # UI and client tests (Vitest)
 │   └── e2e/               # Browser tests (Playwright) for the e2e stack
-├── scripts/               # Local environment setup
+├── scripts/               # Environment setup, config tests, nginx redeploy check
 ├── docs/                  # Architecture, deployment, settings, phase records, images
 ├── .github/workflows/     # CI, browser tests, dependency and secret scans
 ├── compose.yaml           # Development and test services
@@ -196,12 +200,15 @@ chess-app/
 - Until a deployment sets `TRUSTED_PROXY_IPS`, per-address rate limits act as one site-wide budget. Login lockout across many addresses and private-room spam against another account are documented limits with proposals, not fixes ([`SECURITY.md`](SECURITY.md#known-limits), [`docs/PHASE15.md`](docs/PHASE15.md#abuse-measurements)).
 - PGN import keeps one main line; comments and variations are dropped, and size limits apply.
 - Matchmaking favours correctness over high queue throughput.
+- Each spectator adds about 4 to 6 ms of server work to every move in its game; rooms with more than a few spectators can push move delivery past 100 ms on a busy host ([`docs/perf/DATABASE_WEBSOCKET.md`](docs/perf/DATABASE_WEBSOCKET.md#spectator-fan-out-found-and-partly-fixed)).
 - Avatars: at most 2 MB, 2048 x 2048 pixels and 10 uploads per hour.
-- On phones the header wraps onto three rows (see the phone screenshot; [`docs/PHASE16.md`](docs/PHASE16.md)).
+- At 320 x 568 the player's own clock needs a short scroll below the board; from 375 x 667 up it fits ([`docs/FINAL_REVIEW.md`](docs/FINAL_REVIEW.md)).
 
 ## How it was built
 
 Built with AI coding assistants. I designed the phase plan, set the requirements, and reviewed and tested each phase before moving on.
+
+The assistants' working notes (`AGENTS.md`, `docs/CODEX_HANDOFF.md`) are kept out of the public repository on purpose (see `.gitignore`). Contributors find the same information in [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md), [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/ENVIRONMENT.md`](docs/ENVIRONMENT.md) and the commands in this README.
 
 ## Project documentation
 
@@ -217,6 +224,7 @@ Built with AI coding assistants. I designed the phase plan, set the requirements
 
 **Phase records**
 
+- [`docs/FINAL_REVIEW.md`](docs/FINAL_REVIEW.md) — final engineering review: findings, fixes, verification counts and remaining limits
 - [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md) — goals, milestones and phases
 - [`docs/PHASE16.md`](docs/PHASE16.md) — screenshots, architecture doc, deployment guide, licence audit
 - [`docs/PHASE15.md`](docs/PHASE15.md) — performance, maintainability, test quality and production hardening
@@ -235,6 +243,9 @@ Built with AI coding assistants. I designed the phase plan, set the requirements
 
 **Engineering write-ups**
 
+- [`docs/perf/ENGINE_AI.md`](docs/perf/ENGINE_AI.md) — engine and computer-opponent profiling
+- [`docs/perf/DATABASE_WEBSOCKET.md`](docs/perf/DATABASE_WEBSOCKET.md) — SQL per action, `EXPLAIN ANALYZE`, delivery and spectator load
+- [`docs/perf/FRONTEND_RENDERS.md`](docs/perf/FRONTEND_RENDERS.md) — React re-renders in the game room
 - [`docs/AUTH_TIMEZONE_FIX.md`](docs/AUTH_TIMEZONE_FIX.md) — UTC refresh-cookie fix and regressions
 - [`docs/TEARDOWN_FIX.md`](docs/TEARDOWN_FIX.md) — shielding WebSocket teardown from cancellation
 
