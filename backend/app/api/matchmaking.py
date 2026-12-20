@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,6 +13,7 @@ from app.db.models import MatchmakingTicket, TimeControl
 from app.services.clocks import database_now
 from app.services.matchmaking import (
     SearchState,
+    abort_cooldown,
     lock_queue,
     renew_and_pair,
     search_state,
@@ -20,6 +21,11 @@ from app.services.matchmaking import (
 )
 from app.services.rate_limit import enforce_rate_limit
 from app.services.security import Claims, Security
+
+ABORT_COOLDOWN = (
+    "You aborted too many rated games before the first move. "
+    "Rated search is paused for a few minutes."
+)
 
 router = APIRouter(prefix="/api/v1/matchmaking", tags=["matchmaking"])
 
@@ -80,6 +86,10 @@ async def join(
     async with queue_transaction(session, security, claims) as (now, state):
         if isinstance(state, UUID):
             return response(state)
+        if state is None:
+            wait = await abort_cooldown(session, claims.sub, now, security.settings)
+            if wait is not None:
+                raise HTTPException(429, ABORT_COOLDOWN, headers={"Retry-After": str(wait)})
         ticket = state or await start_search(
             session, claims.sub, claims.sid, data.time_control, now
         )
