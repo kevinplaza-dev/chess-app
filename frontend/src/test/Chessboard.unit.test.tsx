@@ -174,6 +174,12 @@ describe("Chessboard promotion", () => {
     expect(onMove).not.toHaveBeenCalled();
   });
 
+  it("uses the singular for one legal destination", async () => {
+    board(promotion);
+    await userEvent.click(square("a7"));
+    expect(screen.getByRole("status")).toHaveTextContent("a7 selected. 1 legal destination.");
+  });
+
   it("clears the options when the dialog is dismissed with Escape", async () => {
     board(promotion);
     await userEvent.click(square("a7"));
