@@ -25,7 +25,7 @@ skip the frontend, and anyone who can read the public repository.
 | --- | --- | --- |
 | Browser to nginx | Static files, `/api` requests, WebSocket upgrades | Nothing from the browser. nginx caps body sizes and times and sets the security headers. |
 | nginx to API | Proxied HTTP and WebSockets with `X-Forwarded-For` | The header only when the peer is listed in `TRUSTED_PROXY_IPS`. |
-| API (HTTP) | JSON bodies, multipart avatars, PGN text | Every body is size-capped, parsed by strict schemas (`extra="forbid"`) and authorised per route. |
+| API (HTTP) | JSON bodies, multipart avatars, PGN text | Every body is size-capped. JSON bodies are parsed by strict schemas (`extra="forbid"`). Authorisation is checked per route. |
 | API (WebSocket) | Auth frame, then game frames | Origin, token, session and seat are checked before any write. |
 | API to PostgreSQL | Parameterised queries | The database enforces CHECK constraints on stored values. Rate-limit keys are HMAC hashes, never raw addresses or emails. |
 | CI | Pull requests, the dependency locks | Workflows have `contents: read`, use no secrets, and checkouts do not keep the token. |
@@ -40,6 +40,7 @@ skip the frontend, and anyone who can read the public repository.
   effect at once.
 - **Refresh tokens** sit in an HttpOnly, `SameSite=Lax`, `Path=/` cookie with
   no `Domain`. In production it is `Secure` and named `__Host-chess_refresh`.
+  A session family is one sign-in and every refresh token rotated from it.
   Each refresh rotates the token. Presenting a used or revoked refresh token
   revokes the whole family. Sign-in and registration always start a new
   family. Signing in deletes that user's expired refresh rows.
@@ -124,8 +125,8 @@ valid session.
 - **Origin check.** Both sockets refuse a missing `Origin` or one not in
   `CORS_ORIGINS` before accepting. Production origins must be HTTPS.
 - **Connection caps.** 128 sockets per API process, 4 per user (player and
-  watch sockets together), 64 spectators per game, and 8 unauthenticated
-  sockets per address. Over a cap the socket closes with 1013.
+  watch sockets together), 64 spectator sockets per API process, and 8
+  unauthenticated sockets per address. Over a cap the socket closes with 1013.
 - **Frame limits.** uvicorn caps frames at 8 KiB with a queue of 8. Game
   frames over 1,024 bytes close the socket. A later frame that fails
   validation gets an `invalid` error frame and the socket stays open.
@@ -147,11 +148,12 @@ valid session.
   with anyone else. Private rooms and rematches are unrated and unlimited.
 - **Abort cooldown.** A rated queue game aborted before the first moves
   records who caused it in `games.aborted_by`. On a first-move timeout that
-  is the side to move. On a resign-abort it is the resigner only when it was
-  their turn; resigning while the opponent stalls blames nobody. After
-  `ABORT_LIMIT` (3) such aborts within `ABORT_WINDOW_MINUTES` (15), starting
-  a new rated search answers 429 with `Retry-After` until the oldest leaves
-  the window.
+  is the side to move. Resigning before the first moves also aborts the game
+  (a resign-abort). Then it is the resigner only when it was their turn;
+  resigning while the opponent stalls blames nobody. After `ABORT_LIMIT` (3)
+  such aborts in games created within the last `ABORT_WINDOW_MINUTES` (15),
+  starting a new rated search answers 429 with `Retry-After` until the oldest
+  of those games leaves the window.
 
 ## HTTP headers and CSP
 
@@ -177,15 +179,18 @@ plus 64 KiB for uploads) with a read timeout.
 
 ## Production config checks
 
-With `APP_ENV=production` the API refuses to start when:
+The API refuses to start when any of these holds. Each check applies only
+with `APP_ENV=production` unless it says otherwise.
 
 - `JWT_SECRET` contains `e2e-only`, `test-only` or `never-use`. Every key
   published in this repository (compose, CI, tests) carries one of them.
-- `JWT_SECRET` is shorter than 32 bytes (checked in every environment).
-- any `CORS_ORIGINS` entry is not HTTPS, or is not an exact origin.
+- `JWT_SECRET` is shorter than 32 bytes (every environment).
+- any `CORS_ORIGINS` entry is not HTTPS. An entry that is not an exact
+  origin is refused in every environment.
 - `REGISTER_RATE_LIMIT_PER_HOUR` is above 10.
-- `BCRYPT_ROUNDS` is below 12 (outside tests).
-- a `TRUSTED_PROXY_IPS` entry is not an IP or network, or trusts everything.
+- `BCRYPT_ROUNDS` is below 12 (every environment except `test`).
+- a `TRUSTED_PROXY_IPS` entry is not an IP or network, or trusts everything
+  (every environment).
 
 Production also serves no `/docs`, `/redoc` or `/openapi.json`, and the
 refresh cookie becomes `Secure` with the `__Host-` prefix. `APP_ENV` defaults

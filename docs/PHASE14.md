@@ -58,8 +58,9 @@ in [`SECURITY.md`](../SECURITY.md).
   unrated, which would clutter public profiles.
 - **Abort cooldown.** Migration 0008 adds `games.aborted_by`. It is set for
   rated games only: on a first-move timeout to the side to move, and on a
-  resign-abort to the resigner only when it was their turn. After
-  `ABORT_LIMIT` (3) of them in `ABORT_WINDOW_MINUTES` (15), `POST
+  resign before the first moves (a resign-abort) to the resigner only when
+  it was their turn. After `ABORT_LIMIT` (3) of them in games created within
+  `ABORT_WINDOW_MINUTES` (15), `POST
   /api/v1/matchmaking` answers 429 "You aborted too many rated games before
   the first move, so rated search is paused." with `Retry-After`.
 
@@ -71,9 +72,9 @@ in [`SECURITY.md`](../SECURITY.md).
 - `DELETE /users/me/avatar` is limited to 30 per user per hour, in its own
   bucket.
 - The avatar download has no rate limit. A per-address limit was added in
-  round 1 and removed in round 2: without `TRUSTED_PROXY_IPS` it was one
-  site-wide budget, and a few leaderboard pages would have made every
-  avatar fail for everyone.
+  round 1 and removed in round 2 (see "How the swarm worked"): without
+  `TRUSTED_PROXY_IPS` it was one site-wide budget, and a few leaderboard
+  pages would have made every avatar fail for everyone.
 - PGN imports are capped at 50 stored per user per day (`pgn-day`). The
   charge sits inside the insert transaction, so a rejected PGN does not
   spend it.
