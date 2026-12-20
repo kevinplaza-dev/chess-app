@@ -55,6 +55,7 @@ export function Chessboard({ state, flipped, busy, lastMove, onMove, readOnly = 
   const squares = Array.from({ length: 64 }, (_, i) => flipped
     ? (Math.floor(i / 8) * 8 + 7 - i % 8) : ((7 - Math.floor(i / 8)) * 8 + i % 8));
   const legal = state.legal_moves.filter(move => move.slice(0, 2) === selected);
+  const count = new Set(legal.map(m => m.slice(2, 4))).size;
 
   function attempt(source: string, target: string): boolean {
     const choices = state.legal_moves.filter(move => move.startsWith(source + target));
@@ -141,7 +142,7 @@ export function Chessboard({ state, flipped, busy, lastMove, onMove, readOnly = 
     {drag && <span aria-hidden="true" className="drag-piece piece"
       style={{ left: drag.x, top: drag.y }}><Piece piece={drag.piece} /></span>}
     {state.ending === null && <p className="board-selection" role="status">
-      {busy && busyMessage ? busyMessage : selected ? `${selected} selected. ${new Set(legal.map(m => m.slice(2, 4))).size} legal destinations.` : "Select a piece to see its legal moves."}
+      {busy && busyMessage ? busyMessage : selected ? `${selected} selected. ${count} legal destination${count === 1 ? "" : "s"}.` : "Select a piece to see its legal moves."}
     </p>}
     <dialog ref={dialog} className="promotion-dialog" aria-labelledby="promotion-title" onCancel={() => { dropped.current = null; setPromotion([]); }}>
       <h2 id="promotion-title">Promote your pawn</h2>
