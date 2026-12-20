@@ -8,7 +8,7 @@ from anyio import CapacityLimiter
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
@@ -26,7 +26,7 @@ from app.api.players import router as players_router
 from app.api.watch import router as watch_router
 from app.config import Settings, get_settings
 from app.db.session import Database
-from app.middleware import SecurityHeadersMiddleware
+from app.middleware import SecurityHeadersMiddleware, add_security_headers, is_api_path
 from app.services.clocks import clock_worker
 from app.services.computer import ComputerPlayer
 from app.services.notifications import GameNotifications
@@ -125,6 +125,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def database_error(request: Request, exc: SQLAlchemyError) -> JSONResponse:
         logger.warning("Database operation failed (%s)", type(exc).__name__)
         return JSONResponse({"detail": "Service temporarily unavailable"}, status_code=503)
+
+    @application.exception_handler(Exception)
+    async def unhandled_error(request: Request, exc: Exception) -> PlainTextResponse:
+        # Starlette answers this from ServerErrorMiddleware, outside every added
+        # middleware, so the security headers are added here. Same body as
+        # Starlette's default; the exception is still re-raised for the server log.
+        response = PlainTextResponse("Internal Server Error", status_code=500)
+        add_security_headers(response.headers, is_api_path(request.url.path))
+        return response
 
     @application.get("/health/live", response_model=HealthResponse, tags=["health"])
     async def live() -> HealthResponse:
