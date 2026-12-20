@@ -37,6 +37,8 @@ class E2EComposeTests(unittest.TestCase):
     def test_no_host_interpolation_or_named_volumes(self) -> None:
         self.assertNotIn("${", COMPOSE)
         self.assertNotRegex(COMPOSE, re.compile(r"^volumes\s*:", re.MULTILINE))
+        # Without the tmpfs the database lands in an anonymous volume that outlives `down`.
+        self.assertRegex(COMPOSE, r"tmpfs:\s*\n\s*- /var/lib/postgresql/data")
 
     def test_e2e_commands_pin_the_project(self) -> None:
         # COMPOSE_PROJECT_NAME (from .env or the shell) overrides `name: chess-e2e`.

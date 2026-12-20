@@ -399,3 +399,12 @@ still to do.
 **Recommendation: ready to begin Phase 14** once Kevin has merged Phase 13
 (PR 9) and this work, and run the Mac Docker steps once. No high or medium
 findings remain open.
+
+## Later corrections
+
+- Dec 20 2026 plugin re-review (Ponytail, phase13 #8): finding 8 above says a
+  test enforces both the tmpfs database and "no named volumes". At the time
+  `scripts/test_e2e_compose.py` checked only for no top-level `volumes:` and no
+  `${`; deleting the `tmpfs:` lines still passed. The test now also requires
+  the tmpfs mount on `/var/lib/postgresql/data`. The text above is kept as
+  written.
