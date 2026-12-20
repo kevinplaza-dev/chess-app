@@ -188,6 +188,9 @@ def test_import_daily_limit_bounds_storage_per_player(auth_client: TestClient) -
     assert limited.status_code == 429
     assert int(limited.headers["retry-after"]) > 3600
     assert execute("SELECT count(*) FROM imported_games") == [(50,)]
+    # The refused charge rolled back with its import.
+    day = "SELECT attempts FROM auth_throttles WHERE expires_at > clock_timestamp() + interval '1h'"
+    assert execute(day) == [(50,)]
 
 
 def test_auth_required_and_revoked_sessions_cannot_read_history(auth_client: TestClient) -> None:
