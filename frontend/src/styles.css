@@ -100,6 +100,7 @@
 .nav-username { max-width: 240px; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
 .nav-profile { display: inline-flex; min-width: 0; align-items: center; gap: 8px; padding-block: 12px; }
 .nav-profile .nav-username { color: inherit; font-weight: 600; }
+.nav-account { display: flex; min-width: 0; align-items: center; gap: 0 28px; }
 .nav-link:hover, .text-link:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 5px; }
 .player-link { text-decoration: underline; text-underline-offset: 4px; }
 .player-link:hover { color: var(--accent); }
@@ -202,10 +203,22 @@ main { flex: 1; }
   .account-content { gap: 40px; grid-template-columns: minmax(0, 1fr) 290px; }
 }
 
+/* Below 1100px the header has two rows: the brand with the account links (or Sign in) on the right,
+   then the main links. Above it, everything shares one row. */
+@media (max-width: 1099px) {
+  .header-inner { position: relative; display: grid; justify-items: start; min-height: 0; padding-top: 10px; }
+  .brand { min-height: 44px; }
+  .main-nav { flex-wrap: nowrap; gap: 0 12px; margin-inline-start: -8px; }
+  .nav-link { padding: 12px 8px; white-space: nowrap; }
+  .nav-leaderboard, .nav-appearance, .nav-profile { min-width: 44px; justify-content: center; }
+  .nav-account { position: absolute; top: 10px; right: 0; height: 44px; gap: 0 8px; }
+  .nav-account .nav-link { padding-block: 0; min-height: 44px; display: inline-flex; align-items: center; }
+  .nav-account .button-quiet { padding-inline: 14px; }
+}
+
 @media (max-width: 767px) {
   .page-width { width: calc(100% - 40px); }
-  .header-inner { min-height: 72px; gap: 0 16px; }
-  .main-nav { gap: 0 18px; }
+  .nav-username { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .auth-layout { grid-template-columns: 1fr; padding-block: 32px; }
   .auth-panel { max-width: 420px; padding-block: 20px; }
   .auth-layout .chess-artwork { display: none; }
@@ -227,10 +240,11 @@ main { flex: 1; }
 
 @media (max-width: 479px) {
   .nav-register { display: none; }
-  .nav-username, .nav-appearance-label, .nav-leaderboard-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .nav-appearance-label, .nav-leaderboard-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .nav-appearance svg, .nav-leaderboard svg { display: block; }
-  .main-nav { gap: 0 16px; }
-  .nav-link { white-space: nowrap; }
+  .main-nav { gap: 0 4px; }
+  .nav-account .nav-profile { min-width: 40px; }
+  .nav-account .button-quiet { padding-inline: 12px; }
   .brand { font-size: 1rem; }
   .home-intro h1 { font-size: 2.55rem; }
   .hero-actions { gap: 20px; }
