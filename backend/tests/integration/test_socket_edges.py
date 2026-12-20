@@ -164,6 +164,27 @@ def test_a_fallen_flag_beats_a_late_resignation_or_offer(
     )
 
 
+def test_a_move_after_the_flag_gets_an_ended_reply(auth_client: TestClient) -> None:
+    game = room(auth_client)
+    with pair(auth_client, game) as (w, b):
+        moves(w, b, ["e2e4", "e7e5"])
+        expire_turn(game[0])
+        late = move(2, "g1f3")
+        w.send_json(late)
+        reply = w.receive_json()
+        while reply["type"] == "state":
+            reply = w.receive_json()
+        assert reply["type"] == "error", reply
+        assert (reply["code"], reply["action"], reply["request_id"]) == (
+            "ended",
+            "move",
+            late["request_id"],
+        )
+        state = frame(w)
+        assert (state["result"], state["termination"]) == ("0-1", "timeout")
+    assert game_row(game[0], "ply_count") == (2,)
+
+
 def test_repeating_your_own_draw_offer_changes_nothing(auth_client: TestClient) -> None:
     game = room(auth_client)
     with pair(auth_client, game) as (w, b):
