@@ -423,7 +423,7 @@ A selected king in check shows both inset rings, check outermost, each ending in
 
 ## Layout
 
-The shell is a vertical flex layout with a minimum viewport height (`100dvh`), a growing main region, and a footer. The shared content width is capped (1200px) with horizontal gutters (40px per side); compact screens use smaller gutters (20px per side). At 1100px and wider the header is one row with a minimum height (80px; 64px on board pages). Narrower, it has two rows (99px): the brand with the account links on its right, then the main links. The footer uses the same shared width.
+The shell is a vertical flex layout with a minimum viewport height (`100dvh`), a growing main region, and a footer. The shared content width is capped (1200px) with horizontal gutters (40px per side); compact screens use smaller gutters (20px per side). At 1100px and wider the header is one row with a minimum height (80px; 64px on board pages). Narrower, it has two rows (99px at default text size): the brand with the account links on its right, then the main links. It is a wrapping flex row, not positioned boxes, so with enlarged text (125-150%) on a narrow phone the account links and then the main links wrap onto further rows instead of overlapping the brand or scrolling sideways. The footer uses the same shared width.
 
 Authentication uses equal columns with a generous gap (72px) and a centered form panel capped at a comfortable width (390px). At the wide breakpoint the gap and form cap tighten (40px and 350px). Below the compact breakpoint the layout becomes one column, the form cap expands (420px), and its decorative artwork is hidden. The public home uses a slightly wider text column (1.1fr / 1fr); its image remains as a shorter block below the copy on compact screens.
 
@@ -481,7 +481,7 @@ The summary combines the error surface, border, text, and an inline Phosphor war
 
 ### Navigation
 
-The header combines the filled knight brand mark and Chess Room wordmark with a compact right-side navigation row. Anonymous navigation shows relevant sign-in and create-account routes; authenticated navigation shows a username and sign-out action. Below 1100px these account links sit at the right of the brand row and come last in tab order. Text links underline on hover and use the global focus treatment. The small-screen visibility changes are described in Layout. There are no dead menu items or placeholders for later features.
+The header combines the filled knight brand mark and Chess Room wordmark with a compact right-side navigation row. Anonymous navigation shows relevant sign-in and create-account routes; authenticated navigation shows a username and sign-out action. The account links are their own navigation landmark ("Account") after the main navigation ("Main navigation"). Below 1100px they sit at the right of the brand row and come last in tab order. Text links underline on hover and use the global focus treatment. The small-screen visibility changes are described in Layout. There are no dead menu items or placeholders for later features.
 
 A skip link becomes visible when focused. The main region is programmatically focusable, while heading and main focus do not add a decorative outline; ordinary interactive elements retain visible keyboard focus.
 
