@@ -88,7 +88,7 @@ export const liveGame = {
 
 /**
  * WebSocket double: stub it with `vi.stubGlobal("WebSocket", FakeSocket)` and read `FakeSocket.instances`.
- * `close()` fires `onclose` like a real socket; `open()` / `receive()` drive the server side.
+ * `close()` fires `onclose` like a real socket; `open()` / `receive()` / `drop()` drive the server side.
  */
 export class FakeSocket {
   static readonly OPEN = 1;
@@ -102,11 +102,14 @@ export class FakeSocket {
   onerror: (() => void) | null = null;
   constructor(public readonly url: string) { FakeSocket.instances.push(this); }
   send(value: string): void { this.sent.push(value); }
+  /** The page closing its own socket; often runs inside React's effect cleanup, where a nested act() would warn. */
   close(code = 1006): void {
     if (this.readyState === FakeSocket.CLOSED) return;
     this.readyState = FakeSocket.CLOSED;
-    act(() => this.onclose?.({ code } as CloseEvent));
+    this.onclose?.({ code } as CloseEvent);
   }
+  /** The server or network closing the socket. */
+  drop(code = 1006): void { act(() => this.close(code)); }
   open(): void { act(() => this.onopen?.()); }
   /** Delivers a frame; strings go through as-is, anything else as JSON. */
   receive(data: unknown): void {

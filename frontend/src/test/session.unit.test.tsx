@@ -1,4 +1,4 @@
-import { render, renderHook, screen } from "@testing-library/react";
+import { act, render, renderHook, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider, useAuth } from "../auth/AuthProvider";
 import { AuthSession, errorMessage } from "../auth/session";
@@ -263,7 +263,7 @@ describe("AuthProvider", () => {
     const view = render(<AuthProvider session={session}><Probe /></AuthProvider>);
     expect(start).toHaveBeenCalledTimes(1);
     expect(await screen.findByText("anonymous")).toBeInTheDocument();
-    await session.login(login);
+    await act(() => session.login(login));
     expect(await screen.findByText("authenticated as kevin")).toBeInTheDocument();
     view.unmount();
     expect(stop).toHaveBeenCalledTimes(1);

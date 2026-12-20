@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { START_FEN, type BoardState } from "../api/board";
@@ -191,7 +191,7 @@ describe("Chessboard accessibility", () => {
     board();
     const tabbable = () => screen.getAllByRole("button").filter(button => button.tabIndex === 0);
     expect(tabbable().map(button => button.dataset.square)).toEqual(["e2"]);
-    square("e2").focus();
+    act(() => square("e2").focus());
     await userEvent.keyboard("{ArrowUp}");
     expect(document.activeElement).toBe(square("e3"));
     expect(tabbable().map(button => button.dataset.square)).toEqual(["e3"]);
@@ -199,21 +199,21 @@ describe("Chessboard accessibility", () => {
 
   it("moves the opposite way on a flipped board and stops at the top and bottom edges", async () => {
     board({}, { flipped: true });
-    square("e2").focus();
+    act(() => square("e2").focus());
     await userEvent.keyboard("{ArrowUp}");
     expect(document.activeElement).toBe(square("e1"));
     await userEvent.keyboard("{ArrowUp}");
     expect(document.activeElement).toBe(square("e1"));
     await userEvent.keyboard("{ArrowRight}");
     expect(document.activeElement).toBe(square("d1"));
-    square("d8").focus();
+    act(() => square("d8").focus());
     await userEvent.keyboard("{ArrowDown}");
     expect(document.activeElement).toBe(square("d8"));
   });
 
   it("ignores keys other than arrows and Escape", async () => {
     board();
-    square("e2").focus();
+    act(() => square("e2").focus());
     await userEvent.keyboard("a");
     expect(document.activeElement).toBe(square("e2"));
   });
