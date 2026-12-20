@@ -116,7 +116,7 @@ def parse_pgn(text: str) -> PGNGame:
             raise ChessError("Duplicate or oversized PGN header.")
         headers[name] = value
         offset = match.end()
-    if headers.get("Variant", "Standard").lower() not in ("standard", "chess"):
+    if headers.get("Variant", "Standard").lower() not in ("standard", "chess", "from position"):
         raise ChessError("Only standard chess PGNs are supported.")
     if headers.get("SetUp", "0") not in ("0", "1"):
         raise ChessError("SetUp must be 0 or 1.")

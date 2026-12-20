@@ -59,6 +59,14 @@ def test_custom_starts_special_moves_and_tolerant_san(
     assert '[SetUp "1"]' in game.export()
 
 
+def test_lichess_from_position_variant_is_standard_chess() -> None:
+    game = parse_pgn(
+        '[Variant "From Position"]\n[FEN "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"]\n[SetUp "1"]\n1. e4 *'
+    )
+    assert game.moves[0].uci == "e2e4"
+    assert parse_pgn(game.export()).moves == game.moves
+
+
 def test_black_to_move_and_non_one_fullmove_number() -> None:
     fen = "4k3/8/8/8/8/8/7p/4K3 b - - 0 23"
     game = parse_pgn(f'[FEN "{fen}"]\n23...h1Q+ 24. Kd2 *')
