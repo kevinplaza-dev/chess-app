@@ -3,7 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
 import { START_FEN } from "../api/board";
-import { GamePage, gameStateSchema } from "../pages/GamePage";
+import { GamePage } from "../pages/GamePage";
+import { gameStateSchema } from "../types/api";
 import { MatchmakingPage } from "../pages/MatchmakingPage";
 import { authResult, deferred, FakeSocket, startBoard } from "./fixtures";
 

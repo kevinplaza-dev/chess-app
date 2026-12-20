@@ -18,7 +18,6 @@ import {
   type ChatMessage, type GameStateFrame,
 } from "../types/api";
 
-export { gameStateSchema };
 type GameState = GameStateFrame & { receivedAt: number };
 const ACTIONS = ["move", "chat", "draw", "resign", "rematch"] as const;
 type Action = typeof ACTIONS[number];
