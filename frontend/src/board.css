@@ -3,7 +3,7 @@
 .practice-heading { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 16px; }
 .practice-heading h1 { font-size: 1.6rem; }
 .practice .eyebrow { font-size: .7rem; font-weight: 700; letter-spacing: .15em; color: var(--muted); margin-bottom: 12px; }
-.practice-label { color: var(--muted); font-size: .8rem; white-space: nowrap; }
+.practice-heading > span { color: var(--muted); font-size: .8rem; white-space: nowrap; }
 /* Reserve room for navigation, toolbar, player strips, selection text and clocks. */
 .practice-layout { display: grid; grid-template-columns: minmax(0, clamp(240px, calc(100dvh - 340px), 640px)) minmax(240px, 1fr); gap: 40px; }
 .board-sidebar > h2 { margin-block: 16px 8px; }
