@@ -5,18 +5,28 @@ import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
 import { RegisterPage } from "./pages/RegisterPage";
 
+/** A page chunk that cannot load (offline, or removed by a redeploy) would otherwise blank the whole app. */
+function PageFailed() {
+  return <div className="not-found page-width">
+    <h1 tabIndex={-1}>This page didn't load.</h1>
+    <p>Check your connection, then try again.</p>
+    <button type="button" className="button-primary" onClick={() => location.reload()}>Try again</button>
+  </div>;
+}
+const failed = () => ({ default: PageFailed });
+
 // Home and the sign-in pages are the usual first visit and add almost nothing (Layout already needs
 // AuthForm), so they stay in the entry chunk. Every other page loads its own chunk on first visit.
-const BoardPage = lazy(() => import("./pages/BoardPage").then(m => ({ default: m.BoardPage })));
-const GamePage = lazy(() => import("./pages/GamePage").then(m => ({ default: m.GamePage })));
-const MatchmakingPage = lazy(() => import("./pages/MatchmakingPage").then(m => ({ default: m.MatchmakingPage })));
-const HistoryPage = lazy(() => import("./pages/HistoryPage").then(m => ({ default: m.HistoryPage })));
-const ImportPage = lazy(() => import("./pages/ImportPage").then(m => ({ default: m.ImportPage })));
-const ReplayPage = lazy(() => import("./pages/ReplayPage").then(m => ({ default: m.ReplayPage })));
-const WatchPage = lazy(() => import("./pages/WatchPage").then(m => ({ default: m.WatchPage })));
-const AppearancePage = lazy(() => import("./pages/AppearancePage").then(m => ({ default: m.AppearancePage })));
-const LeaderboardPage = lazy(() => import("./pages/LeaderboardPage").then(m => ({ default: m.LeaderboardPage })));
-const ProfilePage = lazy(() => import("./pages/ProfilePage").then(m => ({ default: m.ProfilePage })));
+const BoardPage = lazy(() => import("./pages/BoardPage").then(m => ({ default: m.BoardPage }), failed));
+const GamePage = lazy(() => import("./pages/GamePage").then(m => ({ default: m.GamePage }), failed));
+const MatchmakingPage = lazy(() => import("./pages/MatchmakingPage").then(m => ({ default: m.MatchmakingPage }), failed));
+const HistoryPage = lazy(() => import("./pages/HistoryPage").then(m => ({ default: m.HistoryPage }), failed));
+const ImportPage = lazy(() => import("./pages/ImportPage").then(m => ({ default: m.ImportPage }), failed));
+const ReplayPage = lazy(() => import("./pages/ReplayPage").then(m => ({ default: m.ReplayPage }), failed));
+const WatchPage = lazy(() => import("./pages/WatchPage").then(m => ({ default: m.WatchPage }), failed));
+const AppearancePage = lazy(() => import("./pages/AppearancePage").then(m => ({ default: m.AppearancePage }), failed));
+const LeaderboardPage = lazy(() => import("./pages/LeaderboardPage").then(m => ({ default: m.LeaderboardPage }), failed));
+const ProfilePage = lazy(() => import("./pages/ProfilePage").then(m => ({ default: m.ProfilePage }), failed));
 
 /** Same look as the session check (DESIGN.md: status line and three static skeleton bars). */
 function PageLoading() {
