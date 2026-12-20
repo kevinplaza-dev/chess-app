@@ -34,7 +34,7 @@ export function HistoryPage() {
   const data = loaded?.owner === user?.id && loaded?.query === query ? loaded.data : null;
   const error = failure?.owner === user?.id && failure?.query === query ? failure.message : null;
   if (status === "loading" || status === "error") return <SessionStatus />;
-  if (!user) return <section className="history-page page-width"><h1>Game history</h1><Link to="/login">Sign in to view your games</Link></section>;
+  if (!user) return <section className="history-page page-width"><h1 tabIndex={-1}>Game history</h1><Link className="text-link" to="/login">Sign in to view your games</Link></section>;
 
   return <section className="history-page page-width">
     <div className="history-heading"><div><h1 tabIndex={-1}>Your games</h1>

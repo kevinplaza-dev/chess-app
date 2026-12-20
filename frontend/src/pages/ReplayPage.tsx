@@ -31,7 +31,7 @@ export function ReplayPage() {
   const game = loaded?.owner === user?.id && loaded?.path === path ? loaded.game : null;
   const error = failure?.owner === user?.id && failure?.path === path ? failure.message : null;
   if (status === "loading" || status === "error") return <SessionStatus />;
-  if (!user) return <section className="history-page page-width"><h1>Game replay</h1><Link to="/login">Sign in to view this game</Link></section>;
+  if (!user) return <section className="history-page page-width"><h1 tabIndex={-1}>Game replay</h1><Link className="text-link" to="/login">Sign in to view this game</Link></section>;
   return <div className="history-page replay-page page-width">
     <Link className="history-back" to={`/history${search}`}>Back to your games</Link>
     {!valid ? <><h1 tabIndex={-1}>Game replay</h1><p role="alert" className="error-banner">Invalid replay link.</p></> : error ?

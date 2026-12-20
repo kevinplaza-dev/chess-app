@@ -10,7 +10,7 @@ const LIMIT = 65_536;
 export function ImportPage() {
   const { user, status } = useAuth();
   if (status === "loading" || status === "error") return <SessionStatus />;
-  if (!user) return <section className="history-page page-width"><h1>Import PGN</h1><Link to="/login">Sign in to import a game</Link></section>;
+  if (!user) return <section className="history-page page-width"><h1 tabIndex={-1}>Import PGN</h1><Link className="text-link" to="/login">Sign in to import a game</Link></section>;
   // Keyed by account: a switch unmounts the form, so a late file read or import result is dropped.
   return <ImportForm key={user.id} />;
 }

@@ -404,3 +404,14 @@ it("drops a replay that arrives after leaving for another game", async () => {
   await act(async () => { first.resolve(onlineGame); });
   expect(screen.queryByRole("heading", { name: "kevin vs Grace" })).toBeNull();
 });
+
+it.each([
+  ["/history", "Game history", "Sign in to view your games"],
+  ["/history/import", "Import PGN", "Sign in to import a game"],
+  [`/history/online/${id}`, "Game replay", "Sign in to view this game"],
+])("signed out %s gives the heading route focus and styles the sign-in link", (path, heading, link) => {
+  auth.user = null;
+  page(path);
+  expect(screen.getByRole("heading", { name: heading })).toHaveAttribute("tabindex", "-1");
+  expect(screen.getByRole("link", { name: link })).toHaveClass("text-link");
+});
