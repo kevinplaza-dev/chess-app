@@ -91,7 +91,7 @@ it("names the opponent and renders an abort without calling it a draw", async ()
 it("shows reconnecting immediately when the browser goes offline", async () => {
   renderGame();
   await waitFor(() => expect(sockets).toHaveLength(1));
-  window.dispatchEvent(new Event("offline"));
+  act(() => { window.dispatchEvent(new Event("offline")); });
   expect(await screen.findByText("Reconnecting…", { exact: true })).toBeVisible();
 });
 

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { Chessboard } from "../components/Chessboard";
@@ -47,7 +47,7 @@ describe("Chessboard", () => {
   });
   it("supports arrows, Enter, and Escape", async () => {
     const user = userEvent.setup(); setup();
-    screen.getByRole("button", { name: "e2, White pawn" }).focus();
+    act(() => screen.getByRole("button", { name: "e2, White pawn" }).focus());
     await user.keyboard("{Enter}");
     expect(screen.getByRole("button", { name: "e2, White pawn" })).toHaveAttribute("aria-pressed", "true");
     await user.keyboard("{ArrowUp}");
@@ -74,7 +74,7 @@ describe("Chessboard", () => {
   });
   it("marks check accessibly", () => { setup({ check: true }); expect(screen.getByRole("button", { name: "e1, White king, in check" })).toHaveClass("checked"); });
   it("does not wrap arrow keys across board edges", () => {
-    setup(); const edge = screen.getByRole("button", { name: "a8, Black rook" }); edge.focus();
+    setup(); const edge = screen.getByRole("button", { name: "a8, Black rook" }); act(() => edge.focus());
     fireEvent.keyDown(edge, { key: "ArrowLeft" }); expect(edge).toHaveFocus();
   });
 });
