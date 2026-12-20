@@ -100,8 +100,10 @@ class Settings(BaseSettings):
             not origin.startswith("https://") for origin in self.cors_origins
         ):
             raise ValueError("Production CORS origins must use HTTPS")
-        if self.app_env == "production" and "e2e-only" in self.jwt_secret.get_secret_value():
-            raise ValueError("JWT_SECRET is the published e2e key; generate a random secret")
+        # Every key published in this repository (compose, CI, tests) says "never-use".
+        secret = self.jwt_secret.get_secret_value()
+        if self.app_env == "production" and ("e2e-only" in secret or "never-use" in secret):
+            raise ValueError("JWT_SECRET is a published test key; generate a random secret")
         if (
             self.app_env == "production"
             and self.register_rate_limit_per_hour > DEFAULT_REGISTER_RATE_LIMIT_PER_HOUR
