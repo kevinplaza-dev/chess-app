@@ -21,8 +21,8 @@
 .pgn-form p { color: var(--muted); font-size: .8rem; max-width: 70ch; }
 .pgn-form .error-banner { color: var(--error); overflow-wrap: anywhere; }
 .pgn-form button { justify-self: start; margin-top: 8px; }
-.pgn-form input[type="file"] { width: 100%; padding: 10px; }
-.pgn-form input::file-selector-button { font: inherit; background: var(--subtle); color: var(--text); border: 1px solid var(--muted); border-radius: 8px; padding: 8px 12px; margin-right: 12px; cursor: pointer; }
+.pgn-form input[type="file"] { width: 100%; padding: 0; }
+.pgn-form input::file-selector-button { font: inherit; background: var(--subtle); color: var(--text); border: 1px solid var(--field-line); border-radius: var(--radius); padding: 8px 12px; margin-right: 12px; cursor: pointer; }
 .replay-summary { margin-bottom: 12px; }
 .replay-summary h1 { font-size: 1.25rem; overflow-wrap: anywhere; }
 .replay-summary h1 span { color: var(--muted); font-size: .85rem; font-weight: 500; padding-inline: 4px; }
