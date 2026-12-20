@@ -56,7 +56,13 @@ first iteration completes.
 | Medium | 3 | 0.45 | 10,000 |
 | Hard | 5 | 1.50 | 50,000 |
 
-The limits apply across iterations. Deadline checks occur at nodes. Finishing
+The limits apply across iterations. Maximum plies is a ceiling, not a
+promise. Hard reaches 5 plies only in simple positions such as king and
+rook against king, or rooks and pawns with no minor pieces. In openings
+and middlegames a 5-ply search needs more than 50,000 positions (the start
+position alone needs 50,666), so Hard plays its 4-ply move after using
+its full 1.5 s on a fifth iteration it cannot finish.
+`test_hard_deepest_finished_depth_matches_docs` records this. Deadline checks occur at nodes. Finishing
 a node, starting a process, waiting for a worker, saving a move and network
 delivery add time. Difficulty levels have no calibrated Elo. The search sees
 a FEN, which cannot reconstruct earlier repetitions. The server uses the full
@@ -72,7 +78,7 @@ python - <<'PY'
 from app.chess import Position
 from app.chess.search import choose_move, search_value
 p = Position.from_fen("1k6/5Q2/3K4/8/8/8/8/8 w - - 0 1")
-print(choose_move(p.fen(), 3))  # level 3 = Hard (5 plies, 1.5 s), not depth 3
+print(choose_move(p.fen(), 3))  # level 3 = Hard (up to 5 plies, 1.5 s), not depth 3
 print(search_value(p, 3))
 PY
 ```
