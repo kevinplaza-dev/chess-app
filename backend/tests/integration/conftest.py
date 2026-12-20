@@ -1,3 +1,4 @@
+import secrets
 from collections.abc import Iterator
 
 import pytest
@@ -36,6 +37,8 @@ def auth_client(request: pytest.FixtureRequest, test_database_url: str) -> Itera
         bcrypt_rounds=12 if production else 4,
         cors_origins=[origin],
         _env_file=None,
+        # Production refuses the published test key that the other modes read from the env.
+        **({"jwt_secret": SecretStr(secrets.token_hex(32))} if production else {}),
     )
     with TestClient(
         create_app(settings),

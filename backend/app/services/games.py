@@ -297,7 +297,8 @@ async def play(
     uci: str,
     *,
     cache: EngineCache,
-) -> None:
+) -> bool:
+    """False once the move is recorded (or already was); True if a due flag ended the game."""
     moves = await game_moves(session, game.id)
     for old in moves:
         if old.client_request_id == request_id:
@@ -305,7 +306,7 @@ async def play(
             owner = game.white_user_id if old.fen_after.split()[1] == "b" else game.black_user_id
             if owner != user_id or old.uci != uci:
                 raise HTTPException(409, "Request ID already used")
-            return
+            return False
     if game.status != GameStatus.ACTIVE:
         raise HTTPException(409, GAME_ENDED)
     if version != game.version:
@@ -316,7 +317,7 @@ async def play(
         raise HTTPException(409, "Game move limit reached")
     now = await database_now(session)
     if await settle_due_flag(session, game, now):
-        return
+        return True
 
     def advance() -> tuple[EngineGame, str]:
         engine = cache.restore(
@@ -372,6 +373,7 @@ async def play(
         await settle_ratings(session, game)
     await session.flush()
     await notify_transaction(session, game.id)
+    return False
 
 
 async def settle_due_flag(session: AsyncSession, game: Game, now: datetime) -> bool:
@@ -406,6 +408,8 @@ async def resign(session: AsyncSession, game: Game, user_id: UUID, now: datetime
     if game.status != GameStatus.ACTIVE:
         raise HTTPException(409, GAME_ENDED)
     if game.first_move_deadline is not None:
+        if game.rated and color_of(game, user_id) == side_to_move(game):
+            game.aborted_by = side_to_move(game)
         await end_game(session, game, "*", "aborted", now)
         return
     result = "0-1" if color_of(game, user_id) == "w" else "1-0"

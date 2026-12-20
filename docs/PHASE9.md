@@ -82,7 +82,7 @@ Import limits: one standard-chess game, 64 KiB of UTF-8 text, 1,000 plies,
 at most 1,000,000. Other variants, multiple-game databases, LAN/UCI movetext,
 and malformed structures are rejected. Five parse attempts per user per
 minute and twenty per peer IP per minute use the existing shared PostgreSQL
-limiter. Parsing runs in a worker thread, with two imports at a time per API
+limiter; since Phase 14, each user may also store at most fifty imports per day. Parsing runs in a worker thread, with two imports at a time per API
 process, outside a database transaction. Only the import route permits a
 larger, bounded JSON envelope; authentication retains its 16 KiB limit.
 

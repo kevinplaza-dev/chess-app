@@ -167,6 +167,7 @@ describe("lobby states", () => {
     await settle();
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Find opponent" })); });
     expect(screen.getByRole("alert")).toHaveTextContent("Too many searches. Try again in 10 seconds.");
+    expect(screen.getByRole("alert")).toHaveFocus();
     expect(screen.getByRole("button", { name: "Find opponent" })).toBeEnabled();
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Find opponent" })); });
     expect(screen.queryByRole("alert")).toBeNull();
@@ -208,6 +209,7 @@ describe("lobby states", () => {
     await settle();
     await advance(2500);
     expect(screen.getByRole("alert")).toHaveTextContent("Could not reach the server.");
+    expect(screen.getByRole("alert")).not.toHaveFocus();
     expect(screen.getByRole("button", { name: "Cancel search" })).toBeEnabled();
     await advance(2500);
     expect(authorized).toHaveBeenCalledTimes(2);

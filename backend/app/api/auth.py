@@ -55,9 +55,13 @@ async def login(
     session: SessionDep,
     security: SecurityDep,
 ) -> AuthResponse:
-    ip_key = security.throttle_key("login", client_address(request))
-    await enforce_rate_limit(session, ip_key, 30, 60)
-    await enforce_rate_limit(session, security.throttle_key("email", str(data.email)), 10, 300)
+    address = client_address(request)
+    await enforce_rate_limit(session, security.throttle_key("login", address), 30, 60)
+    # Keyed by address too, so one sender cannot lock the owner out; the looser
+    # per-email limit across all addresses still caps distributed guessing.
+    pair_key = security.throttle_key("email-address", f"{address} {data.email}")
+    await enforce_rate_limit(session, pair_key, 10, 300)
+    await enforce_rate_limit(session, security.throttle_key("email", str(data.email)), 100, 900)
     issued = await auth.login(session, security, data, refresh_cookie(request, security))
     set_refresh_cookie(response, security, issued)
     return issued.response

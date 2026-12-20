@@ -69,7 +69,7 @@ it("requests a fresh ticket after a dropped connection", async () => {
   renderGame();
   await act(async () => { await Promise.resolve(); });
   expect(sockets).toHaveLength(1);
-  sockets[0]?.close();
+  sockets[0]?.drop();
   await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
   expect(sockets).toHaveLength(2);
   expect(authorized).toHaveBeenCalledTimes(2);
@@ -91,7 +91,7 @@ it("names the opponent and renders an abort without calling it a draw", async ()
 it("shows reconnecting immediately when the browser goes offline", async () => {
   renderGame();
   await waitFor(() => expect(sockets).toHaveLength(1));
-  window.dispatchEvent(new Event("offline"));
+  act(() => { window.dispatchEvent(new Event("offline")); });
   expect(await screen.findByText("Reconnecting…", { exact: true })).toBeVisible();
 });
 

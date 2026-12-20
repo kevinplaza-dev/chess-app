@@ -171,6 +171,28 @@ def test_import_rate_limit_is_shared_and_bounded(auth_client: TestClient) -> Non
     assert execute("SELECT count(*) FROM imported_games") == [(5,)]
 
 
+def test_import_daily_limit_bounds_storage_per_player(auth_client: TestClient) -> None:
+    token = player(auth_client, "collector")
+    # A rejected import is not stored, so it does not spend the daily budget.
+    invalid = auth_client.post(f"{HISTORY}/import", headers=bearer(token), json={"pgn": "1. e5 *"})
+    assert invalid.status_code == 422
+    for count in range(1, 51):
+        response = auth_client.post(f"{HISTORY}/import", headers=bearer(token), json={"pgn": "*"})
+        assert response.status_code == 201, count
+        # Expire the per-minute windows only; a day-long window survives.
+        execute(
+            "UPDATE auth_throttles SET expires_at=clock_timestamp() "
+            "WHERE expires_at < clock_timestamp() + interval '1 hour'"
+        )
+    limited = auth_client.post(f"{HISTORY}/import", headers=bearer(token), json={"pgn": "*"})
+    assert limited.status_code == 429
+    assert int(limited.headers["retry-after"]) > 3600
+    assert execute("SELECT count(*) FROM imported_games") == [(50,)]
+    # The refused charge rolled back with its import.
+    day = "SELECT attempts FROM auth_throttles WHERE expires_at > clock_timestamp() + interval '1h'"
+    assert execute(day) == [(50,)]
+
+
 def test_auth_required_and_revoked_sessions_cannot_read_history(auth_client: TestClient) -> None:
     assert auth_client.get(HISTORY).status_code == 401
     assert auth_client.post(f"{HISTORY}/import", json={"pgn": "*"}).status_code == 401

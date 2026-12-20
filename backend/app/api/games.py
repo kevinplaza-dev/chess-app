@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import SecurityDep, SessionDep, UserDep, client_address, session_user
 from app.api.sockets import (
+    PENDING_SOCKETS,
     TOTAL_SOCKETS,
     USER_SOCKETS,
     cancel_tasks,
@@ -129,7 +130,7 @@ async def act(
 ) -> None:
     """Apply one client frame. Per-player action limits commit before the game lock;
     create-game is charged under it, only for the frame that starts the rematch. A due
-    flag wins over every frame but a move or chat."""
+    flag wins over every frame but chat (play settles it for a move)."""
     if isinstance(message, ChatMessage):
         await enforce_rate_limit(session, security.throttle_key("chat", str(user_id)), 5, 10)
     elif isinstance(message, DrawMessage | RematchMessage):
@@ -140,7 +141,7 @@ async def act(
     async with session.begin():
         game = await locked_game(session, game_id, user_id, write=True)
         if isinstance(message, MoveMessage):
-            await play(
+            flagged = await play(
                 session,
                 game,
                 user_id,
@@ -149,26 +150,26 @@ async def act(
                 message.uci,
                 cache=database.game_engines,
             )
-            return
-        now = await database_now(session)
-        if isinstance(message, ChatMessage):
-            await post_message(session, game, user_id, message.request_id, message.text, now)
-        elif await settle_due_flag(session, game, now):
-            flagged = True
-        elif isinstance(message, RematchMessage):
-            if message.action in ("accept", "offer") and rematch_creates(game, user_id):
-                # Charge both players inside this transaction, so a refusal also undoes the
-                # rematch. Budgets lock after the game row, in user-id order.
-                players = (game.white_user_id, game.black_user_id)
-                for player in sorted(p for p in players if p is not None):
-                    key = security.throttle_key("create-game", str(player))
-                    detail = TOO_MANY_ATTEMPTS if player == user_id else OPPONENT_AT_LIMIT
-                    await charge_limit(session, key, 10, 3600, detail)
-            await rematch(session, game, user_id, message.action, now)
-        elif isinstance(message, DrawMessage):
-            await draw(session, game, user_id, message.action, now)
         else:
-            await resign(session, game, user_id, now)
+            now = await database_now(session)
+            if isinstance(message, ChatMessage):
+                await post_message(session, game, user_id, message.request_id, message.text, now)
+            elif await settle_due_flag(session, game, now):
+                flagged = True
+            elif isinstance(message, RematchMessage):
+                if message.action in ("accept", "offer") and rematch_creates(game, user_id):
+                    # Charge both players inside this transaction, so a refusal also undoes the
+                    # rematch. Budgets lock after the game row, in user-id order.
+                    players = (game.white_user_id, game.black_user_id)
+                    for player in sorted(p for p in players if p is not None):
+                        key = security.throttle_key("create-game", str(player))
+                        detail = TOO_MANY_ATTEMPTS if player == user_id else OPPONENT_AT_LIMIT
+                        await charge_limit(session, key, 10, 3600, detail)
+                await rematch(session, game, user_id, message.action, now)
+            elif isinstance(message, DrawMessage):
+                await draw(session, game, user_id, message.action, now)
+            else:
+                await resign(session, game, user_id, now)
     if flagged:
         raise HTTPException(409, GAME_ENDED)
 
@@ -254,13 +255,14 @@ async def game_socket(ws: WebSocket, game_id: UUID) -> None:
         if ws.headers.get("origin") not in security.settings.cors_origins:
             await ws.close(code=1008)
             return
-        if sum(slots.values()) >= TOTAL_SOCKETS:
+        address = client_address(ws)
+        pending = f"pending:{address}"
+        if sum(slots.values()) >= TOTAL_SOCKETS or slots.get(pending, 0) >= PENDING_SOCKETS:
             await ws.close(code=1013)
             return
-        key = "pending"
+        key = pending
         claim_slot(slots, key)
         async with database.sessions() as session:
-            address = client_address(ws)
             await enforce_rate_limit(session, security.throttle_key("ws-open", address), 60, 60)
         await ws.accept()
         accepted = True

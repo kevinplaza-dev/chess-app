@@ -178,7 +178,7 @@ describe("outcome music in a game", () => {
     expect(screen.getByRole("button", { name: "Offer rematch" })).toBeEnabled();
     ws.receive(won); // Repeated event
     ws.receive({ ...won, version: 3 }); // Activity after the end (chat, rematch offer)
-    ws.close(); // Reconnect
+    ws.drop(); // Reconnect
     view.rerender(<MemoryRouter initialEntries={[`/games/${gameId}`]}><Routes>
       <Route path="games/:id" element={<GamePage />} />
     </Routes></MemoryRouter>);

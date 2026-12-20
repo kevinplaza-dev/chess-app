@@ -1,0 +1,8 @@
+Piece set: rhosgfx
+Author: RhosGFX
+Author URL: https://rhosgfx.itch.io/
+Source: https://github.com/lichess-org/lila/tree/master/public/piece/rhosgfx
+Licence: CC0 1.0 Universal (Public Domain Dedication) - attribution not required, given as courtesy
+Licence URL: https://creativecommons.org/publicdomain/zero/1.0/
+Licence listed in: https://github.com/lichess-org/lila/blob/master/COPYING.md
+Modifications: none (files copied verbatim)

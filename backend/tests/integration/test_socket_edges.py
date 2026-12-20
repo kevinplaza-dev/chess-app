@@ -1,6 +1,7 @@
 """Edge cases of the player socket: handshakes, bad frames, request ids and late flags."""
 
 import json
+from contextlib import ExitStack
 from typing import Any
 from uuid import uuid4
 
@@ -11,6 +12,7 @@ from starlette.websockets import WebSocketDisconnect
 from app.api import games as games_api
 from tests.integration.helpers import (
     both,
+    closed_with,
     connect,
     error,
     execute,
@@ -72,6 +74,43 @@ def test_full_server_refuses_before_accepting(auth_client: TestClient) -> None:
     finally:
         del slots["filler"]
     assert slots == {}
+
+
+def test_unauthenticated_sockets_are_capped_per_address(auth_client: TestClient) -> None:
+    game_id, white, _ = room(auth_client)
+    slots = auth_client.app.state.game_connections
+    with ExitStack() as stack:
+        for _ in range(8):
+            stack.enter_context(auth_client.websocket_connect(f"/api/v1/games/{game_id}/ws"))
+        for path in ("ws", "watch"):
+            with pytest.raises(WebSocketDisconnect) as closed:
+                with auth_client.websocket_connect(f"/api/v1/games/{game_id}/{path}") as ws:
+                    ws.receive_json()
+            assert closed.value.code == 1013, path
+        other = TestClient(
+            auth_client.app,
+            client=("198.51.100.20", 50000),
+            headers={"Origin": auth_client.headers["origin"]},
+        )
+        other.portal = auth_client.portal  # same event loop as the app (see test_auth)
+        with connect(other, game_id, white) as ws:
+            assert frame(ws)["color"] == "w"
+    assert slots == {}
+
+
+def test_flooding_the_socket_gets_a_refusal_then_a_close(auth_client: TestClient) -> None:
+    """120 frames a minute is far above any real player, so going over closes the socket
+    instead of letting each extra frame keep costing a database write."""
+    game_id, white, _ = room(auth_client)
+    with connect(auth_client, game_id, white) as ws:
+        frame(ws)
+        for _ in range(120):
+            ws.send_json({"type": "nope"})
+            error(ws, "invalid")
+        ws.send_json({"type": "nope"})
+        reply = ws.receive_json()
+        assert (reply["type"], reply["code"]) == ("error", "rate_limited")
+        closed_with(ws, 1008)
 
 
 def test_illegal_move_is_invalid_and_keeps_the_socket(auth_client: TestClient) -> None:
@@ -162,6 +201,27 @@ def test_a_fallen_flag_beats_a_late_resignation_or_offer(
         "timeout",
         None,
     )
+
+
+def test_a_move_after_the_flag_gets_an_ended_reply(auth_client: TestClient) -> None:
+    game = room(auth_client)
+    with pair(auth_client, game) as (w, b):
+        moves(w, b, ["e2e4", "e7e5"])
+        expire_turn(game[0])
+        late = move(2, "g1f3")
+        w.send_json(late)
+        reply = w.receive_json()
+        while reply["type"] == "state":
+            reply = w.receive_json()
+        assert reply["type"] == "error", reply
+        assert (reply["code"], reply["action"], reply["request_id"]) == (
+            "ended",
+            "move",
+            late["request_id"],
+        )
+        state = frame(w)
+        assert (state["result"], state["termination"]) == ("0-1", "timeout")
+    assert game_row(game[0], "ply_count") == (2,)
 
 
 def test_repeating_your_own_draw_offer_changes_nothing(auth_client: TestClient) -> None:

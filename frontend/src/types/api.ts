@@ -33,6 +33,16 @@ export type AuthResponse = z.infer<typeof authSchema>;
 export type LoginInput = { email: string; password: string };
 export type RegisterInput = LoginInput & { username: string };
 
+export const timeControlSchema = z.enum(["1+0", "3+2", "5+0", "10+0", "15+10"]);
+export type TimeControl = z.infer<typeof timeControlSchema>;
+export const timeControls: Record<TimeControl, { label: string; speed: User["ratings"][number]["speed"] }> = {
+  "1+0": { label: "Bullet · 1 minute", speed: "bullet" },
+  "3+2": { label: "Blitz · 3 minutes + 2 seconds per move", speed: "blitz" },
+  "5+0": { label: "Blitz · 5 minutes", speed: "blitz" },
+  "10+0": { label: "Rapid · 10 minutes", speed: "rapid" },
+  "15+10": { label: "Rapid · 15 minutes + 10 seconds per move", speed: "rapid" },
+};
+
 const colorSchema = z.enum(["w", "b"]);
 export const levelSchema = z.literal([1, 2, 3]);
 export const resultSchema = z.enum(["*", "1-0", "0-1", "1/2-1/2"]);

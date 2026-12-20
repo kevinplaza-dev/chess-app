@@ -3,124 +3,151 @@
 [![CI](https://github.com/kevinplaza-dev/chess-app/actions/workflows/ci.yml/badge.svg)](https://github.com/kevinplaza-dev/chess-app/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-**A full-stack, real-time multiplayer chess application built with React, TypeScript, Python, FastAPI, and PostgreSQL.**
+**A real-time multiplayer chess web app built with React, TypeScript, Python, FastAPI and PostgreSQL.**
 
-Chess Room is an in-development web app for playing chess with other people. It includes a **custom chess engine written in Python (without `python-chess`)**, interactive boards, authenticated accounts, persistent online games, server-controlled clocks, rating-based matchmaking, and a computer opponent built on its own minimax search.
+Chess Room is a portfolio project for playing chess with other people in the browser. It has its own **chess engine written in Python (no `python-chess`)**, accounts, persistent online games with server-side clocks, rated matchmaking, a computer opponent built on its own minimax search, public profiles and a leaderboard.
 
-![A rated 10+0 game in progress, with legal-move hints for the selected bishop, both players' clocks and ratings, and the move list](docs/images/game.png)
+![A rated 10+0 game in the Classic theme, seen by White after 1.e4 e5 2.Nf3 Nc6 3.Bc4 Bc5 4.c3 Nf6: the d2 pawn is selected with its two legal moves marked, Black's last move is highlighted, and the page shows both players' avatars, clocks and ratings, Offer draw and Resign buttons, the move list and a short chat exchange](docs/images/game-classic.png)
 
-> **Project status:** Active development — **Phase 13 completed**, followed by the Phase 13.1 stabilization review ([`docs/PHASE13_1_REVIEW.md`](docs/PHASE13_1_REVIEW.md)). The repository is a working development build, not yet a publicly deployed production service.
+> **Status:** Phases 15 (performance, test quality, production hardening) and 16 (documentation, screenshots, deployment guide) are complete; see [`docs/PHASE15.md`](docs/PHASE15.md) and [`docs/PHASE16.md`](docs/PHASE16.md). **Not deployed.** The Render deployment guide ([`docs/DEPLOY.md`](docs/DEPLOY.md)) and [`render.yaml`](render.yaml) are ready, but applying them creates one paid service ($7/month), so they have not been applied yet.
+
+## Screenshots
+
+All screenshots come from the current build running locally, with fictional players and games played through the real API ([how they were made](docs/PHASE16.md#screenshots)).
+
+**Themes.** Classic, Gilded and Nitro, set at `/appearance`:
+
+![The same position against the computer in three themes side by side, with the f1 bishop selected and five legal moves marked: Classic with green and cream squares, Gilded with gold and cream squares in a gold frame, and Nitro with violet squares in a pink-to-blue neon frame on a dark background](docs/images/themes.png)
+
+| Computer play | Public profile |
+| --- | --- |
+| ![An unrated, untimed game against the Easy computer in the Classic theme with the dark colour scheme: Black's knight has just taken on e4, White's f1 bishop is selected with five legal moves marked, and a Resign button and move list sit beside the board](docs/images/computer.png) | ![The public profile of tomas_r: an abstract circle avatar, "Member since December 2026", Bullet and Blitz with no rated games, Rapid 1282 with peak 1285, rank 1, record 7 wins 1 loss 0 draws and 88% wins, and a rapid rating history line chart rising from 1216 with a text summary below it](docs/images/profile.png) |
+
+| Leaderboard | Replay |
+| --- | --- |
+| ![The Rapid tab of the leaderboard: a table of rank, player with avatar, rating, games and win-loss-draw record, headed by tomas_r at 1282, with a "Your rank: #10 of 15 in Rapid" line, a Show my row button, and the signed-in player's row highlighted with a You badge](docs/images/leaderboard.png) | ![Replay of a finished game, ravi_n versus marco_d, White wins by resignation: the board shows the position after 5.d3 with the move highlighted, a two-column move list with 5.d3 selected, First, Back, Next and Last controls, "Ply 9 of 12", and Flip board and Download PGN buttons](docs/images/replay.png) |
+
+| Home page (signed out) | Phone (390 px wide) |
+| --- | --- |
+| ![The signed-out home page: the headline "Your next move starts here." with Create account and Sign in buttons on the left and a photo-style image of a dark wooden knight and a light pawn on a green board on the right](docs/images/home.png) | ![The live rated game from the top screenshot on a phone-sized screen: the header wraps onto three rows, then the game title, the opponent's clock at 10:00, the full-width board with d2 selected, and White's running clock at 9:54](docs/images/phone-game.png) |
 
 ## Features
 
-### Implemented
+- **Own chess engine:** Legal move generation, check and checkmate, castling, en passant, promotion, stalemate, repetition, move-count draws and insufficient material. Perft tests check node counts against published values: depths 0 to 3 in every test run, and deeper trees, including 4,865,609 at depth 5 from the start position, in the weekly and `--runslow` runs.
+- **Interactive board:** Click, drag or use the keyboard (arrow keys and Enter); legal destinations are marked; promotion picker; local practice at `/practice`.
+- **Accounts and sessions:** Registration, login, logout and session restore; bcrypt password hashes; a short-lived access token in memory and a rotating `HttpOnly` refresh cookie.
+- **Online multiplayer:** Private rooms and rated matchmaking. Moves travel over authenticated WebSockets, are versioned and persisted, and survive a reconnect or reload.
+- **Timed games:** Bullet, blitz and rapid with server-side clocks (PostgreSQL time), increments and timeout adjudication. In rated games, a player who leaves for 60 seconds while the opponent stays loses.
+- **Rated matchmaking and Elo:** A PostgreSQL-backed queue pairs players on the same time control within a widening rating window. Separate bullet, blitz and rapid ratings are settled in one transaction with the result.
+- **Computer opponent:** Minimax with alpha-beta pruning and iterative deepening at three levels. Games are private, untimed and unrated. The search runs in a pool of two separate worker processes with a 15-second timeout, so it does not run on the API's event loop.
+- **Social play:** In-game chat with a basic word filter, draw offers, two-step resignation, rematch with colours swapped, opponent online status, and spectators who follow a game through a secret watch link.
+- **Leaderboard:** Paginated rankings per speed with tied ranks, provisional marks under five games, and a "Show my row" shortcut.
+- **Public profiles:** Ratings, peak and rank per speed, a rating history chart with a text summary, and the last ten rated games. Profiles do not show email addresses or private games.
+- **Avatars:** PNG, JPEG, WebP or GIF uploads. The server checks the real file type, re-encodes to a small WebP without metadata and stores it in PostgreSQL. Players without one get a letter avatar.
+- **History, replay and PGN:** Private game history, a replay viewer, PGN download, and PGN import of a validated main line into a personal, unrated archive.
+- **Themes and piece sets:** Classic, Gilded or Nitro and one of five piece sets at `/appearance`, with optional effects (sliding pieces, glowing selection, gold sheen, neon frame) that switch off for reduced-motion users. Art credits are in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+- **Outcome music:** An optional clip with fades when a game you played ends, with an on/off switch and volume at `/appearance`. You supply the clips; see [`docs/OUTCOME_MUSIC.md`](docs/OUTCOME_MUSIC.md).
 
-- **Custom chess engine:** Legal move generation, check and checkmate, castling, en passant, pawn promotion, stalemate, repetition, move-count draws, and insufficient-material detection.
-- **Interactive board:** Select or drag pieces, see legal destinations, choose promotions, and practice locally at `/practice`.
-- **Accounts and sessions:** Registration, login, logout, session restoration, password hashing, and access/refresh token handling.
-- **Online multiplayer:** Two-player private rooms, WebSocket-based position updates, persistent moves, and reconnect handling.
-- **Timed games:** Bullet, blitz, and rapid formats with authoritative server clocks, increments where applicable, and timeout adjudication.
-- **Rated matchmaking:** A PostgreSQL-backed queue that pairs players on the same time control using a widening rating window; queue cancellation on navigation and page exit.
-- **Elo ratings:** Separate bullet, blitz, and rapid ratings with transactional updates after eligible rated games.
-- **Game history and replay:** Private game history, forward/back controls, direct move selection, and board flipping.
-- **PGN import/export:** Download completed games or import a validated main line into a separate personal, unrated archive.
-- **Computer opponent:** Minimax search with alpha-beta pruning and iterative deepening at three difficulty levels. Games are private, untimed and unrated, and the search runs in a separate worker process so it never blocks the server.
-- **Social play:** In-game chat with a basic word filter, draw offers, two-step resignation, rematches with colours swapped, and opponent online/offline status.
-- **Spectators:** Players share a secret watch link; signed-in viewers follow the game live on a read-only board.
-- **Leaderboard:** Paginated bullet, blitz and rapid rankings with tied ranks, provisional marks for players with fewer than five games, and a "Your rank" shortcut to your own row.
-- **Public profiles:** Each player has a page with ratings, peak and rank per speed, a rating history chart with a text alternative, and their last ten rated games. Profiles never show email or private games.
-- **Avatars:** Upload a PNG, JPEG, WebP or GIF picture. The server checks the real file type, re-encodes it to a small WebP with all metadata removed, and stores it in PostgreSQL. Players without one get a letter avatar.
-- **Disconnect forfeit:** In rated games, a player who leaves for 60 seconds while the opponent stays loses.
-- **Themes and piece sets:** Pick Classic, Gilded or Nitro and one of five piece sets at `/appearance`, with optional animated effects (sliding pieces, glowing selection, gold sheen, spinning neon frame) that switch off for reduced-motion users. Third-party art credits are in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
-- **Outcome music:** A song with a 1-second fade-in and 2-second fade-out plays once when a game you played ends (win, draw or loss, never for aborted games), with an on/off switch and volume slider at `/appearance`. Clips are local files you supply; see [`docs/OUTCOME_MUSIC.md`](docs/OUTCOME_MUSIC.md).
-- **Testing and validation:** Engine/perft tests, backend integration tests, frontend component tests, Playwright browser tests on a disposable stack, static checks, and network smoke-test scripts.
+## Measured results
 
-### Planned
+Each number below links to the record that holds the command and its output.
 
-- Further security/performance work and public deployment
+| What | Result | Source |
+| --- | --- | --- |
+| Opponent move delivery (100 ms limit) | Slowest move per run 32.9 to 51.3 ms across 7 runs of 30 moves, in a shared 4-vCPU cloud container | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#a-move-end-to-end), [`docs/PHASE15.md`](docs/PHASE15.md#websocket-delivery) |
+| Entry JavaScript after route-based lazy loading | 606.83 kB (176.50 kB gzip) before, 426.69 kB (131.58 kB gzip) after; CI fails above 140,000 B gzip | [`docs/PHASE15.md`](docs/PHASE15.md#build-output-cd-frontend--npx-vite-build) |
+| Signed-out cold load of `/`, throttled to 150 ms RTT and 1.6 Mbit/s, production nginx | Heading shown after 3734 to 3900 ms before, 1146 to 1218 ms after lazy loading and gzip (3 runs each) | [`docs/PHASE15.md`](docs/PHASE15.md#cold-first-load-signed-out) |
+| Engine correctness | Perft depth 5 from the start position must equal 4,865,609 nodes (a slow case, run weekly and with `--runslow`) | [`backend/engine_tests/test_perft.py`](backend/engine_tests/test_perft.py) |
 
-Planned features are **not** represented as completed functionality.
+Timings come from one shared container and are indicative; byte counts are exact. The final test counts for the current head are in the "Verification (final gate)" section of [`docs/PHASE16.md`](docs/PHASE16.md#verification-final-gate).
 
 ## Technology stack
 
 | Layer | Tools |
 | --- | --- |
-| Frontend | React 19, TypeScript, Vite, React Router, hand-written CSS (no Tailwind) |
-| Backend | Python 3.12, FastAPI, WebSockets |
-| Database | PostgreSQL, SQLAlchemy 2.0, Alembic |
-| Authentication | JWT access/refresh tokens, bcrypt |
-| Chess logic | Custom Python engine; no third-party chess-rules library |
+| Frontend | React 19, TypeScript, Vite, React Router, zod, hand-written CSS (no Tailwind) |
+| Backend | Python 3.12, FastAPI, WebSockets, uvicorn |
+| Database | PostgreSQL 17, SQLAlchemy 2.0, Alembic, psycopg 3 |
+| Authentication | JWT access tokens, rotating refresh cookie, bcrypt |
+| Chess logic | Own Python engine; no third-party chess-rules library |
 | Testing | pytest, Vitest, React Testing Library, Playwright, perft, Ruff, mypy |
-| Development environment | Docker, Docker Compose |
+| Running it | Docker Compose locally; nginx production image; Render Blueprint (not applied) |
 
-## How it works
+## Architecture
 
-1. A player registers or signs in through the React frontend.
-2. The player can practice locally, play the computer, create an unrated private game, or join the rated matchmaking queue.
-3. Matchmaking uses PostgreSQL transactions to pair eligible players. Each online match is represented by a persisted game record.
-4. The FastAPI server validates moves using the custom chess engine and synchronizes game state over authenticated WebSockets.
-5. For rated games, the backend settles results and Elo changes together in a database transaction, with separate rating pools for different speeds.
+One FastAPI process serves the REST API, two WebSocket endpoints (players and spectators), two background tasks (the clock sweep and a PostgreSQL `LISTEN` connection), and a computer-player process pool that starts on the first computer move. PostgreSQL holds all state, including rate-limit counters, and its `NOTIFY` wakes the sockets of every process subscribed to a game. There is no Redis or separate queue.
 
-**Engineering highlights:** The authoritative game state lives on the server; moves are versioned and persisted; players can reconnect; clocks use persisted server timestamps; and rating settlement is designed to avoid duplicate updates.
+```mermaid
+flowchart LR
+    browser["Browser: React SPA"] -->|"HTTPS / WSS, same origin"| front["nginx (production) or Vite (development)"]
+    front -->|"/api/ and WebSockets"| api["FastAPI: REST, game and watch sockets, clock sweep, computer worker pool"]
+    api -->|"SQL, row locks, pg_notify"| pg[("PostgreSQL 17")]
+    pg -.->|"NOTIFY chess_games"| api
+```
+
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) has the full component diagram, a move from one browser to the other, the authentication flow and the production layout on Render, with an [editable FigJam version](https://www.figma.com/board/SPM8gr42p5aKbGfrpqAILK).
 
 ## Run locally
 
 ### Requirements
 
 - Docker Desktop (or Docker Engine with Docker Compose)
-- Python 3, for the included local configuration helper
+- Python 3, for the local configuration helper
 - Node.js 22.12 or later, only for the Playwright browser tests (CI and the frontend image use Node 24)
 
-From the **`chess-app` project root** (the folder containing `compose.yaml`):
+From the project root (the folder containing `compose.yaml`):
 
 ```bash
-# 1. Generate a local .env file and signing secret.
+# 1. Create .env from .env.example and fill JWT_SECRET with a random 64-character key.
+#    Never overwrites a value that is already set.
 python3 scripts/configure_env.py
 
-# 2. Build and start the database, migrations, API, and frontend.
+# 2. Build and start the database, migrations, API and frontend.
 docker compose up --build -d
 
 # 3. Check that the services started.
 docker compose ps
 ```
 
+Copying `.env.example` by hand leaves `JWT_SECRET` empty, and the API refuses to start; use the script.
+
 Open:
 
-- **Frontend:** http://localhost:5173
+- **App:** http://localhost:5173
 - **Play / matchmaking:** http://localhost:5173/play
 - **Leaderboard:** http://localhost:5173/leaderboard
 - **Local practice:** http://localhost:5173/practice
 - **History and PGN:** http://localhost:5173/history (try importing [`examples/fools-mate.pgn`](examples/fools-mate.pgn))
 - **API documentation (development only):** http://localhost:8000/docs
 
-To try multiplayer, open the site in **two separate browser profiles** and sign in with different accounts. Choose the same time control and select **Find opponent** on each account. Alternatively, create a private room and invite another registered user.
+To try multiplayer, open the site in two separate browser profiles, sign in with different accounts, pick the same time control and select **Find opponent** in both. Or create a private room and invite the other account.
 
-Stop the application with:
+Stop the app with `docker compose stop`. New to Docker on a Mac? [`docs/DOCKER_MAC.md`](docs/DOCKER_MAC.md) walks through every step.
 
-```bash
-docker compose stop
-```
+**Existing installations:** keep your `.env` and PostgreSQL volume when updating. `docker compose down -v` deletes the local database. Never commit `.env` or production credentials.
 
-New to Docker on a Mac? [`docs/DOCKER_MAC.md`](docs/DOCKER_MAC.md) walks through every step.
+Every setting, its default and where it is set is listed in [`docs/ENVIRONMENT.md`](docs/ENVIRONMENT.md).
 
-**Existing installations:** Preserve your original `.env` and PostgreSQL volume when updating. Do not run `docker compose down -v` unless you intentionally want to delete local database data. Never commit your actual `.env` file or production credentials.
+## Deployment
+
+[`docs/DEPLOY.md`](docs/DEPLOY.md) is a step-by-step guide for Render using [`render.yaml`](render.yaml): a free nginx web service, a free PostgreSQL database and a paid private API service ($7/month per Render's pricing page, accessed 2026-12-20). It covers the secrets to set, `APP_ENV=production`, how to confirm the proxy chain before setting `TRUSTED_PROXY_IPS`, restarting the nginx service after each API deploy, and that the free database expires after 30 days. Nothing has been deployed; steps that need a real deploy are marked UNCONFIRMED in the guide.
 
 ## Tests and quality checks
 
-Run these from the project root while Docker is available:
+From the project root, with Docker running:
 
 ```bash
-# Backend unit, engine, and integration tests against a separate test database.
+# Backend unit, engine and integration tests against a separate test database.
 docker compose --profile test run --build --rm test
 
 # Frontend production build and test suite.
 docker compose --profile test run --build --rm frontend_test
 
-# Verify database migrations after the development stack is running.
+# Check that the models match the migrations (development stack running).
 docker compose exec api alembic check
 ```
 
-Browser tests (Playwright) run against a disposable e2e stack with its own in-memory database on ports 8100 and 5180, so the development database is never touched. `down -v` here only removes the e2e stack's own data:
+Browser tests (Playwright) run against a disposable e2e stack with its own in-memory database on ports 8100 and 5180, so the development database is never touched. `down -v` here removes only the e2e stack's data:
 
 ```bash
 docker compose -p chess-e2e -f compose.e2e.yaml up -d --build --wait
@@ -132,9 +159,9 @@ cd ..
 docker compose -p chess-e2e -f compose.e2e.yaml down -v
 ```
 
-The tests refuse a non-loopback `E2E_BASE_URL` (default `http://127.0.0.1:5180`). Set `E2E_SCREENSHOTS=1` to save review screenshots under `frontend/test-results/`, and `APPEARANCE` to a saved appearance JSON to run the contrast tests in one theme, for example (from `frontend/`) `APPEARANCE='{"theme":"gilded","pieces":"classic","effects":true}' npx playwright test history-contrast` (see [`docs/THEMES.md`](docs/THEMES.md)). The full local gate, including the network and delivery smokes, is step 6 of [`docs/DOCKER_MAC.md`](docs/DOCKER_MAC.md). The smokes likewise refuse a non-loopback API or origin URL unless `SMOKE_ALLOW_REMOTE=1`.
+The tests refuse a non-loopback `E2E_BASE_URL` (default `http://127.0.0.1:5180`). Set `E2E_SCREENSHOTS=1` to save review screenshots under `frontend/test-results/`, and `APPEARANCE` to a saved appearance JSON to run the contrast tests in one theme, for example (from `frontend/`) `APPEARANCE='{"theme":"gilded","pieces":"classic","effects":true}' npx playwright test history-contrast` (see [`docs/THEMES.md`](docs/THEMES.md)). The full local gate, including the network and delivery smokes, is step 6 of [`docs/DOCKER_MAC.md`](docs/DOCKER_MAC.md). The smokes also refuse a non-loopback API or origin URL unless `SMOKE_ALLOW_REMOTE=1`.
 
-**Verification:** CI runs the backend tests (pytest, including engine/perft and PostgreSQL integration tests), Ruff, mypy and an Alembic migration check, plus the frontend type check, Vitest suite and production build on every push to `main`, every pull request, manual runs and a weekly run. A third CI job starts the e2e stack and runs the Playwright browser tests in `frontend/e2e/` (board, games, history, computer play, contrast in every theme, social features and profiles) and the network smokes in `backend/scripts/`; the 100 ms delivery-latency smoke stays a local step because shared runners are too noisy. Deep perft trees run only in the weekly and manual runs. Exact commands, test counts and measurements for each phase are in the phase records; the latest is [`docs/PHASE13.md`](docs/PHASE13.md), followed by the Phase 13.1 review in [`docs/PHASE13_1_REVIEW.md`](docs/PHASE13_1_REVIEW.md).
+**CI** runs the backend tests (pytest with engine/perft and PostgreSQL integration tests), Ruff, mypy and an Alembic check, plus the frontend type check, Vitest suite, production build, bundle-size budget and documentation link check, on every push to `main`, every pull request, manual runs and a weekly run. A third job starts the e2e stack and runs the Playwright tests in `frontend/e2e/` and the network smokes in `backend/scripts/`. The 100 ms delivery smoke stays a local step because shared runners are too noisy. Deep perft trees run only in the weekly and manual runs. A separate security workflow audits the Python and npm dependencies and scans the git history for secrets. Exact commands, counts and measurements for each phase are in the phase records.
 
 ## Repository layout
 
@@ -142,11 +169,11 @@ The tests refuse a non-loopback `E2E_BASE_URL` (default `http://127.0.0.1:5180`)
 chess-app/
 ├── backend/
 │   ├── app/
-│   │   ├── api/           # Authentication, boards, games, matchmaking, profiles
-│   │   ├── chess/         # Custom chess engine, notation, and minimax search
+│   │   ├── api/           # Auth, boards, games, matchmaking, history, profiles, sockets
+│   │   ├── chess/         # Own chess engine, notation and minimax search
 │   │   ├── db/            # Models and database access
-│   │   └── services/      # Clocks, ratings, matchmaking, computer worker
-│   ├── alembic/           # Database schema migrations
+│   │   └── services/      # Clocks, ratings, matchmaking, computer worker, rate limits
+│   ├── alembic/           # Database migrations
 │   ├── engine_tests/      # Chess rules and perft tests
 │   └── tests/             # API and integration tests
 ├── frontend/
@@ -155,37 +182,56 @@ chess-app/
 │   ├── src/test/          # UI and client tests (Vitest)
 │   └── e2e/               # Browser tests (Playwright) for the e2e stack
 ├── scripts/               # Local environment setup
-├── docs/                  # Roadmap, phase notes, and review records
-├── .github/workflows/     # CI: tests, linting, type checks, browser tests on main, pull requests, manual and weekly runs
-├── compose.yaml           # Development and test service definitions
-├── compose.e2e.yaml       # Disposable e2e stack for the browser tests and network smokes
+├── docs/                  # Architecture, deployment, settings, phase records, images
+├── .github/workflows/     # CI, browser tests, dependency and secret scans
+├── compose.yaml           # Development and test services
+├── compose.e2e.yaml       # Disposable e2e stack for browser tests and network smokes
+├── render.yaml            # Render Blueprint (not applied)
 └── .env.example           # Example configuration (safe to commit)
 ```
 
 ## Current limitations
 
-This is a development-stage portfolio project. Full public deployment and some production hardening are future work. PGN import saves one standard-chess main line at a time; comments and variations are discarded, and size/work limits apply. Matchmaking currently prioritizes correctness over high-throughput queue scaling. Avatars are limited to 2 MB and 2048 x 2048 pixel uploads and 10 changes per hour. Read [`docs/PHASE13.md`](docs/PHASE13.md), [`docs/PHASE13_1_REVIEW.md`](docs/PHASE13_1_REVIEW.md) and [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md) for the current boundaries.
+- Not deployed. The Render proxy chain, cold starts and delivery times on Render are unconfirmed until a real deploy ([`docs/DEPLOY.md`](docs/DEPLOY.md#still-unconfirmed-until-a-real-deploy)).
+- Until a deployment sets `TRUSTED_PROXY_IPS`, per-address rate limits act as one site-wide budget. Login lockout across many addresses and private-room spam against another account are documented limits with proposals, not fixes ([`SECURITY.md`](SECURITY.md#known-limits), [`docs/PHASE15.md`](docs/PHASE15.md#abuse-measurements)).
+- PGN import keeps one main line; comments and variations are dropped, and size limits apply.
+- Matchmaking favours correctness over high queue throughput.
+- Avatars: at most 2 MB, 2048 x 2048 pixels and 10 uploads per hour.
+- On phones the header wraps onto three rows (see the phone screenshot; [`docs/PHASE16.md`](docs/PHASE16.md)).
 
 ## How it was built
 
-Built with AI coding assistants. I designed the phase plan, set the requirements, and independently reviewed and tested each phase before moving on.
+Built with AI coding assistants. I designed the phase plan, set the requirements, and reviewed and tested each phase before moving on.
 
 ## Project documentation
 
-- [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md) — goals, milestones, and remaining phases
-- [`docs/PHASE13_1_REVIEW.md`](docs/PHASE13_1_REVIEW.md) — Phase 13.1 stabilization review: findings, fixes and current verification
-- [`docs/PHASE13.md`](docs/PHASE13.md) — browser tests in CI, coverage, and the every-phase review
-- [`docs/PHASE12.md`](docs/PHASE12.md) — leaderboard, public profiles, and avatars
-- [`docs/PHASE11.md`](docs/PHASE11.md) — spectators, chat, draws, resignation, and rematch
-- [`docs/PHASE10.md`](docs/PHASE10.md) — computer opponent and search design
-- [`docs/PHASE9.md`](docs/PHASE9.md) — game history, replay, and PGN
-- [`docs/PHASE8.md`](docs/PHASE8.md) — current matchmaking/rating implementation and verification
-- [`docs/PHASE7.md`](docs/PHASE7.md) — persistent clocks and opening deadlines
+**Start here**
+
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — components, a move end to end, authentication, production layout
+- [`docs/DEPLOY.md`](docs/DEPLOY.md) — Render deployment guide (not yet applied) and costs
+- [`docs/ENVIRONMENT.md`](docs/ENVIRONMENT.md) — every setting, its default and where it is set
+- [`SECURITY.md`](SECURITY.md) — reporting a vulnerability, the protections in place and known limits
+- [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) — piece art, font and icon credits; the build also ships `licenses/THIRD_PARTY_LICENSES.txt`
+- [`DESIGN.md`](DESIGN.md) — design system: Manrope, palette, themes and components
 - [`docs/DOCKER_MAC.md`](docs/DOCKER_MAC.md) — step-by-step Docker setup on macOS
-- [`docs/SIMPLIFY.md`](docs/SIMPLIFY.md) — post-Phase 12 cleanup: bugs fixed and simplifications
-- [`DESIGN.md`](DESIGN.md) — design system: Manrope, palette, themes, and components
-- [`docs/THEMES.md`](docs/THEMES.md) — how themes, piece sets, and effects work, and how to add one
-- [`docs/OUTCOME_MUSIC.md`](docs/OUTCOME_MUSIC.md) — outcome music: how it works and how to use your own clips
+
+**Phase records**
+
+- [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md) — goals, milestones and phases
+- [`docs/PHASE16.md`](docs/PHASE16.md) — screenshots, architecture doc, deployment guide, licence audit
+- [`docs/PHASE15.md`](docs/PHASE15.md) — performance, maintainability, test quality and production hardening
+- [`docs/PHASE14.md`](docs/PHASE14.md) — security review: findings, fixes and new limits
+- [`docs/PHASE13_1_REVIEW.md`](docs/PHASE13_1_REVIEW.md) — Phase 13.1 stabilization review
+- [`docs/PHASE13.md`](docs/PHASE13.md) — browser tests in CI, coverage, and the every-phase review
+- [`docs/PHASE12.md`](docs/PHASE12.md) — leaderboard, public profiles and avatars
+- [`docs/PHASE11.md`](docs/PHASE11.md) — spectators, chat, draws, resignation and rematch
+- [`docs/PHASE10.md`](docs/PHASE10.md) — computer opponent and search design
+- [`docs/PHASE9.md`](docs/PHASE9.md) — game history, replay and PGN
+- [`docs/PHASE8.md`](docs/PHASE8.md) — matchmaking and ratings
+- [`docs/PHASE7.md`](docs/PHASE7.md) — persistent clocks and opening deadlines
+- [`docs/SIMPLIFY.md`](docs/SIMPLIFY.md) — post-Phase 12 cleanup
+- [`docs/THEMES.md`](docs/THEMES.md) — how themes, piece sets and effects work, and how to add one
+- [`docs/OUTCOME_MUSIC.md`](docs/OUTCOME_MUSIC.md) — outcome music and how to use your own clips
 
 **Engineering write-ups**
 
@@ -194,4 +240,4 @@ Built with AI coding assistants. I designed the phase plan, set the requirements
 
 ---
 
-**Created by Kevin Plaza** · Computer Science student · Work in progress
+**Created by Kevin Plaza** · Computer Science student

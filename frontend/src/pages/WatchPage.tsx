@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Navigate, useParams } from "react-router-dom";
 import { z } from "zod";
 import { openGameSocket } from "../api/gameSocket";
@@ -51,6 +51,7 @@ function WatchRoom({ id, watchKey }: { id: string; watchKey: string | null }) {
   const [connection, setConnection] = useState("Connecting…");
   const [invalid, setInvalid] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const invalidHeading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     if (!watchKey || !z.uuid().safeParse(id).success) { setInvalid(true); forgetWatchKey(id); return; }
@@ -78,8 +79,13 @@ function WatchRoom({ id, watchKey }: { id: string; watchKey: string | null }) {
     });
   }, [id, watchKey, session]);
 
+  // The invalid view replaces the focused "Watching game" heading; focus its own instead of leaving it on <body>.
+  useEffect(() => {
+    if (invalid && document.activeElement === document.body) invalidHeading.current?.focus();
+  }, [invalid]);
+
   if (invalid) return <section className="practice page-width">
-    <h1 tabIndex={-1}>Watch a game</h1>
+    <h1 tabIndex={-1} ref={invalidHeading}>Watch a game</h1>
     <p className="error-banner" role="alert">{INVALID}</p>
     <p className="board-hint">Ask a player for a new link.</p>
   </section>;

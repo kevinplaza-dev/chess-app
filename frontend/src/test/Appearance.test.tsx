@@ -205,6 +205,17 @@ describe("AppearancePage", () => {
     }
     expect(screen.getByRole("link", { name: "Try a move in Practice" })).toHaveAttribute("href", "/practice");
   });
+  it("links each piece set's shipped notice instead of a repository file", () => {
+    mockMotion(false);
+    renderPage();
+    const notices: [string, string][] = [["Staunton", "staunton"], ["Outline", "outline"], ["Bold", "bold"], ["Warm", "warm"]];
+    for (const [name, id] of notices) {
+      const link = screen.getByRole("link", { name });
+      expect(link).toHaveAttribute("href", `/licenses/pieces-${id}.txt`);
+      expect(link).toHaveClass("text-link");
+    }
+    expect(screen.queryByText(/THIRD_PARTY_NOTICES/)).not.toBeInTheDocument();
+  });
 });
 
 describe("Piece", () => {

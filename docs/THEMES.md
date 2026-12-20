@@ -49,7 +49,8 @@ every token and each theme's values.
 1. Use permissively licensed art only (MIT, Apache, BSD, CC0, CC BY). No NC, GPL/AGPL, share-alike or "personal use".
 2. Put the twelve SVGs in `frontend/src/assets/pieces/<id>/` named `wK wQ wR wB wN wP bK bQ bR bB bN bP`.
    Check them for `<script>`, event handlers, `foreignObject` and external links first.
-3. Add its licence or attribution file to the folder, an entry to `pieceSets` in `appearance.ts`,
+3. Add its licence or attribution file to the folder, a copy of it at `frontend/public/licenses/pieces-<id>.txt`
+   (so it ships in the build; `licences.test.ts` checks), an entry to `pieceSets` in `appearance.ts`,
    and a section to `THIRD_PARTY_NOTICES.md`.
 
 `Piece.tsx` finds the files with `import.meta.glob`. Vite inlines small SVGs as data URLs and

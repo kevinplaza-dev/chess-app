@@ -133,6 +133,7 @@ it("moves focus to the heading after keyboard navigation between auth pages", as
 it.each([
   ["😀".repeat(6), "at least 12 characters"],
   ["😀".repeat(19), "too long"],
+  ["a".repeat(80), "too long"],
 ])("validates Unicode passwords by characters and encoded size", async (password, message) => {
   const fetchMock = mockServer();
   renderApp("/register");

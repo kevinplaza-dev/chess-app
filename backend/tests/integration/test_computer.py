@@ -206,7 +206,10 @@ def test_duplicate_and_out_of_turn_requests_during_search(
         ws.send_json(move(0, "g1f3"))
         assert ws.receive_json()["type"] == "error"
         state(ws, 2)
-    assert calls == [ComputerTurn(UUID(game_id), 1, Position.start().play("e2e4").fen(), 1)]
+    ((user_id,),) = execute("SELECT white_user_id FROM games")
+    assert calls == [
+        ComputerTurn(UUID(game_id), 1, Position.start().play("e2e4").fen(), 1, user_id)
+    ]
     assert execute("SELECT count(*) FROM moves") == [(2,)]
 
 
@@ -244,7 +247,8 @@ def test_commit_revalidates_job_and_allows_only_one_concurrent_writer(
     token = player(auth_client, "alice")
     game_id = create(auth_client, token)
     computer = auth_client.app.state.computer_player
-    turn = ComputerTurn(UUID(game_id), 0, START_FEN, 1)
+    ((user_id,),) = execute("SELECT white_user_id FROM games")
+    turn = ComputerTurn(UUID(game_id), 0, START_FEN, 1, user_id)
     assert auth_client.portal is not None
     commit = computer.commit
     assert auth_client.portal.call(commit, turn, "e2e4") is False  # Human's turn
@@ -321,7 +325,8 @@ def test_no_computer_move_after_game_has_ended(auth_client: TestClient) -> None:
         "UPDATE games SET black_user_id=white_user_id, white_user_id=NULL, status='aborted', "
         "termination='aborted', ended_at=clock_timestamp()"
     )
-    turn = ComputerTurn(UUID(game_id), 0, START_FEN, 1)
+    ((user_id,),) = execute("SELECT black_user_id FROM games")
+    turn = ComputerTurn(UUID(game_id), 0, START_FEN, 1, user_id)
     assert auth_client.portal is not None
     assert (
         auth_client.portal.call(auth_client.app.state.computer_player.commit, turn, "e2e4") is False

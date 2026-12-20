@@ -49,7 +49,7 @@ that the current snapshot is ready for production deployment.
 | 12 | Leaderboard and profile pages | Done — PHASE12.md |
 | 13 | Frontend tests, backend integration tests, Playwright in CI, every-phase review | Done — PHASE13.md |
 | 13.1 | Stabilization review of Phase 13 and fixes | Done — PHASE13_1_REVIEW.md |
-| 14 | Security review and fixes | Pending |
+| 14 | Security review and fixes | Done — PHASE14.md |
 | 15 | Performance review and refactoring | Pending |
 | 16 | README, Mermaid architecture diagram, setup and Render deployment guides | Pending |
 
@@ -119,5 +119,7 @@ internal _apply transitions while preserving external input validation.
 - **Phase 11** added resignation and a disconnect-forfeit timer for rated
   games (60 s by default, see PHASE11.md). A player who reconnects before the
   deadline can continue the game.
-- **Phase 14** will limit repeat pairings between the same two accounts and add
-  a cooldown for repeated first-move aborts.
+- **Phase 14** stopped the queue pairing two accounts after `REPEAT_PAIR_LIMIT`
+  (3) rated games within `REPEAT_PAIR_WINDOW_HOURS` (24), and paused rated
+  search after `ABORT_LIMIT` (3) first-move aborts within
+  `ABORT_WINDOW_MINUTES` (15) (see PHASE14.md).
