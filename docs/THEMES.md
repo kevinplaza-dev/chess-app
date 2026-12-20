@@ -62,6 +62,8 @@ Effects run only when **both** `data-effects="on"` and `prefers-reduced-motion: 
 Under `reduce`, a global rule sets `animation: none`, and the piece slide in `Chessboard.tsx` checks
 `motionAllowed()` before calling `element.animate`. Pieces the player dragged do not slide again, and
 read-only replays never slide. Animate only `transform`, `opacity`, `filter` or `--fx-angle`.
+One exception: the Nitro username gradient (`fx-name`) animates `background-position`, which repaints
+the header name every frame; don't copy it into new effects.
 
 ## Checking contrast
 
