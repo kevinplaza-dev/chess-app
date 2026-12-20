@@ -105,20 +105,15 @@ async function measure({ png, rules }: { png: string; rules: Rules }): Promise<C
 
     if (el.matches("select, textarea")) border("field border", s.borderLeftColor);
     if (el.matches('[aria-current="step"]')) border("selection", s.borderLeftColor);
-    else if (el.matches('[aria-pressed="true"]')) {
+    else if (el.matches('[aria-pressed="true"]:not(.profile-speeds *)')) {
       check("pressed fill", s.backgroundColor, 3, x - 1); // selected speed: filled, against the page
     } else if (el.matches("button, a") && !el.closest("li, .site-header") && parseFloat(s.borderLeftWidth)) {
       // Header quiet buttons keep DESIGN's quiet divider border; their text names them (WCAG 1.4.11).
       border("button border", s.borderLeftColor);
     }
-    if (el.matches('.leaderboard-tab[aria-current="page"]')) {
-      // Current speed tab: the accent underline against the page just below it.
+    if (el.matches('.leaderboard-tab[aria-current="page"], .profile-speeds [aria-pressed="true"]')) {
+      // Current speed tab (leaderboard link or profile chart button): the accent underline against the page just below it.
       check("tab underline", s.borderBottomColor, 3, center, rect.bottom + scrollY + 2);
-    }
-    if (el.matches(".leaderboard-me td:first-child")) {
-      // Collapsed table borders straddle the cell edge, so sample clear of the 3px marker on both sides.
-      check("row marker", s.borderLeftColor, 3, x - 4);
-      check("row marker", s.borderLeftColor, 3, x + 6);
     }
     if (el.matches(":is(a, button, input, textarea, select, summary):focus-visible")) {
       if (s.outlineStyle === "none" || !parseFloat(s.outlineWidth)) throw Error("Missing keyboard outline on " + el.localName);

@@ -84,7 +84,7 @@ export function AvatarEditor({ session, hasAvatar, onChanged }: Props) {
     </div>
     {error && <p id={errorId} className="error-banner" role="alert">{error}</p>}
     <div className="avatar-editor-actions">
-      <button type="button" className="button-primary" disabled={!picked || busy !== null}
+      <button type="button" className={picked ? "button-primary" : "button-quiet"} disabled={!picked || busy !== null}
         aria-busy={busy === "upload"} onClick={() => void run("upload")}>
         {busy === "upload" ? "Uploading…" : "Upload"}
       </button>

@@ -10,7 +10,7 @@ import { errorMessage } from "../auth/session";
 import { Avatar } from "../components/Avatar";
 import { AvatarEditor } from "../components/AvatarEditor";
 import { RatingChart } from "../components/RatingChart";
-import { monthYear, mostPlayedSpeed, Provisional, shortDate } from "../components/ratings";
+import { monthYear, mostPlayedSpeed, Provisional, shortDate, SPEED_ICONS } from "../components/ratings";
 
 const OUTCOME: Record<RecentGame["outcome"], string> = { win: "Win", loss: "Loss", draw: "Draw" };
 
@@ -23,9 +23,8 @@ function ratingChange(game: RecentGame): string {
 /** One speed in the ratings list. With no games the stored 1200 is only a starting point, so show no number. */
 function RatingRow({ rating }: { rating: ProfileRating }) {
   const label = speedLabel(rating.speed);
-  if (rating.games === 0) return <li>
+  if (rating.games === 0) return <li className="profile-rating-empty">
     <h3>{label}</h3>
-    <strong className="profile-rating-value" aria-hidden="true">—</strong>
     <p className="profile-muted">No rated games yet</p>
   </li>;
   return <li>
@@ -39,7 +38,7 @@ function RatingRow({ rating }: { rating: ProfileRating }) {
         <Link to={`/leaderboard?speed=${rating.speed}`}
           aria-label={`Rank ${rating.rank}. Open the ${label} leaderboard`}>#{rating.rank}</Link>}</dd></div>
       <div><dt>Record</dt><dd>{rating.wins} W · {rating.losses} L · {rating.draws} D</dd></div>
-      <div><dt>Wins</dt><dd>{Math.round((rating.wins / rating.games) * 100)}%</dd></div>
+      <div><dt>Win rate</dt><dd>{Math.round((rating.wins / rating.games) * 100)}%</dd></div>
     </dl>
   </li>;
 }
@@ -101,6 +100,7 @@ export function ProfilePage() {
   if (raw !== username) return <Navigate replace to={`/players/${username}`} />;
 
   const points = history?.key === historyKey ? history.points : null;
+  const unrated = profile?.ratings.every(rating => rating.games === 0) ?? false;
   const chartError = historyError?.key === historyKey ? historyError.message : null;
 
   // One header for every state, so the h1 exists on the first render (the layout focuses it on navigation)
@@ -115,18 +115,14 @@ export function ProfilePage() {
     </header>
 
     {notFound ? <>
-      <p className="profile-muted">There's no player called @{username}. Check the spelling, or browse the leaderboard.</p>
+      <p className="profile-muted profile-not-found">No player is called @{username}. Check the spelling.</p>
       <Link className="text-link" to="/leaderboard">Browse the leaderboard</Link>
     </> : failed ? <div className="profile-feedback">
       <p className="error-banner" role="alert">We couldn't load this profile. {failed.message}</p>
       <button type="button" className="button-quiet" onClick={() => setVersion(value => value + 1)}>Retry</button>
     </div> : !profile ? <p className="profile-feedback" role="status">Loading profile…</p> : <>
-      {profile.is_me && <AvatarEditor session={session} hasAvatar={profile.avatar_key !== null}
-        onChanged={() => setVersion(value => value + 1)} />}
-
       <section className="profile-section" aria-labelledby="profile-ratings">
         <h2 id="profile-ratings">Ratings</h2>
-        <p className="profile-muted">A separate rating for each pace of play.</p>
         <ul className="profile-ratings">{SPEEDS.map(name => {
           const rating = profile.ratings.find(entry => entry.speed === name);
           return rating ? <RatingRow key={name} rating={rating} /> : null;
@@ -135,10 +131,16 @@ export function ProfilePage() {
 
       <section className="profile-section" aria-labelledby="profile-history">
         <h2 id="profile-history">Rating history</h2>
-        <div className="profile-speeds" role="group" aria-label="Speed">
-          {SPEEDS.map(name => <button key={name} type="button" className="button-quiet" aria-pressed={name === speed}
-            onClick={() => setChosenSpeed({ username, speed: name })}>{speedLabel(name)}</button>)}
-        </div>
+        {/* With no rated games at all there's nothing to switch between: the chart's empty line is enough. */}
+        {!unrated && <div className="profile-speeds" role="group" aria-label="Speed">
+          {SPEEDS.map(name => {
+            const Icon = SPEED_ICONS[name];
+            return <button key={name} type="button" aria-pressed={name === speed}
+              onClick={() => setChosenSpeed({ username, speed: name })}>
+              <Icon size={20} aria-hidden="true" />{speedLabel(name)}
+            </button>;
+          })}
+        </div>}
         {chartError ? <div className="profile-feedback">
           <p className="error-banner" role="alert">{chartError}</p>
           <button type="button" className="button-quiet" onClick={() => setHistoryRetry(value => value + 1)}>Retry</button>
@@ -148,8 +150,11 @@ export function ProfilePage() {
 
       <section className="profile-section" aria-labelledby="profile-games">
         <h2 id="profile-games">Recent games</h2>
-        {profile.recent_games.length === 0 ? <p className="profile-empty">{profile.is_me
-          ? "You haven't finished a rated game yet." : `@${profile.username} hasn't finished a rated game yet.`}</p>
+        {profile.recent_games.length === 0 ? <div className="profile-empty">
+          <p>{profile.is_me ? "You haven't finished a rated game yet."
+            : `@${profile.username} hasn't finished a rated game yet.`}</p>
+          {profile.is_me && <Link className="button-quiet" to="/play">Find a rated game</Link>}
+        </div>
           : <ul className="profile-games">{profile.recent_games.map(game => <li key={game.id}>
             <div className="profile-game-opponent">
               <Avatar username={game.opponent} avatarKey={game.opponent_avatar_key} size="sm" decorative />
@@ -169,6 +174,9 @@ export function ProfilePage() {
               aria-label={`Replay game against ${game.opponent}`}>Replay</Link>}
           </li>)}</ul>}
       </section>
+
+      {profile.is_me && <AvatarEditor session={session} hasAvatar={profile.avatar_key !== null}
+        onChanged={() => setVersion(value => value + 1)} />}
     </>}
   </section>;
 }

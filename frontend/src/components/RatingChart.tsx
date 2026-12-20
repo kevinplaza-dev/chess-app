@@ -17,7 +17,9 @@ export function chartSummary(speed: Speed, points: readonly RatingPoint[]): stri
 
 /** Static line chart of rating after each rated game (oldest first), plus a data table. */
 export function RatingChart({ speed, points }: { speed: Speed; points: readonly RatingPoint[] }) {
-  if (points.length === 0) return <p className="profile-empty">No rated {speed} games yet</p>;
+  const first = points[0];
+  const last = points[points.length - 1];
+  if (!first || !last) return <p className="profile-empty">No rated {speed} games yet</p>;
   const ratings = points.map(point => point.rating);
   const min = Math.min(...ratings);
   const max = Math.max(...ratings);
@@ -40,6 +42,9 @@ export function RatingChart({ speed, points }: { speed: Speed; points: readonly 
           points={points.length === 1 ? `${WIDTH / 2 - 12},${HEIGHT / 2} ${WIDTH / 2 + 12},${HEIGHT / 2}` : line}
           strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
       </svg>
+      <div className="rating-chart-dates" aria-hidden="true">
+        <span>{shortDate(first.at)}</span>{points.length > 1 && <span>{shortDate(last.at)}</span>}
+      </div>
     </div>
     <p className="rating-chart-summary">{summary}.</p>
     <details className="rating-chart-data">

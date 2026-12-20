@@ -136,6 +136,9 @@ it("shows empty states for a player without games", async () => {
   expect(await screen.findByText("No rated blitz games yet")).toBeVisible();
   expect(screen.getByText("@ada hasn't finished a rated game yet.")).toBeVisible();
   expect(screen.getAllByText("No rated games yet")).toHaveLength(3);
+  // Nothing to switch between yet, and only your own profile offers a way to start.
+  expect(screen.queryByRole("group", { name: "Speed" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Find a rated game" })).toBeNull();
 });
 
 it("redirects mixed-case usernames to the lowercase URL", async () => {
@@ -171,6 +174,7 @@ it("offers the avatar editor on your own profile, then reloads the user and prof
   page("/players/kevin");
   expect(await screen.findByRole("heading", { name: "Avatar" })).toBeVisible();
   expect(screen.getByText("You haven't finished a rated game yet.")).toBeVisible();
+  expect(screen.getByRole("link", { name: "Find a rated game" })).toHaveAttribute("href", "/play");
   expect(screen.queryByRole("button", { name: "Remove" })).toBeNull();
   const profileLoads = () => authorized.mock.calls.filter(([path]) => path === "/users/kevin").length;
   expect(profileLoads()).toBe(1);

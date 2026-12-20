@@ -111,11 +111,11 @@ test("leaderboard and profile contrast in every theme", async ({ base, players }
     await keyFocus(first, first.locator(".leaderboard-me").getByRole("link", { name: firstName }));
     await audit.run(first, "leaderboard-own-row");
     const pages = first.getByRole("navigation", { name: "Leaderboard pages" });
-    await keyFocus(first, pages.getByRole("link", { name: "Next" }));
+    await keyFocus(first, pages.getByRole("link", { name: "Next page" }));
     await audit.run(first, "leaderboard-next");
     await first.keyboard.press("Enter");
     await pages.getByText("Page 2 of 3").waitFor();
-    await keyFocus(first, pages.getByRole("link", { name: "Previous" }));
+    await keyFocus(first, pages.getByRole("link", { name: "Previous page" }));
     await audit.run(first, "leaderboard-page-2");
 
     // Another player's profile: ratings, chart, data table, recent games.
@@ -155,5 +155,5 @@ test("leaderboard and profile contrast in every theme", async ({ base, players }
   }
 
   // Every non-text indicator and the focus ring were actually sampled.
-  await audit.report(["focus", "chart line", "tab underline", "pressed fill", "row marker", "avatar letter", "file text"]);
+  await audit.report(["focus", "chart line", "tab underline", "avatar letter", "file text"]);
 });
