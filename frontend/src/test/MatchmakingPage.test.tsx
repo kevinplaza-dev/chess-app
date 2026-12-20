@@ -92,7 +92,7 @@ it("cancels the active ticket when navigating away from the lobby", async () => 
   authorized.mockResolvedValueOnce(queued);
   renderLobby();
   await screen.findByRole("heading", { name: "Searching for an opponent" });
-  await userEvent.click(screen.getByRole("link", { name: "Create a private room" }));
+  await userEvent.click(screen.getByRole("link", { name: "start a private game" }));
   expect(screen.getByRole("heading", { name: "Private rooms" })).toBeVisible();
   expect(deleteOnExit).toHaveBeenCalledExactlyOnceWith(`/matchmaking/${ticket}`, user.id);
 });
@@ -103,7 +103,7 @@ it("cancels a ticket returned by a join that finishes after navigation", async (
   renderLobby();
   await userEvent.click(await screen.findByRole("button", { name: "Find opponent" }));
   expect(screen.getByRole("button", { name: "Joining…" })).toBeDisabled();
-  await userEvent.click(screen.getByRole("link", { name: "Create a private room" }));
+  await userEvent.click(screen.getByRole("link", { name: "start a private game" }));
   expect(deleteOnExit).not.toHaveBeenCalled();
   await act(async () => { join.resolve(queued); });
   expect(deleteOnExit).toHaveBeenCalledExactlyOnceWith(`/matchmaking/${ticket}`, user.id);
@@ -139,7 +139,7 @@ describe("lobby states", () => {
     renderLobby();
     expect(screen.getByRole("heading", { name: "Rated play" })).toBeVisible();
     expect(screen.getByRole("link", { name: "Sign in to play" })).toHaveAttribute("href", "/login");
-    expect(screen.getByRole("link", { name: "Play computer" })).toHaveAttribute("href", "/games");
+    expect(screen.getByRole("link", { name: "Play the computer" })).toHaveAttribute("href", "/games");
     expect(authorized).not.toHaveBeenCalled();
   });
 

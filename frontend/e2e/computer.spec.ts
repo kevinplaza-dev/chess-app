@@ -19,7 +19,7 @@ test("computer games by keyboard", async ({ page, context, base }, testInfo) => 
   async function start(white: boolean, scheme: "light" | "dark") {
     await page.goto("/play");
     await page.getByRole("button", { name: "Find opponent" }).waitFor();
-    await activate(page, page.getByRole("link", { name: /play computer/i }), keys);
+    await activate(page, page.getByRole("link", { name: /play the computer/i }), keys);
     await page.waitForURL(`${base}/games`);
     const difficulty = page.getByRole("combobox", { name: "Difficulty" });
     const color = page.getByRole("combobox", { name: "Play as" });

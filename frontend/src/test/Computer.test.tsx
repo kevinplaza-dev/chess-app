@@ -28,7 +28,7 @@ it("reaches computer setup from Play and keeps rated and private play available"
   session.authorized.mockResolvedValueOnce({ state: "idle" });
   setup("/play");
   expect(await screen.findByRole("button", { name: "Find opponent" })).toBeEnabled();
-  await userEvent.click(screen.getByRole("link", { name: /play computer/i }));
+  await userEvent.click(screen.getByRole("link", { name: /play the computer/i }));
   const difficulty = screen.getByRole("combobox", { name: "Difficulty" });
   const side = screen.getByRole("combobox", { name: "Play as" });
   expect(within(difficulty).getAllByRole("option").map(o => o.textContent)).toEqual(["Easy", "Medium", "Hard"]);

@@ -62,10 +62,7 @@ export function LeaderboardPage() {
   const totalPages = data ? Math.min(MAX_PAGE, Math.max(1, Math.ceil(data.total / data.page_size))) : 1;
 
   return <section className="leaderboard-page page-width">
-    <div className="leaderboard-heading">
-      <h1 tabIndex={-1}>Leaderboard</h1>
-      <p>Rated games between players. Ratings marked ? are provisional (fewer than 5 games).</p>
-    </div>
+    <h1 className="leaderboard-heading" tabIndex={-1}>Leaderboard</h1>
 
     <nav className="leaderboard-tabs" aria-label="Speed">
       {SPEEDS.map((name) => {
@@ -98,7 +95,7 @@ export function LeaderboardPage() {
       : data.items.length === 0 ? <div className="leaderboard-empty">
         {data.total === 0 ? <>
           <h2>No rated {speed} games yet</h2>
-          <p>Finish a rated {speed} game to put your name on the board.</p>
+          <p>Finish a rated {speed} game to appear here.</p>
           <Link className="button-quiet" to="/play">Find a rated game</Link>
         </> : <>
           <h2>No players on this page</h2>
@@ -130,13 +127,16 @@ export function LeaderboardPage() {
             </td>
           </tr>;
         })}</tbody>
-      </table></div>}
+      </table>
+      {(data.items.some((row) => row.provisional) || data.me?.provisional) &&
+        <p className="leaderboard-note">A ? marks a provisional rating: fewer than 5 rated games.</p>}
+      </div>}
 
     {!error && data && data.items.length > 0 && <nav className="leaderboard-pagination" aria-label="Leaderboard pages">
-      <PageLink to={pageLink(speed, Math.max(1, page - 1))} enabled={!loading && page > 1}>Previous</PageLink>
+      <PageLink to={pageLink(speed, Math.max(1, page - 1))} enabled={!loading && page > 1}>Previous page</PageLink>
       <span aria-live="polite">{loading ? `Loading page ${page}…` : `Page ${page} of ${totalPages}`}</span>
       <PageLink to={pageLink(speed, Math.min(MAX_PAGE, page + 1))}
-        enabled={!loading && data.has_more && page < MAX_PAGE}>Next</PageLink>
+        enabled={!loading && data.has_more && page < MAX_PAGE}>Next page</PageLink>
     </nav>}
   </section>;
 }

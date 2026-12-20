@@ -177,15 +177,17 @@ function Lobby({ session, user }: { session: AuthSession; user: User }) {
       </button>
     </> : <form className="room-form" onSubmit={join}>
       {notice && <p role="status">{notice}</p>}
-      <label htmlFor="rated-time-control">Time control</label>
-      <select className="field" id="rated-time-control" value={control} disabled={action !== null}
-        aria-describedby={ratingText ? "lobby-rating" : undefined}
-        onChange={event => setControl(timeControlSchema.parse(event.target.value))}>
-        {Object.entries(timeControls).map(([value, { label }]) =>
-          <option key={value} value={value}>{label}</option>
-        )}
-      </select>
-      {ratingText && <p id="lobby-rating" className="board-hint">{ratingText}</p>}
+      <div className="field-group">
+        <label htmlFor="rated-time-control">Time control</label>
+        <select className="field" id="rated-time-control" value={control} disabled={action !== null}
+          aria-describedby={ratingText ? "lobby-rating" : undefined}
+          onChange={event => setControl(timeControlSchema.parse(event.target.value))}>
+          {Object.entries(timeControls).map(([value, { label }]) =>
+            <option key={value} value={value}>{label}</option>
+          )}
+        </select>
+        {ratingText && <p id="lobby-rating" className="field-hint">{ratingText}</p>}
+      </div>
       <button className="button-primary" disabled={action !== null}>
         {action === "join" ? "Joining…" : "Find opponent"}
       </button>
@@ -196,13 +198,13 @@ function Lobby({ session, user }: { session: AuthSession; user: User }) {
 export function MatchmakingPage() {
   const { user, status, session } = useAuth();
   if (status === "loading" || status === "error") return <SessionStatus />;
-  return <section className="practice page-width">
-    <div className="practice-heading"><h1 tabIndex={-1}>Rated play</h1></div>
-    <p className="matchmaking-intro">Choose a time control and we’ll pair you with a player near your rating.</p>
+  return <section className="matchmaking-page page-width">
+    <h1 tabIndex={-1}>Rated play</h1>
+    <p className="matchmaking-intro">We pair you with a player near your rating.</p>
     {user ? <Lobby key={user.id} session={session} user={user} /> : <Link className="button-primary" to="/login">Sign in to play</Link>}
     <p className="matchmaking-alternative">
-      <Link className="text-link" to="/games">Play computer</Link>
-      <Link className="text-link" to="/games">Create a private room</Link>
+      Unrated instead? <Link className="text-link" to="/games">Play the computer</Link> or <Link className="text-link"
+        to="/games">start a private game</Link>.
     </p>
   </section>;
 }

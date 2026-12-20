@@ -50,6 +50,8 @@ it("renders ranked rows with shared ranks for ties, provisional marks and profil
   expect(within(rows[0]!).getByText("1650")).toBeVisible();
   expect(rows[2]).toHaveTextContent("1450? provisional");
   expect(rows[1]).not.toHaveTextContent("provisional");
+  // The ? is explained only when a provisional rating is on screen.
+  expect(screen.getByText("A ? marks a provisional rating: fewer than 5 rated games.")).toBeVisible();
   expect(within(rows[0]!).getByText("8 wins, 3 losses, 1 draws")).toBeInTheDocument();
   expect(authorized).toHaveBeenCalledExactlyOnceWith("/leaderboard?speed=blitz&page=1", leaderboardSchema);
 });
@@ -86,14 +88,14 @@ it("paginates with Previous/Next links and announces the page", async () => {
   page("/leaderboard?speed=blitz&page=1");
   expect(await screen.findByText("Page 1 of 3")).toHaveAttribute("aria-live", "polite");
   // On page 1 Previous stays in place but is unavailable.
-  expect(screen.getByRole("link", { name: "Previous" })).toHaveAttribute("aria-disabled", "true");
-  await userEvent.click(screen.getByRole("link", { name: "Previous" }));
+  expect(screen.getByRole("link", { name: "Previous page" })).toHaveAttribute("aria-disabled", "true");
+  await userEvent.click(screen.getByRole("link", { name: "Previous page" }));
   expect(where()).toBe("/leaderboard?speed=blitz&page=1");
-  await userEvent.click(screen.getByRole("link", { name: "Next" }));
+  await userEvent.click(screen.getByRole("link", { name: "Next page" }));
   expect(await screen.findByText("Page 2 of 3")).toBeVisible();
   expect(where()).toBe("/leaderboard?speed=blitz&page=2");
   expect(authorized).toHaveBeenLastCalledWith("/leaderboard?speed=blitz&page=2", leaderboardSchema);
-  await userEvent.click(screen.getByRole("link", { name: "Previous" }));
+  await userEvent.click(screen.getByRole("link", { name: "Previous page" }));
   expect(await screen.findByText("Page 1 of 3")).toBeVisible();
   expect(where()).toBe("/leaderboard?speed=blitz&page=1");
 });
@@ -104,7 +106,7 @@ it("keeps the table and focused pagination link mounted while the next page load
     .mockReturnValueOnce(reply.promise);
   page("/leaderboard?speed=blitz&page=1");
   await screen.findByText("Page 1 of 3");
-  const next = screen.getByRole("link", { name: "Next" });
+  const next = screen.getByRole("link", { name: "Next page" });
   await userEvent.click(next);
   expect(next).toHaveFocus();
   // While loading: the previous rows stay (busy), Next is the same element but unavailable.
@@ -114,7 +116,7 @@ it("keeps the table and focused pagination link mounted while the next page load
   await act(async () => { reply.resolve(board({ page: 2, total: 60, has_more: true, items: [row(26, "zed", 1100)] })); });
   expect(await screen.findByText("Page 2 of 3")).toBeVisible();
   expect(screen.getByRole("table", { name: "Blitz leaderboard, page 2" })).toHaveAttribute("class", "leaderboard-table");
-  expect(screen.getByRole("link", { name: "Next" })).toBe(next);
+  expect(screen.getByRole("link", { name: "Next page" })).toBe(next);
   expect(next).toHaveFocus();
   expect(next).not.toHaveAttribute("aria-disabled");
 });
@@ -156,7 +158,7 @@ it("shows the rank without Show my row when the row is past the last page", asyn
   expect(screen.getByText("The leaderboard lists the top 25,000 places, so your row is not shown.")).toBeVisible();
   // The page count stops at the last reachable page, matching the unavailable Next link.
   expect(screen.getByText("Page 1000 of 1000")).toBeVisible();
-  expect(screen.getByRole("link", { name: "Next" })).toHaveAttribute("aria-disabled", "true");
+  expect(screen.getByRole("link", { name: "Next page" })).toHaveAttribute("aria-disabled", "true");
 });
 
 it("accepts a missing page for the viewer's row but never one past the last page", () => {
