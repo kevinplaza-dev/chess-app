@@ -81,9 +81,9 @@ export function Chessboard({ state, flipped, busy, lastMove, onMove, readOnly = 
     board.current?.querySelector<HTMLButtonElement>(`[data-square="${name}"]`)?.focus();
   }
   function start(event: PointerEvent<HTMLButtonElement>, name: string, piece: string) {
+    moved.current = false;
     if (locked || event.isPrimary === false || event.button !== 0 || !state.legal_moves.some(m => m.startsWith(name))) return;
     origin.current = { source: name, x: event.clientX, y: event.clientY, piece };
-    moved.current = false;
     event.currentTarget.setPointerCapture(event.pointerId);
   }
   function moving(event: PointerEvent<HTMLButtonElement>) {

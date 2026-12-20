@@ -133,6 +133,19 @@ describe("Chessboard locking", () => {
     expect(onMove).toHaveBeenCalledExactlyOnceWith("g1f3");
   });
 
+  it("does not swallow the first tap after a drag that produced no click", () => {
+    const { onMove } = board();
+    Object.defineProperty(document, "elementFromPoint", { configurable: true, value: () => square("e5") });
+    fireEvent.pointerDown(square("e2"), { button: 0, clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(square("e2"), { clientX: 10, clientY: 60 });
+    fireEvent.pointerUp(square("e2"), { clientX: 10, clientY: 60 });
+    // A touch drag fires no click; the next tap lands on a square with no moves of its own.
+    fireEvent.pointerDown(square("e4"), { button: 0, clientX: 10, clientY: 40 });
+    fireEvent.pointerUp(square("e4"), { button: 0, clientX: 10, clientY: 40 });
+    fireEvent.click(square("e4"));
+    expect(onMove).toHaveBeenCalledExactlyOnceWith("e2e4");
+  });
+
   it("forgets a drag when the pointer capture is lost", () => {
     const { onMove } = board();
     Object.defineProperty(document, "elementFromPoint", { configurable: true, value: () => square("f3") });
