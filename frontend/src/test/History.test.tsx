@@ -415,3 +415,11 @@ it.each([
   expect(screen.getByRole("heading", { name: heading })).toHaveAttribute("tabindex", "-1");
   expect(screen.getByRole("link", { name: link })).toHaveClass("text-link");
 });
+
+it("hides pagination when there is only one page", async () => {
+  authorized.mockResolvedValueOnce({ items: [row], page: 1, has_more: false });
+  page("/history");
+  await screen.findByRole("table");
+  expect(screen.queryByRole("navigation", { name: "History pages" })).toBeNull();
+});
+

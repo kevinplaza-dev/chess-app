@@ -65,7 +65,7 @@ export function HistoryPage() {
           <td><Link className="history-replay-link" aria-label={`Replay ${game.white} versus ${game.black}`} to={`/history/${game.source}/${game.id}${query}`}>Replay</Link></td>
         </tr>)}</tbody>
       </table></div>}
-    {data && <nav className="history-pagination" aria-label="History pages">
+    {data && (page > 1 || data.has_more) && <nav className="history-pagination" aria-label="History pages">
       <button className="button-quiet" disabled={page === 1} onClick={() => setParams({ source, page: String(page - 1) })}>Previous page</button>
       <span aria-live="polite">Page {page}</span>
       <button className="button-quiet" disabled={!data.has_more || page === 500} onClick={() => setParams({ source, page: String(page + 1) })}>Next page</button>
