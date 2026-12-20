@@ -132,10 +132,11 @@ export function AppearancePage() {
               <span className="radio-mark" aria-hidden="true" />
             </label>)}
           </div>
+          {/* Each row already names the artist and licence, so this line only carries the links. */}
           <p className="piece-credits">
-            Piece art: {licensed.map((set, index) => <span key={set.id}>
-              {index > 0 && "; "}{set.name} by {set.author} (<a className="text-link" href={set.licenseUrl ?? undefined}
-                target="_blank" rel="noreferrer">{set.license}</a>)
+            Licences: {licensed.map((set, index) => <span key={set.id}>
+              {index > 0 && ", "}<a className="text-link" href={set.licenseUrl ?? undefined}
+                target="_blank" rel="noreferrer">{set.license}</a>
             </span>)}. Full notices: {licensed.map((set, index) => <span key={set.id}>
               {index > 0 && ", "}<a className="text-link" href={`/licenses/pieces-${set.id}.txt`}
                 target="_blank" rel="noreferrer">{set.name}</a>
