@@ -28,6 +28,14 @@ test("timed room between two accounts", async ({ players }) => {
   await w.context.setOffline(false);
   await connected(white);
   await move(white, black, "g1", "f3", "Black");
+  // The board leads: both player strips and their clocks stay inside common laptop viewports.
+  for (const [width, height] of [[1470, 830], [1366, 657], [1280, 720], [1920, 1080]] as const) {
+    await white.setViewportSize({ width, height });
+    await white.evaluate(() => window.scrollTo(0, 0));
+    const bounds = await white.locator(".board-column").boundingBox();
+    expect(Boolean(bounds && bounds.y >= 0 && bounds.y + bounds.height <= height),
+      `Board and both player strips must fit ${width}x${height}: ${JSON.stringify(bounds)}`).toBe(true);
+  }
   for (const [width, height] of [[1280, 720], [390, 844], [320, 720]] as const) {
     await white.setViewportSize({ width, height });
     await expectNoHorizontalOverflow(white, `overflow at ${width}x${height}`);
@@ -85,9 +93,9 @@ test("an invitee signing in after the first-move window sees the aborted room", 
   const { host } = await players({ host: "host" });
   const invitee = await register(request, base, "late");
   const room = await createRoom(host.page, invitee.username);
-  await host.page.getByRole("heading", { name: "Game aborted — first move missed" }).waitFor({ timeout: 45_000 });
+  await host.page.getByRole("heading", { name: "Game aborted: no first move in time" }).waitFor({ timeout: 45_000 });
   const page = await (await newContext({ role: "invitee" })).newPage();
   await signInFromRoom(page, room, invitee.email, invitee.password);
-  await page.getByRole("heading", { name: "Game aborted — first move missed" }).waitFor();
+  await page.getByRole("heading", { name: "Game aborted: no first move in time" }).waitFor();
   await expect(button(page, "Resign")).toHaveCount(0);
 });

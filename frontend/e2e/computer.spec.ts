@@ -32,7 +32,7 @@ test("computer games by keyboard", async ({ page, context, base }, testInfo) => 
     await color.selectOption(white ? "w" : "b");
     await expect(color).toHaveValue(white ? "w" : "b");
     await expect(color, "Play as lost focus").toBeFocused();
-    await tab(page.getByRole("button", { name: "Play computer", exact: true }));
+    await tab(page.getByRole("button", { name: "Start game", exact: true }));
     const { width, height } = page.viewportSize()!;
     await checkLayouts(page, testInfo, "setup", [[width, height]], { schemes: [scheme] });
     const created = page.waitForResponse(`${base}/api/v1/games/computer`);

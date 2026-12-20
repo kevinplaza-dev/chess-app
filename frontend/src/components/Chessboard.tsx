@@ -136,7 +136,6 @@ export function Chessboard({ state, flipped, busy, lastMove, onMove, readOnly = 
     </p>}
     <dialog ref={dialog} className="promotion-dialog" aria-labelledby="promotion-title" onCancel={() => setPromotion([])}>
       <h2 id="promotion-title">Promote your pawn</h2>
-      <p>Choose the piece to complete your move.</p>
       <div className="promotion-options">{promotion.map(move => <button key={move} className="button-quiet"
         onClick={() => { cancelPromotion(); setSelected(null); onMove(move); }}>{names[move[4] ?? "q"]}</button>)}</div>
       <button className="button-quiet" onClick={cancelPromotion}>Cancel</button>

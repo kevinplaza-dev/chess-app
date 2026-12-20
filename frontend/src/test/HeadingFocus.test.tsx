@@ -12,7 +12,7 @@ beforeEach(() => {
 afterEach(() => { history.replaceState(null, "", "/"); });
 
 it.each([
-  [`/games/${gameId}`, "Online rooms"],
+  [`/games/${gameId}`, "Game"],
   ["/history", "Game history"],
   ["/history/import", "Import PGN"],
   [`/history/online/${gameId}`, "Game replay"],
@@ -26,7 +26,7 @@ it.each([
 it("focuses the heading of a watch link without a key", async () => {
   mockServer({ signedIn: true });
   renderApp(`/watch/${gameId}`);
-  expect(await screen.findByRole("alert")).toHaveTextContent("This watch link is no longer valid");
+  expect(await screen.findByRole("alert")).toHaveTextContent("This watch link was turned off or replaced.");
   await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Watch a game" })).toHaveFocus());
 });
 
@@ -35,8 +35,8 @@ it("moves focus to the heading when the server rejects a watch key", async () =>
   history.replaceState(null, "", `/watch/${gameId}#k=old-key`);
   renderApp(`/watch/${gameId}`);
   const ws = await FakeSocket.opened();
-  await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Watching game" })).toHaveFocus());
+  await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Watching a game" })).toHaveFocus());
   ws.drop(4403);
-  expect(await screen.findByRole("alert")).toHaveTextContent("This watch link is no longer valid");
+  expect(await screen.findByRole("alert")).toHaveTextContent("This watch link was turned off or replaced.");
   await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Watch a game" })).toHaveFocus());
 });

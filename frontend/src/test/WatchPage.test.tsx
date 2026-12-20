@@ -99,7 +99,7 @@ it.each([1008, 4403])("shows an invalid-link message on close %i and does not re
   await act(async () => { await Promise.resolve(); await Promise.resolve(); });
   expect(sockets).toHaveLength(1);
   sockets[0]?.drop(code);
-  expect(screen.getByText("This watch link is no longer valid")).toBeVisible();
+  expect(screen.getByText("This watch link was turned off or replaced.")).toBeVisible();
   await act(async () => { await vi.advanceTimersByTimeAsync(30000); });
   expect(sockets).toHaveLength(1);
   expect(sessionStorage.length).toBe(0);
@@ -122,7 +122,7 @@ it("keeps the key and retries with backoff when the server is busy (1013)", asyn
   renderWatch();
   await act(async () => { await Promise.resolve(); await Promise.resolve(); });
   sockets[0]?.drop(1013);
-  expect(screen.queryByText("This watch link is no longer valid")).not.toBeInTheDocument();
+  expect(screen.queryByText("This watch link was turned off or replaced.")).not.toBeInTheDocument();
   expect(screen.getByText("Reconnecting…")).toBeVisible();
   await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
   expect(sockets).toHaveLength(2);
@@ -140,7 +140,7 @@ it("treats a malformed key escape as an invalid link instead of crashing", async
   history.replaceState(null, "", `/watch/${gameId}#k=bad%E0%A4%A`);
   renderWatch();
   expect(location.hash).toBe("");
-  expect(screen.getByText("This watch link is no longer valid")).toBeVisible();
+  expect(screen.getByText("This watch link was turned off or replaced.")).toBeVisible();
   expect(sessionStorage.length).toBe(0);
   await act(async () => { await Promise.resolve(); });
   expect(sockets).toHaveLength(0);

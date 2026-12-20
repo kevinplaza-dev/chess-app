@@ -6,11 +6,12 @@ import { useAuth } from "../auth/AuthProvider";
 import { Avatar } from "../components/Avatar";
 import { Chessboard } from "../components/Chessboard";
 import { GameClock } from "../components/GameClock";
+import { MoveList } from "../components/MoveList";
 import { SessionStatus } from "../components/SessionStatus";
 import { isNewer, resultHeading, spectatorStateSchema, type SpectatorState } from "../types/api";
 
 const storageKey = (id: string) => `chess-watch-key:${id}`;
-const INVALID = "This watch link is no longer valid";
+const INVALID = "This watch link was turned off or replaced.";
 
 /**
  * Moves the `#k=` key out of the address bar before anything else runs, so it never reaches
@@ -97,7 +98,8 @@ function WatchRoom({ id, watchKey }: { id: string; watchKey: string | null }) {
     const side = color === "w" ? "White" : "Black";
     return <div className="player-strip">
       {player && <Avatar username={player.username} avatarKey={player.avatar_key} size="sm" decorative />}
-      <div className="game-player"><span>{player?.username ?? side} · {side}</span>
+      <div className="game-player"><span>{player?.username ?? side}</span>
+        {player && <span className="player-rating">{side}</span>}
         {player?.rating != null && <span className="player-rating">{player.rating}</span>}
       </div>
       {state?.clock?.timed && <GameClock color={side}
@@ -105,17 +107,22 @@ function WatchRoom({ id, watchKey }: { id: string; watchKey: string | null }) {
         running={!ended && state.clock.running && state.position.turn === color} receivedAt={state.receivedAt} />}
     </div>;
   }
-  return <section className="practice page-width watch-page">
+  const clockLabel = state?.clock?.timed ? `${state.clock.initial_ms / 60000}+${state.clock.increment_ms / 1000}` : null;
+  const connected = connection === "Connected";
+  return <section className="practice page-width watch-page game-room">
     <div className="practice-heading">
-      <h1 tabIndex={-1}>{state ? `Watching ${state.white.username} vs ${state.black.username}` : "Watching game"}</h1>
-      <span>Spectating</span>
+      <div className="game-title">
+        <h1 tabIndex={-1}>{state ? `Watching ${state.white.username} vs ${state.black.username}` : "Watching a game"}</h1>
+        {clockLabel && <span className="game-meta">{clockLabel}</span>}
+      </div>
+      <span role="status" className={`connection${connected ? "" : " connection-down"}`}>{connection}</span>
     </div>
     {error && <p className="error-banner" role="alert">{error}</p>}
     <div className="board-toolbar"><div role="status">
       {!state ? <h2 className="turn-status">Loading game…</h2> : ended
         ? <><h2 className="turn-status">Game over</h2><p className="watch-result">{resultHeading(state.result, state.status === "aborted" ? "aborted" : state.termination)}</p></>
         : <h2 className="turn-status">{turn} to move</h2>}
-    </div><span role="status">{connection}</span></div>
+    </div></div>
     <div className="practice-layout"><div className="board-column">
       {seat("b")}
       {state && <Chessboard readOnly describedBy="replay-help" busy={false} flipped={false} onMove={() => {}}
@@ -123,12 +130,10 @@ function WatchRoom({ id, watchKey }: { id: string; watchKey: string | null }) {
         // The board shows no move hints for spectators: no legal moves and a non-null ending.
         state={{ ...state.position, legal_moves: [], ending: state.position.ending ?? "spectating" }} />}
       {seat("w")}
-      <p id="replay-help" className="board-hint">Read-only live view. Moves appear as the players make them; you cannot move pieces.</p>
+      <p id="replay-help" className="board-hint keyboard-help">Read-only live view. Moves appear as they are played.</p>
     </div><aside className="board-sidebar">
-      <p>You are watching through a private link. Players’ chat is not shown.</p>
-      <h2>Moves</h2>{state?.moves.length === 0 && <p>No moves yet. White starts.</p>}
-      <ol className="game-moves" aria-label="Move history">{state?.moves.map((move, index) =>
-        <li key={index}>{index % 2 === 0 ? "White" : "Black"}: {move.san}</li>)}</ol>
+      <MoveList moves={state?.moves} />
+      <div className="game-footnotes"><p>The players’ chat is hidden.</p></div>
     </aside></div>
   </section>;
 }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { ChatMessage } from "../types/api";
 
 const MAX_CHARACTERS = 200;
+const NEAR_LIMIT = 40;
 
 type Props = {
   messages: ChatMessage[];
@@ -39,7 +40,10 @@ export function GameChat({ messages, color, opponent, confirmed, sending, error,
   }
 
   return <section className="game-chat" aria-labelledby="chat-title">
-    <h2 id="chat-title">Chat</h2>
+    <div className="chat-head">
+      <h2 id="chat-title">Chat</h2>
+      <label className="chat-mute"><input type="checkbox" checked={muted} onChange={event => setMuted(event.target.checked)} /> Mute opponent</label>
+    </div>
     <div className="chat-log" role="log" aria-label="Chat messages" tabIndex={0}>
       {visible.length === 0
         ? <p className="chat-empty">{muted ? "Opponent muted. Only your messages are shown." : "No messages yet."}</p>
@@ -56,10 +60,10 @@ export function GameChat({ messages, color, opponent, confirmed, sending, error,
           onChange={event => { draftSent.current = false; setDraft(Array.from(event.target.value).slice(0, MAX_CHARACTERS).join("")); }} />
         <button className="button-quiet" type="submit" disabled={blocked || !draft.trim()}>Send</button>
       </div>
-      <p id="chat-count" className="board-hint">{left} characters left</p>
+      {/* The count stays in the field's description; it shows on screen only near the limit. */}
+      <p id="chat-count" className={left <= NEAR_LIMIT ? "board-hint" : "board-hint visually-hidden"}>{left} characters left</p>
       {disabledReason && <p id="chat-disabled" className="board-hint">{disabledReason}</p>}
       {error && <p id="chat-error" className="field-error" role="alert">{error}</p>}
     </form>
-    <label className="chat-mute"><input type="checkbox" checked={muted} onChange={event => setMuted(event.target.checked)} /> Mute opponent</label>
   </section>;
 }

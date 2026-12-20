@@ -18,7 +18,8 @@ describe("GameClock", () => {
     expect(timer).not.toHaveClass("running");
     view.rerender(<GameClock milliseconds={65_000} running receivedAt={performance.now()} color="Black" label="Your clock" />);
     expect(screen.getByRole("timer", { name: "Your clock" })).toHaveClass("running");
-    expect(screen.getByRole("timer")).toHaveTextContent("▶");
+    expect(screen.getByRole("timer")).toHaveTextContent(/^1:05$/);
+    expect(screen.getByRole("timer")).not.toHaveClass("low");
     expect(screen.getByRole("timer")).toHaveAttribute("aria-live", "off");
   });
 
@@ -27,6 +28,7 @@ describe("GameClock", () => {
     render(<GameClock milliseconds={1500} running receivedAt={performance.now()} color="White" />);
     act(() => vi.advanceTimersByTime(5000));
     expect(screen.getByRole("timer")).toHaveTextContent(/0:00$/);
+    expect(screen.getByRole("timer")).toHaveClass("low");
   });
 
   it("does not add time when the snapshot's timestamp is in the future", () => {

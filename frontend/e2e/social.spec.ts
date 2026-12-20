@@ -49,7 +49,7 @@ test("social play: watch links, chat, draws, rematch and presence", async ({ bas
   expect(link.slice(link.indexOf("#"))).toMatch(/^#k=[A-Za-z0-9_-]{43}$/);
   await expect(linkInput).toHaveAttribute("readonly", "");
   await button(white, "Copy").click();
-  await white.getByRole("status").filter({ hasText: /^(Link copied|Copy blocked — select the link)$/ }).waitFor();
+  await white.getByRole("status").filter({ hasText: /^(Link copied|Couldn’t copy\. Select the link and copy it\.)$/ }).waitFor();
   await button(white, "New link").waitFor();
 
   await spectator.goto(link);

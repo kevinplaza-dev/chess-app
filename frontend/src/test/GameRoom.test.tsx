@@ -34,7 +34,7 @@ afterEach(() => { vi.useRealTimers(); });
 it("creates a private room with a normalised opponent name and the chosen clock", async () => {
   authorized.mockResolvedValueOnce({ id: newGameId }).mockResolvedValue({ token: "ticket" });
   renderAt("/games");
-  expect(screen.getByRole("heading", { name: "Create a room" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "New game" })).toBeVisible();
   await userEvent.type(screen.getByLabelText("Opponent’s username"), "Grace_H");
   await userEvent.selectOptions(screen.getByLabelText("Time control"), "3+2");
   await userEvent.click(screen.getByRole("button", { name: "Create game" }));
@@ -66,7 +66,7 @@ it("focuses a room creation error and disables both forms while creating", async
   fireEvent.change(screen.getByLabelText("Opponent’s username"), { target: { value: "nobody" } });
   await userEvent.click(screen.getByRole("button", { name: "Create game" }));
   expect(screen.getByRole("button", { name: "Creating game…" })).toBeDisabled();
-  expect(screen.getByRole("button", { name: "Play computer" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Start game" })).toBeDisabled();
   expect(screen.getByLabelText("Opponent’s username")).toBeDisabled();
   await act(async () => { creating.reject(new ApiError(404, "No player with that username.")); });
   expect(screen.getByRole("alert")).toHaveTextContent("No player with that username.");
@@ -78,7 +78,7 @@ it("focuses a room creation error and disables both forms while creating", async
 it("asks a signed-out visitor to sign in before opening rooms", () => {
   auth.user = null;
   renderAt(`/games/${gameId}`);
-  expect(screen.getByRole("heading", { name: "Online rooms" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Game" })).toBeVisible();
   expect(screen.getByRole("link", { name: "Sign in to play" })).toHaveAttribute("href", "/login");
   expect(sockets).toHaveLength(0);
 });
@@ -193,7 +193,7 @@ it("labels timed games and shows both clocks and the first-move deadline", async
   expect(screen.getByRole("timer", { name: "White time remaining" })).toHaveTextContent("3:00");
   expect(screen.getByRole("timer", { name: "Black time remaining" })).toHaveTextContent("2:55");
   expect(screen.getByRole("timer", { name: "First move deadline" })).toHaveTextContent("0:30");
-  expect(screen.getByText("Clocks keep running while disconnected. Only the server confirms a timeout.")).toBeVisible();
+  expect(screen.getByText("Your clock keeps running while you’re disconnected.")).toBeVisible();
 });
 
 // Chat
@@ -249,7 +249,7 @@ it("asks the player to copy by hand when the clipboard API is unavailable", asyn
   authorized.mockResolvedValueOnce({ key: "secret-key" });
   await userEvent.click(screen.getByRole("button", { name: "Create watch link" }));
   await userEvent.click(screen.getByRole("button", { name: "Copy" }));
-  expect(screen.getByText("Copy blocked — select the link")).toBeVisible();
+  expect(screen.getByText("Couldn’t copy. Select the link and copy it.")).toBeVisible();
 });
 
 // Phase 13.1 review fixes
