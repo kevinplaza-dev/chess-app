@@ -12,7 +12,8 @@ const ratingSchema = z.object({
 export const userSchema = z.object({
   id: z.string().uuid(),
   username: z.string(),
-  email: z.string().email(),
+  // Same rule as the browser's type="email" field; zod's default rejects addresses the backend accepts (a&b@…).
+  email: z.string().email({ pattern: z.regexes.html5Email }),
   avatar_key: z.string().nullable(),
   created_at: z.string().datetime({ offset: true }),
   ratings: z.array(ratingSchema),

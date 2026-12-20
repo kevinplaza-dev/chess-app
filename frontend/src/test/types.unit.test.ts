@@ -81,6 +81,7 @@ describe("schemas", () => {
     ["an empty access token", false, authSchema, { ...authResult, access_token: "" }],
     ["a zero expiry", false, authSchema, { ...authResult, expires_in: 0 }],
     ["an invalid email", false, userSchema, { ...authResult.user, email: "nope" }],
+    ["an email the backend accepts with & in the local part", true, userSchema, { ...authResult.user, email: "a&b@example.com" }],
     ["an invalid created_at", false, userSchema, { ...authResult.user, created_at: "yesterday" }],
   ])("%s → valid: %s", (_name, valid, schema, value) => {
     expect(schema.safeParse(value).success).toBe(valid);
