@@ -139,8 +139,9 @@ the deployment target is still open (see Phase 15 below).
 - **Phase 11** added resignation and a disconnect-forfeit timer for rated
   games (60 s by default, see [PHASE11.md](PHASE11.md)). A player who
   reconnects before the deadline can continue the game. **Status:** done.
-- **Phase 14** will limit repeat pairings between the same two accounts and add
-  a cooldown for repeated first-move aborts. **Status:** open.
+- Limit repeat pairings between the same two accounts and add a cooldown for
+  repeated first-move aborts. **Status:** open; timing is an open decision
+  below.
 
 ## Open backlog for Phases 14–16
 
@@ -226,7 +227,7 @@ own review.
 - **Hard depth.** Hard is set to 5 plies, 1.5 s and 50,000 positions
   (`_LIMITS` in `backend/app/chess/search.py`; [PHASE10.md](PHASE10.md)).
   The position budget is shared across depths, so from the starting position
-  Hard finishes depth 4 only. Either correct PHASE10.md or change the budget
-  (a behaviour change).
+  Hard finishes depth 4 only. PHASE10.md now says so; changing the budget is a
+  behaviour change for Phase 15.
 - **Repeat-pairing limit and abort cooldown.** Build them in Phase 14, or only
   after public launch if abuse is seen.
