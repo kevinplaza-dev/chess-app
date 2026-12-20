@@ -57,6 +57,24 @@ describe("AuthForm validation", () => {
     expect(auth.value.session.register).not.toHaveBeenCalled();
   });
 
+  it("gives an invalid field its error once, not the hint and the error that restates it (A-auth-home #5)", async () => {
+    form("register");
+    await userEvent.type(field(/username/i), "a");
+    await userEvent.type(field(/email/i), "kevin@example.com");
+    await userEvent.type(field(/^password$/i), "short");
+    await userEvent.click(screen.getByRole("button", { name: "Create account" }));
+    expect(field(/username/i)).toHaveAccessibleDescription("Use 3-24 letters, numbers, or underscores.");
+    expect(field(/^password$/i)).toHaveAccessibleDescription("Use at least 12 characters. A passphrase works well.");
+    expect(screen.queryByText("3-24 letters, numbers, or underscores.")).toBeNull();
+    expect(screen.queryByText("At least 12 characters. A passphrase works well.")).toBeNull();
+  });
+
+  it("describes untouched register fields with their hints", () => {
+    form("register");
+    expect(field(/username/i)).toHaveAccessibleDescription("3-24 letters, numbers, or underscores.");
+    expect(field(/^password$/i)).toHaveAccessibleDescription("At least 12 characters. A passphrase works well.");
+  });
+
   it("does not apply the 12-character rule when signing in", async () => {
     form("login");
     await userEvent.type(field(/email/i), "  kevin@example.com ");
@@ -229,6 +247,16 @@ describe("Layout", () => {
     expect(view.container.firstElementChild).toHaveClass("board-shell");
     view.unmount();
     expect(layout("/leaderboard").view.container.firstElementChild).not.toHaveClass("board-shell");
+  });
+
+  it.each([
+    ["/practice", "Practice"], ["/play", "Play"], ["/history", "History"], ["/history/import", "History"],
+  ])("marks %s as the current page on its nav link (A-auth-home #3)", (path, name) => {
+    auth.value.status = "authenticated";
+    auth.value.user = authResult.user;
+    const { nav } = layout(path);
+    expect(nav.getByRole("link", { name })).toHaveAttribute("aria-current", "page");
+    expect(nav.getAllByRole("link").filter((link) => link.hasAttribute("aria-current"))).toHaveLength(1);
   });
 
   it("hides the link to the auth page you are already on", () => {

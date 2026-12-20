@@ -493,7 +493,7 @@ The account-details card is a flat subtle surface with the container radius and 
 
 Ratings use a divided list, not separate cards. Each row pairs a Phosphor pace icon, a readable pace label, and a right-aligned tabular rating with compact metadata. The metadata distinguishes starting ratings from completed rated games. The account-ready indicator is plain accent-colored text with a check icon; it is not a filled chip or a control.
 
-The empty-state copy explains that online play is being built. No play action, match feed, testimonial, or fabricated statistic is included in the delivered account scope.
+Below the ratings, a short "Ready to play?" prompt links to rated play (`/play`). No match feed, testimonial, or fabricated statistic is included in the account page.
 
 ### Session feedback
 
@@ -508,7 +508,7 @@ Session restoration uses a short status message and three static skeleton bars; 
 - Do keep form labels, inline error descriptions, busy feedback, and keyboard focus visible.
 - Do use the Phosphor icon family and hide decorative icons from assistive technology.
 - Do let long account values wrap and allow header actions to adapt at small widths.
-- Do describe stored initial ratings as starting ratings and unfinished play as being built.
+- Do describe stored initial ratings as starting ratings.
 
 ### Don't:
 

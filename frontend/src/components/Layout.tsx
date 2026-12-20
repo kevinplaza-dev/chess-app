@@ -45,8 +45,8 @@ export function Layout() {
           <span>Chess Room<span className="brand-period">.</span></span>
         </Link>
         <nav aria-label="Main navigation" className="main-nav">
-          <Link className="nav-link" to="/practice">Practice</Link>
-          <Link className="nav-link" to="/play">Play</Link>
+          <Link className="nav-link" to="/practice" aria-current={pathname === "/practice" ? "page" : undefined}>Practice</Link>
+          <Link className="nav-link" to="/play" aria-current={pathname === "/play" ? "page" : undefined}>Play</Link>
           <Link className="nav-link nav-leaderboard" to="/leaderboard" aria-current={pathname === "/leaderboard" ? "page" : undefined}>
             <Trophy size={20} weight="bold" aria-hidden="true" /><span className="nav-leaderboard-label">Leaderboard</span>
           </Link>
@@ -54,7 +54,7 @@ export function Layout() {
             <Palette size={20} weight="bold" aria-hidden="true" /><span className="nav-appearance-label">Appearance</span>
           </Link>
           {status === "authenticated" && user ? <>
-            <Link className="nav-link" to="/history">History</Link>
+            <Link className="nav-link" to="/history" aria-current={pathname.startsWith("/history") ? "page" : undefined}>History</Link>
             <Link className="nav-link nav-profile" to={`/players/${user.username}`}
               aria-current={pathname === `/players/${user.username}` ? "page" : undefined}>
               <Avatar username={user.username} avatarKey={user.avatar_key} size="sm" decorative />
