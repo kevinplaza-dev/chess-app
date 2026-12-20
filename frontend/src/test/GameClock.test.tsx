@@ -28,3 +28,8 @@ it("keeps no interval while the clock is stopped", () => {
   view.rerender(<GameClock milliseconds={3000} receivedAt={performance.now()} running color="White" />);
   expect(vi.getTimerCount()).toBe(1);
 });
+
+it("asks for the text form of the running marker so iOS does not draw an emoji", () => {
+  const { container } = render(<GameClock milliseconds={3000} receivedAt={performance.now()} running color="White" />);
+  expect(container.querySelector(".clock-active")?.textContent).toBe("\u25B6\uFE0E ");
+});
