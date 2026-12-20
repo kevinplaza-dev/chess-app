@@ -26,7 +26,7 @@ skip the frontend, and anyone who can read the public repository.
 | Browser to nginx | Static files, `/api` requests, WebSocket upgrades | Nothing from the browser. nginx caps body sizes and times and sets the security headers. |
 | nginx to API | Proxied HTTP and WebSockets with `X-Forwarded-For` | The header only when the peer is listed in `TRUSTED_PROXY_IPS`. |
 | API (HTTP) | JSON bodies, multipart avatars, PGN text | Every body is size-capped. JSON bodies are parsed by strict schemas (`extra="forbid"`). Authorisation is checked per route. |
-| API (WebSocket) | Auth frame, then game frames | Origin, token, session and seat are checked before any write. |
+| API (WebSocket) | Auth frame, then game frames | Origin, token and session are checked, and that the user plays in the game or holds its watch key, before any write. |
 | API to PostgreSQL | Parameterised queries | The database enforces CHECK constraints on stored values. Rate-limit keys are HMAC hashes, never raw addresses or emails. |
 | CI | Pull requests, the dependency locks | Workflows have `contents: read`, use no secrets, and checkouts do not keep the token. |
 
@@ -36,8 +36,8 @@ skip the frontend, and anyone who can read the public repository.
   `token_type`, `exp`, `iat` and `nbf` all required. The algorithm is pinned
   on encode and decode, so `alg: none` is refused. They live 300 s by
   default (`ACCESS_TOKEN_SECONDS`, at most 900) and are kept in memory only.
-  Every request rechecks the session family, so logout and revocation take
-  effect at once.
+  Every request rechecks the token's session family (defined below), so
+  logout and revocation take effect at once.
 - **Refresh tokens** sit in an HttpOnly, `SameSite=Lax`, `Path=/` cookie with
   no `Domain`. In production it is `Secure` and named `__Host-chess_refresh`.
   A session family is one sign-in and every refresh token rotated from it.
@@ -45,19 +45,26 @@ skip the frontend, and anyone who can read the public repository.
   revokes the whole family. Sign-in and registration always start a new
   family. Signing in deletes that user's expired refresh rows.
 - **CSRF.** Register, login, refresh and logout need an exact allowed
-  `Origin` and an `X-CSRF-Token` HMAC bound to the current cookie, valid for
-  one hour. Every other route uses the `Authorization` header only.
-- **Passwords** are 1 to 72 UTF-8 bytes with no NUL character, and
-  registration needs at least 12 characters. The server enforces the rule
+  `Origin` and an `X-CSRF-Token` header. The client gets the token from
+  `GET /auth/csrf` just before each of these requests. It is a timestamp, a
+  nonce and an HMAC over them and the hash of the refresh cookie the request
+  carried (an empty value before any cookie exists, as at register and
+  login). It is valid for one hour and only with that same cookie. Every
+  other route uses the `Authorization` header only.
+- **Passwords** are 1 to 72 UTF-8 bytes with no NUL character (72 bytes is
+  all bcrypt reads), and registration also needs at least 12 characters. The server enforces the rule
   (422) and the form checks bytes before sending. The field has no
   `maxLength`, so a pasted password is never cut short without a message.
   Hashing is bcrypt with at least 12 rounds outside tests.
-- **Login limits.** Per address 30 per minute. Per address and email 10 per
-  5 minutes. Per email across all addresses 100 per 15 minutes. All three
-  are counted before the account lookup. The pair limit means one sender
-  cannot lock the owner out; the per-email limit caps guessing spread over
-  many addresses. A failed login gives one generic message, and an unknown
-  email still runs bcrypt against a dummy hash.
+- **Login limits.** Three buckets, all counted before the account lookup:
+  per address (`login`), per address and email (`email-address`) and per
+  email across all addresses (`email`). The numbers are in the Rate limits
+  table. Once `TRUSTED_PROXY_IPS` is set, the pair bucket means one address
+  cannot lock the owner out, and the per-email bucket caps guessing spread
+  over many addresses. Until then every client shares one address, so the
+  pair bucket acts as a per-email limit and one sender can lock an account
+  out for its window. A failed login gives one generic message, and an
+  unknown email still runs bcrypt against a dummy hash.
 
 ## Client addresses and proxies
 
@@ -72,7 +79,8 @@ Per-address limits use `client_address()` in
   peer is listed, uvicorn's `ProxyHeadersMiddleware` walks
   `X-Forwarded-For` from the right and takes the first address that is not
   listed. Values a client puts on the left are ignored. Entries are
-  validated at startup; `*`, hostnames and `/0` are refused. nginx appends
+  validated at startup; `*`, hostnames, networks with host bits set and
+  `/0` are refused. nginx appends
   its peer with `$proxy_add_x_forwarded_for`. List nginx's exact address,
   not a network, and do not publish the API port directly when trust is set
   (see `.env.example`).
@@ -83,6 +91,10 @@ Per-address limits use `client_address()` in
   default never applies) and `--no-server-header`.
 
 ## Rate limits
+
+Until `TRUSTED_PROXY_IPS` is set (see Known limits), every limit keyed by
+address below, and the unauthenticated socket cap, is one budget shared by
+the whole site, not a limit per visitor.
 
 Limits are stored in PostgreSQL (`auth_throttles`), keyed by an HMAC of the
 bucket and identifier, and use a fixed window. A refusal is 429 with
@@ -119,14 +131,19 @@ valid session.
 - **First-frame auth.** The token is sent in the first frame within 5 s,
   never in the URL. That frame is at most 5,000 characters and must be
   exactly `{"type": "auth", ...}` with the expected string fields, or the
-  socket closes with 1008. `GET /games/{id}/ticket` returns the caller's own
-  access token, not a one-use ticket; it grants nothing the caller did not
-  already hold.
+  socket closes with 1008. The game page gets the token for that frame from
+  `GET /games/{id}/ticket` just before it connects. The route answers 404
+  unless the caller plays in that game, and returns the access token the
+  request carried, so the client's usual refresh on a 401 hands the socket a
+  current token. It is not a one-use ticket and grants nothing the caller
+  did not already hold. The watch page sends its in-memory token directly.
 - **Origin check.** Both sockets refuse a missing `Origin` or one not in
   `CORS_ORIGINS` before accepting. Production origins must be HTTPS.
-- **Connection caps.** 128 sockets per API process, 4 per user (player and
-  watch sockets together), 64 spectator sockets per API process, and 8
-  unauthenticated sockets per address. Over a cap the socket closes with 1013.
+- **Connection caps.** Every cap is counted in memory per API process: 128
+  sockets, 4 per user (player and watch sockets together), 64 spectator
+  sockets, and 8 unauthenticated sockets per address. The Dockerfile runs
+  one uvicorn process; with more, each keeps its own counts. Over a cap the
+  socket closes with 1013.
 - **Frame limits.** uvicorn caps frames at 8 KiB with a queue of 8. Game
   frames over 1,024 bytes close the socket. A later frame that fails
   validation gets an `invalid` error frame and the socket stays open.
@@ -146,12 +163,15 @@ valid session.
   have `REPEAT_PAIR_LIMIT` (3) rated games together, in either colour,
   created within `REPEAT_PAIR_WINDOW_HOURS` (24). Each can still be paired
   with anyone else. Private rooms and rematches are unrated and unlimited.
-- **Abort cooldown.** A rated queue game aborted before the first moves
-  records who caused it in `games.aborted_by`. On a first-move timeout that
-  is the side to move. Resigning before the first moves also aborts the game
-  (a resign-abort). Then it is the resigner only when it was their turn;
-  resigning while the opponent stalls blames nobody. After `ABORT_LIMIT` (3)
-  such aborts in games created within the last `ABORT_WINDOW_MINUTES` (15),
+- **Abort cooldown.** In a new timed game each side has 30 s to make its
+  first move (the first-move window, `FIRST_MOVE_WINDOW` in
+  `backend/app/services/clocks.py`); if either side misses it, the game
+  aborts. A rated queue game aborted this way records who caused it in
+  `games.aborted_by`: the side to move. Resigning before both first moves
+  are made also aborts the game (a resign-abort). Then it is the resigner
+  only when it was their turn; resigning while the opponent stalls blames
+  nobody. After `ABORT_LIMIT` (3) aborts blamed on that player in games
+  created within the last `ABORT_WINDOW_MINUTES` (15),
   starting a new rated search answers 429 with `Retry-After` until the oldest
   of those games leaves the window.
 
@@ -170,7 +190,8 @@ jitless mode and fonts are always separate files. `data:` images are the
 small piece SVGs Vite inlines; `blob:` is the avatar preview.
 `server_tokens` is off.
 
-The API (`backend/app/middleware.py`) adds `nosniff`, `Referrer-Policy`,
+The API (`backend/app/middleware.py`) also sets headers itself, so a client
+that reaches it without nginx still gets them. It adds `nosniff`, `Referrer-Policy`,
 `X-Frame-Options: DENY` and, under `/api/v1/`, `Content-Security-Policy:
 default-src 'none'; frame-ancestors 'none'` unless the route sets its own,
 plus `Cache-Control: no-store` unless the route sets its own. POST bodies are
@@ -179,8 +200,12 @@ plus 64 KiB for uploads) with a read timeout.
 
 ## Production config checks
 
-The API refuses to start when any of these holds. Each check applies only
-with `APP_ENV=production` unless it says otherwise.
+`APP_ENV` defaults to `development`. Each check below applies only with
+`APP_ENV=production` unless it says otherwise, so a deploy that leaves
+`APP_ENV` unset skips those checks, serves `/docs` and sends the refresh
+cookie without `Secure`. The Phase 16 deploy must set it.
+
+The API refuses to start when any of these holds:
 
 - `JWT_SECRET` contains `e2e-only`, `test-only` or `never-use`. Every key
   published in this repository (compose, CI, tests) carries one of them.
@@ -193,20 +218,20 @@ with `APP_ENV=production` unless it says otherwise.
   (every environment).
 
 Production also serves no `/docs`, `/redoc` or `/openapi.json`, and the
-refresh cookie becomes `Secure` with the `__Host-` prefix. `APP_ENV` defaults
-to `development`, so a deploy must set it.
+refresh cookie becomes `Secure` with the `__Host-` prefix.
 
 ## Supply chain
 
 - `.github/workflows/security.yml` runs on pushes to `main`, pull requests,
-  manual runs and weekly: `pip-audit --strict` on both backend locks,
+  manual runs and weekly: `pip-audit --strict` on `backend/requirements.lock` and
+  `backend/requirements-dev.lock`,
   `npm audit --audit-level=high` (dev dependencies included, because the
   Vite dev server listens on all interfaces in compose), and gitleaks
   v8.30.1, pinned by digest, over the full history.
 - `.github/dependabot.yml` checks pip, npm, GitHub Actions and Docker base
   images weekly, one grouped update per ecosystem.
 - Licences: the piece-set licence and attribution files are copied into the
-  build at `/licenses/pieces-<set>.txt` and linked from Appearance, next to
+  build at `/licenses/pieces-<set>.txt` and linked from the Appearance page, next to
   the Manrope and Phosphor notices. A test fails if a copy is missing or
   differs from its source.
 
@@ -225,15 +250,15 @@ as untrusted input (see [`docs/PHASE12.md`](docs/PHASE12.md) for details):
   from the header and must be 32 to 2048 per side and at most 2048 x 2048
   pixels (4,194,304) before any pixel is decoded; Pillow's decompression-bomb
   check is a second guard. JPEGs with more than 32 scans are refused before
-  decoding, which stops progressive-JPEG "scan bombs" that would otherwise
-  burn minutes of CPU.
+  decoding. This stops progressive-JPEG "scan bombs": thousands of tiny
+  scans, each of which makes the decoder walk the whole image again.
 - **Sign-in and rate limit before parsing.** The upload route authenticates
   and charges the rate limit before it parses the multipart body, and then
   accepts one file part and one small field (`request.form(max_files=1,
   max_fields=1, max_part_size=1024)`). Anonymous or throttled requests never
   reach the multipart parser or write a temporary file.
 - **Re-encoded, metadata stripped.** The first frame is cropped and resized to
-  256 x 256 and saved as a fresh WebP (quality 85, method 4). EXIF (including GPS), ICC, XMP and
+  256 x 256 and saved as a fresh WebP. EXIF (including GPS), ICC, XMP and
   comments are dropped. The original bytes are never stored or served. A
   database CHECK caps the stored image at 256 KiB.
 - **Served safely.** Avatar responses carry `X-Content-Type-Options: nosniff`,
@@ -241,17 +266,17 @@ as untrusted input (see [`docs/PHASE12.md`](docs/PHASE12.md) for details):
   `Content-Disposition: inline; filename="avatar.webp"`. The `ETag` is the
   hash of the bytes actually sent, and upload and delete lock the user row,
   so a cached `?v=` URL always matches its picture. A 304 or 404 is answered
-  from the stored key without reading the image.
+  from the stored version key (`users.avatar_key`) without reading the image.
 - **Private caching.** The current `?v=` URL is
   `private, max-age=31536000, immutable`; any other URL is
   `private, no-cache`. Shared caches (a CDN or proxy) must not store an
   avatar, so none can keep serving it after the owner removes it. After a
   removal every avatar URL answers 404 with `no-store`. A viewer's own
   browser may still hold a copy it already loaded, and anyone who saved the
-  picture keeps it; no server can undo that.
-- **Rate and work limits.** 10 uploads per user per hour and 30 removals per
-  user per hour, in separate buckets, so a spent upload budget never blocks
-  removing a picture. One image decodes at a time per API process, off the
+  picture keeps it.
+- **Rate and work limits.** Uploads and removals have separate buckets
+  (`avatar-user` and `avatar-remove` in the Rate limits table), so a spent
+  upload budget never blocks removing a picture. One image decodes at a time per API process, off the
   event loop. The download has no rate limit on purpose: without
   `TRUSTED_PROXY_IPS` a per-address limit would be one site-wide budget, and
   a few leaderboard pages of avatars would then fail for everyone. A
@@ -261,14 +286,19 @@ as untrusted input (see [`docs/PHASE12.md`](docs/PHASE12.md) for details):
 ## Known limits
 
 - **Proxy hops on Render are unverified.** Until a real deploy (Phase 16)
-  confirms the hop layout and `TRUSTED_PROXY_IPS` is set, every per-address
-  limit is a site-wide budget.
+  confirms which proxy addresses sit in front of the API and
+  `TRUSTED_PROXY_IPS` is set, every per-address limit is a site-wide budget,
+  and one sender can lock an account out of sign-in (see Login limits).
+- **`APP_ENV` must be set.** It defaults to `development`, so a deploy
+  without `APP_ENV=production` skips every production-only check. The Phase
+  16 deploy must set it.
 - **Private room spam.** Anyone can open an unrated room against any active
   username (10 per hour per creator, nothing per target). The target is not
   notified, but each room aborts after the first-move window and appears in
   their history.
-- **Per-email lockout by many addresses.** About 4 addresses working
-  together (or a botnet) can still hit the 100 per 15 minutes per-email
+- **Per-email lockout by many addresses.** Even with trust set, about 4
+  addresses working together (each may try one email 30 times in 15
+  minutes) or a botnet can still hit the 100 per 15 minutes per-email
   limit and lock the owner out for that window. Removing the limit would
   allow unbounded distributed guessing.
 - **Repeat-pair farming with many accounts** is bounded to 3 rated games a
@@ -281,6 +311,8 @@ as untrusted input (see [`docs/PHASE12.md`](docs/PHASE12.md) for details):
   runtime packages.
 - **No password-change or "sign out everywhere" endpoint.** If one is added
   it must revoke the session family so open sockets close.
+- **One signing key.** `JWT_SECRET` signs access and refresh tokens and
+  has no key ID, so rotating it signs everyone out.
 - **Unhandled-exception 500s** from the API skip the API's security headers.
   The body is a plain `Internal Server Error`, and through nginx the headers
   are added anyway.

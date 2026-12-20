@@ -1,7 +1,8 @@
 # Phase 14 — security review and fixes
 
-Phase 14 adds no new screens. It reviews every part of the app an attacker
-can reach and fixes what the review found. Per-address rate limits can now
+Phase 14 adds no new screens. It reviews the nine areas of the app an
+attacker can reach (listed under "How the swarm worked") and fixes what
+the review found. Per-address rate limits can now
 see the real client behind a proxy. The rated queue stops two accounts
 farming rating and pauses players who keep aborting. Production refuses
 every test key published in this repository. CI now audits dependencies
@@ -17,36 +18,40 @@ in [`SECURITY.md`](../SECURITY.md).
   the right-most `X-Forwarded-For` address that is not listed. Unset, the
   peer address is used and the header is ignored, as before. Entries are
   validated at startup; `*`, hostnames, host bits set and `/0` are refused.
-  No new dependency.
+  No new dependency. (P14-01)
 - nginx now sends `X-Forwarded-For $proxy_add_x_forwarded_for`, so the
-  chain from an outer proxy survives. Taking the right-most untrusted hop
-  means a client cannot spoof the left of the header.
+  chain from an outer proxy survives. Values a client puts on the left of
+  the header are ignored, because the right-most untrusted hop is taken.
+  (P14-02)
 - An IPv6 client counts as its /64; an IPv4-mapped address counts as the
   IPv4 address. Every per-address bucket and the socket cap use the same
-  `client_address()`.
-- uvicorn runs with `--no-server-header`.
+  `client_address()`. (P14-03)
+- uvicorn runs with `--no-server-header`. (P14-25)
 
 ### Sign-in
 
 - The password field lost `maxLength={72}`, which cut pasted passwords
   without a message. The 72-byte rule is unchanged; the form now reports an
   over-long password instead. On sign-in the message is "This password is
-  too long or has an unsupported character."
+  too long or has an unsupported character." (P14-07)
 - Login limits: 30 per minute per address (unchanged), 10 per 5 minutes per
   address and email (the old per-email numbers), and 100 per 15 minutes per
-  email across addresses. One sender can no longer lock an owner out.
+  email across addresses. Once `TRUSTED_PROXY_IPS` is set, one address can
+  no longer lock an owner out; until then it still can (see Known limits in
+  `SECURITY.md`). (P14-10)
 - Production refuses any `JWT_SECRET` containing `e2e-only`, `test-only` or
   `never-use`, which covers every key in compose, CI and the tests.
+  (P14-08)
 - Signing in deletes that user's expired refresh rows. Before, every
-  rotation added a row and nothing ever removed one.
+  rotation added a row and nothing ever removed one. (P14-09)
 
 ### WebSockets
 
 - A move sent after the flag fell gets an error frame with code `ended`
-  tied to its `request_id`. Before, the move got no reply.
+  tied to its `request_id`. Before, the move got no reply. (P14-18)
 - At most 8 unauthenticated sockets per address (player and watch sockets
   together), so one address cannot fill the 128-socket budget with
-  sockets that never authenticate.
+  sockets that never authenticate. (P14-19)
 - The flood limit (120 frames per minute: an error frame, then close 1008)
   is now pinned by a test.
 
@@ -55,68 +60,75 @@ in [`SECURITY.md`](../SECURITY.md).
 - **Repeat pairs.** The queue does not pair two accounts that already have
   `REPEAT_PAIR_LIMIT` (3) rated games together in `REPEAT_PAIR_WINDOW_HOURS`
   (24), in either colour. Blocking the pair was chosen over pairing them
-  unrated, which would clutter public profiles.
-- **Abort cooldown.** Migration 0008 adds `games.aborted_by`. It is set for
-  rated games only: on a first-move timeout to the side to move, and on a
-  resign before the first moves (a resign-abort) to the resigner only when
+  unrated, which would clutter public profiles. (P14-11)
+- **Abort cooldown.** Each side of a new timed game has 30 s for its first
+  move (the first-move window); missing it aborts the game. Migration 0008
+  adds `games.aborted_by`. It is set for rated games only: on a first-move
+  timeout to the side to move, and on a resign before both first moves are
+  made (a resign-abort) to the resigner only when
   it was their turn. After `ABORT_LIMIT` (3) of them in games created within
   `ABORT_WINDOW_MINUTES` (15), `POST
   /api/v1/matchmaking` answers 429 "You aborted too many rated games before
   the first move, so rated search is paused." with `Retry-After`.
+  (P14-12, P14-13)
 
 ### Avatars and imports
 
 - Avatar responses are `private` (`private, max-age=31536000, immutable`
-  for the current `?v=` URL, `private, no-cache` otherwise), so a shared
-  cache never keeps a picture after its owner removes it.
+  for the current `?v=` URL, `private, no-cache` otherwise). A shared cache
+  must not store them, so none keeps serving a picture after its owner
+  removes it. (P14-14)
 - `DELETE /users/me/avatar` is limited to 30 per user per hour, in its own
-  bucket.
+  bucket. (P14-15)
 - The avatar download has no rate limit. A per-address limit was added in
   round 1 and removed in round 2 (see "How the swarm worked"): without
   `TRUSTED_PROXY_IPS` it was one site-wide budget, and a few leaderboard
-  pages would have made every avatar fail for everyone.
+  pages would have made every avatar fail for everyone. (P14-16)
 - PGN imports are capped at 50 stored per user per day (`pgn-day`). The
   charge sits inside the insert transaction, so a rejected PGN does not
-  spend it.
+  spend it. (P14-17)
 
 ### Headers and the built frontend
 
 - nginx: `img-src` allows `blob:` (the avatar preview was blocked in the
-  production image). New `Strict-Transport-Security: max-age=31536000`,
-  `Cross-Origin-Opener-Policy: same-origin` and `Permissions-Policy`.
+  production image, P14-20). New `Strict-Transport-Security:
+  max-age=31536000`, `Cross-Origin-Opener-Policy: same-origin` and
+  `Permissions-Policy` (P14-23).
 - The API sends `X-Frame-Options: DENY` on every response and
   `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` on
-  `/api/v1/` unless the route sets its own.
+  `/api/v1/` unless the route sets its own. (P14-24)
 - zod runs jitless (`frontend/src/zodConfig.ts`, imported first in
   `main.tsx`), so it never calls `Function` and never trips `script-src
-  'self'`.
+  'self'`. (P14-21)
 - Vite never inlines `.woff2` fonts, so `font-src 'self'` loads all six
-  Manrope files and the CSP needs no `data:` for fonts.
+  Manrope files and the CSP needs no `data:` for fonts. (P14-22)
 
 ### Supply chain
 
 - Vite 7.3.7 to 7.3.8 (GHSA-p4f5-76q4-ffq7, dev server remote code
   execution). dnspython 2.9.2 and opentelemetry-api 1.45.2 in both locks
-  (neither reachable from the app).
+  (neither reachable from the app). (P14-04, P14-05)
 - New `.github/workflows/security.yml`: pip-audit, npm audit and gitleaks
   on pushes to `main`, pull requests, manual runs and weekly.
-- New `.github/dependabot.yml`: pip, npm, GitHub Actions and Docker, weekly.
-- Every CI checkout sets `persist-credentials: false`.
+- New `.github/dependabot.yml`: pip, npm, GitHub Actions and Docker,
+  weekly. (P14-27)
+- Every CI checkout sets `persist-credentials: false`. (P14-26)
 - Piece-set licence and attribution files ship in the build at
   `/licenses/pieces-<set>.txt`. Appearance links each one in place of a
-  pointer to a file only the repository had.
+  pointer to a file only the repository had. (P14-06, P14-29)
 
 ### Small UI fixes
 
 - A 429 hint reads "Try again in 15 minutes." instead of "900 seconds", and
-  no longer repeats "Please try again later."
+  no longer repeats "Please try again later." (P14-28)
 - After a failed join or cancel on the matchmaking page, focus moves to the
-  error message. Background errors do not move focus.
+  error message. Background errors do not move focus. (P14-30)
 
 ## Findings
 
-Severity is the reviewer's rating for this app. Status is the state on this
-branch.
+Severity is the reviewer's rating for this app; Info means no risk on its
+own, recorded for completeness. Status is the state on this branch: Fixed,
+Mitigated, Accepted or Open.
 
 | ID | Area | Finding | Severity | Status | File |
 | --- | --- | --- | --- | --- | --- |
@@ -129,7 +141,7 @@ branch.
 | P14-07 | Auth | Password field truncated pasted passwords at 72 characters | Medium | Fixed | `frontend/src/components/AuthForm.tsx` |
 | P14-08 | Auth | Production accepted the published CI, compose and unit-test JWT keys | Medium | Fixed | `backend/app/config.py` |
 | P14-09 | Auth | `refresh_sessions` grew without bound | Low | Fixed | `backend/app/services/auth.py` |
-| P14-10 | Auth | Per-email login limit let anyone lock a known account out | Low | Fixed | `backend/app/api/auth.py` |
+| P14-10 | Auth | Per-email login limit let anyone lock a known account out | Low | Mitigated (needs `TRUSTED_PROXY_IPS`; see Known limits in `SECURITY.md`) | `backend/app/api/auth.py` |
 | P14-11 | Matchmaking | Two accounts could farm rating in the queue | Medium | Fixed | `backend/app/services/matchmaking.py` |
 | P14-12 | Matchmaking | First-move aborts let a player dodge opponents at no cost | Medium | Fixed | `backend/app/services/games.py`, `clocks.py`, `backend/app/api/matchmaking.py` |
 | P14-13 | Matchmaking | A resign-abort blamed a player whose opponent was stalling | Low | Fixed | `backend/app/services/games.py` |
@@ -157,7 +169,7 @@ branch.
 | P14-35 | CI | Actions pinned to tags, not SHAs | Info | Open | `.github/workflows/*.yml` |
 | P14-36 | Deps | Runtime npm licence text is not in the build | Low | Open | `frontend/dist` |
 | P14-37 | Deps | pip locks have no hashes | Info | Open | `backend/requirements*.lock` |
-| P14-38 | Infra | `APP_ENV` defaults to `development` | Info | Phase 16 deploy guide | `backend/app/config.py` |
+| P14-38 | Infra | `APP_ENV` defaults to `development` | Info | Open (Phase 16 deploy must set `APP_ENV=production`) | `backend/app/config.py` |
 
 P14-34 is accepted because the token grants nothing the caller does not
 already hold, it is sent only in the first frame, and an open socket is
@@ -298,39 +310,76 @@ and wrote the briefs.
 
 | Plugin | How it was used | Evidence |
 | --- | --- | --- |
-| Ponytail | Rules in every agent brief: smallest complete change, deletion beats addition, never cut validation or security. Examples: uvicorn's own proxy middleware instead of a new parser; the avatar download limit deleted rather than tuned; one marker check for all published secrets. | Commit sizes in `git log origin/main..HEAD`; agent notes |
+| Ponytail | Rules in every agent brief: smallest complete change, deletion beats addition, never cut validation or security. Examples: uvicorn's own proxy middleware instead of a new parser; the avatar download limit deleted rather than tuned; one marker check for all published secrets. | Commit sizes in `git log --grep 'Phase 14:'`; agent notes (not in the repo) |
 | Superpowers | Test-first debugging: every fix started with a test that was run and seen failing, then the root cause was fixed once in shared code (for example one `client_address()` for every bucket). | "seen failing first" lines in the agent notes; the five strengthened tests in round 2 |
-| Unslop | Copy pass on the changed UI text (429 wording, abort message, sign-in error, notice links) and on these docs. | `frontend/src/api/client.ts`, `backend/app/api/matchmaking.py`, `AuthForm.tsx`; screenshots of the 429 states kept outside the repo |
+| Unslop | Copy pass on the changed UI text (429 wording, abort message, sign-in error, notice links) and on these docs. | `frontend/src/api/client.ts`, `backend/app/api/matchmaking.py`, `AuthForm.tsx`; screenshots of the 429 states in `/mnt/project-files/phase14/screens/` (outside the repo) |
 | Impeccable | Harden lens on the changed UI: error states, focus after failure, readable waits. Found the matchmaking focus loss. | `MatchmakingPage.tsx` and its test |
 | Elephant Goldfish | Review of the Phase 14 docs. | See "EGM review" below |
-| Claude Code Setup | Read-only scan for cheap security automation. Top three picks: a PreToolUse guard that keeps `.env` and the lock files out of edits and blocks `git add -f` and `--no-verify`; a PreToolUse hook that runs the CI gitleaks image on the staged diff before a commit; a repo-specific read-only `security-reviewer` subagent. None was added: `.claude/` is kept out of the public repo, as `AGENTS.md` and `.impeccable/` already are. | Report kept outside the repo |
-| Figma | A FigJam threat-model diagram of the trust boundaries in `SECURITY.md`. | FIGMA_LINK_TBD |
+| Claude Code Setup | Read-only scan for cheap security automation. Top three picks: a PreToolUse guard that keeps `.env` and the lock files out of edits and blocks `git add -f` and `--no-verify`; a PreToolUse hook that runs the CI gitleaks image on the staged diff before a commit; a repo-specific read-only `security-reviewer` subagent. None was added: `.claude/` is kept out of the public repo, as `AGENTS.md` and `.impeccable/` already are. | Report in `/mnt/project-files/phase14/claude-code-setup.md` (outside the repo) |
+| Figma | A FigJam threat-model diagram of the trust boundaries in `SECURITY.md`. | [FigJam board](https://www.figma.com/board/c9JCv6vfb3mvXNdWQMBIYl) |
 
 ### EGM review
 
-EGM review: to be filled in by the lead.
+Five Elephant Goldfish lenses (zoom out, comprehension, design critic,
+structural, style) reviewed `SECURITY.md` and this file, each in a fresh
+context. An earlier pass ran the same lenses in one context and its edits
+were already in. The reports and the synthesis are in
+`/mnt/project-files/phase14/egm/`, outside the repo.
+
+42 points raised, 29 kept, 13 dropped. Every kept point was checked against
+the code. Dropped points were new design work (refusing to start without
+`APP_ENV`, key rotation, logging, renaming the ticket route, one pinning
+policy) or cosmetic. Main edits:
+
+- The login lockout claim, and every per-address limit, now say they hold
+  only once `TRUSTED_PROXY_IPS` is set. P14-10 is Mitigated, not Fixed.
+- `APP_ENV` defaults to `development`, so production checks run only when
+  it is set; stated in Production config checks and Known limits.
+- Socket caps are per API process. The CSRF token, the ticket route and the
+  first-move window are explained.
+- Limit numbers live in the rate-limit table only; prose refers to it.
+- Every fix and Left-for-later item cites its P14 ID.
 
 ## Verification
 
-GATE_RESULTS_TBD
+Run on Linux in Docker (4 vCPU cloud container) on the final code, before the doc-only commits. CI is the gate for merging.
+
+| Check | Result |
+| --- | --- |
+| Backend pytest (`alembic upgrade head && alembic check && pytest -q`) | 916 passed, 9 skipped (deep perft, `--runslow`) |
+| Frontend (`tsc --noEmit`, `vite build`, Vitest) | 40 files, 689 tests passed |
+| Vitest coverage (`npm run test:coverage`) | 98.39 / 96.43 / 97.82 / 99.79, thresholds met |
+| `ruff check`, `mypy` | clean (57 source files) |
+| Script tests (`unittest discover -s scripts`) | 9 passed |
+| Migration round trip (test DB and seeded dev DB, 0008 down and up) | passed |
+| Playwright on the e2e stack | 14 passed |
+| Network smokes (wire, history, computer, matchmaking) | passed |
+| `delivery_smoke.py` (100 ms limit) | n=30, mean 25.6 ms, max 31.5 ms |
+| `npm audit`, `pip-audit` (both locks), gitleaks (full history) | 0 findings |
+
+Not run here: the new `security.yml` workflow on GitHub (first run is on this PR), macOS, and a real Render deploy.
 
 ## Left for later
 
 Phase 15 (performance):
 
-- Lower `public-read` (600 per minute) once production trusts the proxy.
+- Lower `public-read` (600 per minute) once production trusts the proxy
+  (P14-01).
 - The 500 kB JavaScript chunk.
 
 Phase 16 (docs and deployment):
 
 - Confirm Render's proxy hop layout on a real deploy, then set
-  `TRUSTED_PROXY_IPS`. nginx's private address may change per deploy.
-- The deploy guide must set `APP_ENV=production`.
+  `TRUSTED_PROXY_IPS` (P14-01, P14-10). nginx's private address may change
+  per deploy.
+- The deploy guide must set `APP_ENV=production` (P14-38).
 
 Not scheduled:
 
 - Private room consent (P14-31) is a product decision.
-- Pin GitHub Actions by SHA, hash the pip locks, ship runtime npm licence
-  text.
-- Security headers on unhandled 500s when the API is reached directly.
-- A password-change endpoint must revoke the session family.
+- Pin GitHub Actions by SHA (P14-35), hash the pip locks (P14-37), ship
+  runtime npm licence text (P14-36).
+- Security headers on unhandled 500s when the API is reached directly
+  (P14-33).
+- A password-change endpoint, if added, must revoke the session family (not
+  a finding; see Known limits in `SECURITY.md`).
