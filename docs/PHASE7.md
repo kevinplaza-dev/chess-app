@@ -91,6 +91,9 @@ no connected players. It processes up to 100 rows per batch with SKIP LOCKED;
 multiple workers cannot finish the same game twice. Restarted workers settle
 overdue games from persisted timestamps. Service downtime counts as elapsed
 time. Timeouts and moves use the same row lock and increment the game version.
+Each ended game gets its own savepoint: one failing game is logged and retried on
+the next pass while the rest of the batch commits, and an unexpected error is
+logged without stopping the worker.
 
 Snapshots carry remaining balances, time control, first-move deadline, opponent
 name and running state. Commits wake local sockets immediately and publish a
