@@ -100,6 +100,8 @@ def test_import_does_not_automatically_claim_threefold_draws() -> None:
         '[SetUp "2"] *',
         '[SetUp "0"] [FEN "bad"] *',
         '[Variant "Chess960"] *',
+        "{just a note}",
+        "\ufeff",
         '[Result "win"] *',
         '[Result "1-0"] 1. e4 0-1',
         "1. e4 * 1. d4 *",

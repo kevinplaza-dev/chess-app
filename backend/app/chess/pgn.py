@@ -155,6 +155,8 @@ def parse_pgn(text: str) -> PGNGame:
         except ChessError as exc:
             raise ChessError(f"Invalid move at ply {len(moves) + 1}: {token}. {exc}") from exc
         moves.append(PGNMove(move.uci(), notation, game.position.fen()))
+    if not headers and not moves and marker is None:
+        raise ChessError("Paste a PGN or choose a PGN file.")
     result = headers.get("Result", marker or "*")
     if result not in RESULTS or (marker is not None and marker != result):
         raise ChessError("PGN header and movetext results must agree.")
