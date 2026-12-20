@@ -4,12 +4,14 @@ Development database only: refuses APP_ENV=production and refuses to run twice.
 Run from backend (or the api container): python scripts/seed_perf.py
 
 Creates 300 players (perf_0000..perf_0299, password "Perf-password-12345"), 6,000
-finished games built from real engine-played move lists (~360k moves), rating_changes
-for every rated game, some chat, 40 active games and 2,000 expired throttle rows.
+finished games built from 60 random legal games generated with the app's engine
+(~430k moves in all), rating_changes for every rated game, some chat, 40 active games
+and 2,000 expired throttle rows.
 perf_0000 plays 1,500 of the games, so per-player queries see a heavy account.
 docs/perf/DATABASE_WEBSOCKET.md lists the measurements taken on this data.
 """
 
+import argparse
 import io
 import os
 import random
@@ -72,6 +74,9 @@ def copy_rows(
 
 
 def main() -> None:
+    argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    ).parse_args()
     if os.getenv("APP_ENV") == "production":
         raise SystemExit("seed_perf.py is for development databases only.")
     rng = random.Random(15)

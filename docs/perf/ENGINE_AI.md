@@ -1,8 +1,10 @@
 # Engine and computer-opponent performance (final review, Dec 2026)
 
 Result: **no optimization was needed, so no engine or search code changed.** Every computer reply is
-bounded by its time budget, the search runs outside the API process, and a live move in another
-game stays well under 100 ms while a Hard search runs. The numbers below are the evidence.
+bounded by its time budget and the search runs outside the API process. On 4 unthrottled cores a
+live move in another game stays well under 100 ms while a Hard search runs; with the API limited
+to 0.5 CPU (the plan in `render.yaml`) it does not always (see "Measured with a CPU limit"). The
+numbers below are the evidence.
 
 ## Method and environment
 
@@ -17,10 +19,12 @@ game stays well under 100 ms while a Hard search runs. The numbers below are the
   (an earlier `perft` run at load 1.8 gave 99,849 leaves/s from the start position, versus
   86,283 below).
 - Timing is `time.perf_counter()` wall time, 5 runs per case, reported as median / p95 / max.
+  With 5 runs the script's p95 is the 5th of 5 values, so every p95 below equals the maximum.
   `cProfile` is used only for the hotspot table, because it slows the code down several times.
 
 ```sh
-# From the repository root. The backend image bakes in the code, so mount the scripts folder.
+# From the repository root. The test image already contains the script; the mount only
+# matters while you edit it.
 docker compose --profile test build test
 docker compose --profile test run --rm --no-deps -v "$PWD/backend/scripts:/app/scripts" \
   test python scripts/bench_engine.py all --runs 5
@@ -56,7 +60,8 @@ Counts match the published values (checked by the script and by `pytest engine_t
 
 Hotspots (`cProfile`, perft kiwipete depth 3, share of the 2.94 s total own time): `Position._apply` (copy-make of the
 64-square tuple, ~17%), `Position.attacked` (king-safety check of every pseudo-legal move,
-~13%), and `square_name` input validation called from `attacked` (~9%, 306k calls). A pure-Python
+~13%), and `square_name` input validation (~9%, 306k calls: two per `Move` from
+`Move.__post_init__`, about 2/3 of them, and one per `attacked` call, about 1/3). A pure-Python
 copy-make engine at ~100k leaves/s is normal; removing the validation from the internal path
 would gain at most ~10%, which cannot change any user-visible latency (see below), so it was
 left alone.
@@ -86,16 +91,18 @@ deepest completed iteration, measured in a separate instrumented pass.
 | en_passant | 0.001 / 0.004 s | 0.221 / 0.365 / 0.365 s | 3 | 1.500 / 1.500 / 1.500 s | 13,388 | time | 4 |
 
 Search speed is 6k–19k nodes/s (each node generates and sorts legal moves; leaves also check for
-mate/stalemate and evaluate). Easy and Medium finish their full depth well inside their budgets
-(one Medium middlegame run touched the 0.45 s limit). Hard is time-bound on every position except
-the endgame, and its 50,000-node cap is never reached. In an earlier run at a similar load, Hard
+mate/stalemate and evaluate). Easy and Medium usually finish their full depth inside their
+budgets, but Medium can stop on time: one Medium middlegame run hit the 0.45 s limit. Hard is
+time-bound on every position except the endgame, and its 50,000-node cap was not reached here
+(at most about 16k nodes). In an earlier run at a similar load, Hard
 completed only depth 3 on the middlegame. So **Hard's playing depth depends on the CPU and its
 load, while its reply time does not**: it never exceeds 1.5 s plus one node.
 
 Alpha-beta effectiveness, fixed depth 3 with no limits (nodes visited vs the full-width tree,
 `sum(perft(0..3))`): start 524 / 9,323 (5.6%), kiwipete 2,407 / 99,950 (2.4%), middlegame
 2,194 / 92,016 (2.4%), endgame 331 / 3,018 (11.0%), promotion 310 / 9,738 (3.2%), en_passant
-1,353 / 22,376 (6.0%). Move ordering prunes 89–98% of the tree.
+1,353 / 22,376 (6.0%). Alpha-beta with MVV-LVA ordering visits 2.4–11% of the full-width
+tree (no unordered baseline was measured, so this does not isolate the ordering's share).
 
 ## Responsiveness
 
@@ -117,7 +124,9 @@ Event-loop lag measured by a 10 ms ticker on the same loop, real pool, Hard leve
 - Each worker process is spawned on demand, which costs ~1.2 s once per process (first Hard reply
   2.7 s instead of 1.5 s). This happens at most twice per API process lifetime.
 - With more than 2 searches in flight, extra searches queue (at most 8 pending per process,
-  2 per user), so a third concurrent Hard reply can take up to ~3 s.
+  2 per user), so a third concurrent Hard reply can take up to ~3 s, and the 7th and 8th at the
+  8-search cap up to ~6 s (4.5 s queued plus their own 1.5 s; more when a worker is cold), still
+  inside `SEARCH_TIMEOUT`.
 - Work that runs in threads (`services.games.play` → `EngineCache.restore`, PGN import) shares the
   GIL with the loop. The loop still runs every ~5 ms (Python's switch interval), so it slows
   other requests a little but does not stall them.
@@ -150,10 +159,36 @@ Live move 28.8ms, Hard reply 1.52s
 Live move 52.7ms, Hard reply 1.52s
 ```
 
-The live move stays under the 100 ms delivery benchmark during a Hard search.
+On 4 unthrottled cores the live move stays under the 100 ms delivery benchmark during a Hard
+search.
+
+## Measured with a CPU limit (local `docker update --cpus`, not Render)
+
+From the independent engine review of this work (`reviews/engine.md` in the final-review
+evidence, outside the repository). The API ran in the test image with the Dockerfile's uvicorn
+flags and an unthrottled test Postgres; only the API container was limited with
+`docker update --cpus N`. The client (`scripts/computer_smoke.py`) ran in a separate container
+sharing the API's network namespace, so it did not use the API's CPU quota. Host load 1.4-5.
+
+| API CPU | first run (cold pool) | warm runs: live move |
+|---|---|---|
+| unthrottled (4 cores) | 86.9 ms, Hard 2.19 s | 35.4-40.0 ms (4 runs) |
+| 1.0 CPU | 76.6 ms, Hard 2.28 s | 31.5-51.1 ms (6 runs) |
+| 0.5 CPU, trial A | 187.9 ms, Hard 3.09 s | 74.6-95.8 ms (8 runs) |
+| 0.5 CPU, trial B | 248.0 ms, Hard 3.35 s | 24.7-143.7 ms (6 runs) |
+| 0.5 CPU, no computer game (control) | – | 26.8-75.0 ms (7 runs, median 35.8) |
+
+Under `--cpus=0.5`, `bench_engine.py loop --runs 3` showed an event-loop lag maximum of 49-77 ms
+(4-13 ms unthrottled) and a first Hard reply of 4.68 s. The two spawn workers and the API share
+one CPU quota, so a CPU-bound 1.5 s search throttles the event loop. Hard still replied in
+1.5 s, at depth 3-4 instead of 4. So on the 0.5-CPU plan, live moves can exceed 100 ms while
+any computer game is thinking, and the first search after a start can take about 3-5 s. A
+1-CPU instance stayed within 31-77 ms locally. Render's real CPU behaviour still needs a live
+check.
 
 ## Not measured here
 
-- Render's CPU allowance. The time budget uses wall-clock time, so on a slower or shared CPU,
-  replies keep the same timing but Hard searches fewer plies. The spawn cost grows on a slower CPU.
+- Render's actual CPU allowance (modelled above with a Docker CFS quota) and network latency.
+  The time budget uses wall-clock time, so on a slower or shared CPU replies keep the same
+  timing but Hard searches fewer plies. The spawn cost grows on a slower CPU.
 - Several API processes. Each one has its own pool of 2 workers.

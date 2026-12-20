@@ -15,7 +15,7 @@ heartbeats never re-render the board.
 | Does each clock tick re-render the whole board? | **No.** `GameClock` keeps its own 100 ms `now` state. A tick commits only the running clock: 100 ticks gave 100 `GameClock` renders, 0 `Chessboard` and 0 `Piece` renders, 0.27 ms per commit at 4× (0.06 ms at 1×). |
 | Does an incoming chat or presence message re-render the board? | **Yes**, once per frame. A chat message arrives as a chat frame plus the state frame from `touch_activity`, so it causes 2 `GameRoom` + 2 `Chessboard` renders. It cost 11.1 ms of commits at 4× (1.9 ms at 1×). This is wasted work, but it is cheap: the server allows 5 messages per 10 s and the largest commit was under 11 ms at 4×. A fix would have to memoise `Chessboard` with a stable `onMove` and stable `position` identity, which is not worth the extra code. |
 | Does a move cause more renders than necessary? | **Slightly.** A position change renders `Chessboard` twice: once for the new props, then again because the reset effect calls `setPromotion([])`, and a new empty array never matches the old one. An incoming move cost 6.4 ms of commits at 4× (1.7 ms at 1×), so the extra render costs about 1–2 ms at 4×. That is too small to justify a change (see "Not changed"). A click fires pointer, focus and click events, and their small state updates give 4–5 `Chessboard` renders per own move. Most of these bail out early: 42 `Piece` renders for 4 board renders on a select click. |
-| Any long tasks over 50 ms at 4× throttling? | **Few, and React is not the cause.** Over 78 plies the trace shows 14 tasks over 50 ms (51–75 ms; trace overhead included), against 5,116 tasks under 4 ms. The long ones are click input tasks: Playwright sends pointerdown, pointerup, focusin and click in one task, where a human click spreads them out. One was a 59 ms paint. No React commit exceeded 22.8 ms. With reduced motion the untraced run had 0 long tasks. At 1× there were 0 long tasks after the first move. |
+| Any long tasks over 50 ms at 4× throttling? | **Few, and React is not the cause.** Over 78 plies the trace shows 14 tasks over 50 ms (51–75 ms; trace overhead included), against 5,116 tasks under 4 ms. The long ones are click input tasks: the scripted coordinate click (`page.mouse.click`, which reaches Chromium as raw CDP `Input.dispatchMouseEvent` events) delivers pointerdown, pointerup, focusin and click in one task, where a human click spreads them out. One was a 59 ms paint. No React commit exceeded 22.8 ms. With reduced motion the untraced run had 0 long tasks. At 1× there were 0 long tasks after the first move. |
 | Memory growth over a long game? | **Bounded.** After GC, the heap went from 4.9 MB to 6.0 MB over 82 plies and 11 chat messages. DOM nodes went from 456 to 780 (the move list and chat log). JS event listeners stayed at 255 for the whole game and fell to 173 after leaving the room, along with the nodes (173). In jsdom, unmounting the room leaves 0 timers and a closed socket, and removes the `offline` listener. |
 | WebSocket client correct? | **Yes.** See "WebSocket client review" below. |
 
@@ -33,7 +33,7 @@ heartbeats never re-render the board.
    plies come from the project's engine with seed 0 and exclude promotions, captures that end the game, and
    claimable draws. B also sends 11 chat messages and reloads once to cause presence frames. Only A is
    measured, with `Emulation.setCPUThrottlingRate` 4 (and 1).
-   - A is driven with raw CDP mouse events and a cheap 50 ms DOM poll, never with Playwright locators,
+   - A is driven with raw CDP mouse events (`page.mouse.click` at a square's coordinates) and a cheap 50 ms DOM poll, never with Playwright locators,
      because the injected selector engine would otherwise dominate A's script time. The cost of the poll
      alone is measured as its own calibration phase.
    - Per phase: `Performance.getMetrics` deltas (TaskDuration, ScriptDuration, RecalcStyle, Layout), a
@@ -45,8 +45,10 @@ heartbeats never re-render the board.
    per-component render counters. The same script then reports React commits, commit time and the largest
    commit per phase.
 
-The scripts, the throwaway harness, the instrumentation diff and the raw JSON are in
-`/mnt/project-files/final-review/fe-perf/` (`scripts/`, `evidence/`). Commands:
+The scripts, the throwaway harness, the instrumentation diff and the raw JSON are one-off
+measurement tools, so they are not committed. They are archived with the final-review evidence,
+outside the repository (`fe-perf/scripts/` and `fe-perf/evidence/`; `<scripts>` below). Without that
+archive, the method above is the specification to rewrite them from. Commands used:
 
 ```sh
 cd frontend && npm ci && npm run build

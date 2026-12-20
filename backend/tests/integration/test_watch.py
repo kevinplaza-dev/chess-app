@@ -427,3 +427,30 @@ def test_idle_spectators_get_a_heartbeat(
     with watcher(auth_client, game_id, viewer, key) as ws:
         assert frame(ws)["version"] == 0
         assert ws.receive_json() == {"type": "heartbeat"}
+
+
+def test_a_rotation_just_before_the_shared_load_still_closes(
+    auth_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The link changes after the spectator's own check but before the shared snapshot:
+    the hash returned with that snapshot is checked too, so no state is sent."""
+    game_id, white, _ = room(auth_client)
+    viewer = player(auth_client, "spectator")
+    key = new_key(auth_client, game_id, white)
+    load = watch._load_public_state
+
+    async def rotated_first(database: Any, game: Any) -> Any:
+        execute(
+            "UPDATE games SET watch_key_hash=:value WHERE id=:id",
+            value=watch.key_hash("rotated"),
+            id=game_id,
+        )
+        return await load(database, game)
+
+    monkeypatch.setattr(watch, "_load_public_state", rotated_first)
+    with watcher(auth_client, game_id, viewer, key) as ws:
+        # The very first frame is the close: not one state from the rotated snapshot.
+        with pytest.raises(WebSocketDisconnect) as closed:
+            ws.receive_json()
+        assert closed.value.code == 4403
+    assert auth_client.app.state.database.spectator_loads == {}

@@ -25,6 +25,7 @@ from tests.integration.helpers import (
     player,
     ranked_room,
     rating_rows,
+    register,
     room,
 )
 
@@ -412,3 +413,36 @@ async def test_a_failing_refresh_is_logged_and_retried(
     assert not task.done()
     await cancel(task)
     assert caplog.text.count("Presence refresh failed") >= 2
+
+
+def test_one_failing_flag_keeps_the_other_flags(
+    auth_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A game that breaks settlement must not hold back every other flag in the batch."""
+    white = register(auth_client, "whiteplayer")
+    player(auth_client, "blackplayer")
+    bad, good = (
+        auth_client.post(
+            "/api/v1/games",
+            json={"opponent": "blackplayer", "time_control": "3+2"},
+            headers=bearer(white),
+        ).json()["id"]
+        for _ in range(2)
+    )
+    execute(
+        "UPDATE games SET first_move_deadline=NULL, "
+        "turn_started_at=clock_timestamp() - interval '200 seconds' WHERE id IN (:bad, :good)",
+        bad=bad,
+        good=good,
+    )
+    settle = clocks.settle_ratings
+
+    async def failing(session: Any, game: Game) -> None:
+        if game.id == UUID(bad):
+            raise RuntimeError("broken game")
+        await settle(session, game)
+
+    monkeypatch.setattr(clocks, "settle_ratings", failing)
+    sweep(auth_client)
+    assert game_row(bad, "status, result, termination") == ("active", "*", None)
+    assert game_row(good, "status, result, termination") == ("finished", "0-1", "timeout")

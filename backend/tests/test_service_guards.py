@@ -1,6 +1,7 @@
 """Defensive branches that the HTTP tests cannot reach: bad hashes, stale CSRF tokens,
 and invariants that refuse to write a half-settled game."""
 
+import asyncio
 import time
 from types import SimpleNamespace
 from typing import Any, cast
@@ -10,6 +11,8 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Game, GameStatus
+from app.db.session import Database
+from app.services import clocks
 from app.services.clocks import database_now
 from app.services.ratings import settle_ratings
 from app.services.security import AuthError, Security
@@ -85,3 +88,32 @@ async def test_only_finished_rated_games_settle(fields: dict[str, Any]) -> None:
 async def test_a_rated_game_without_both_players_refuses_to_settle() -> None:
     with pytest.raises(RuntimeError, match="missing a player"):
         await settle_ratings(cast(AsyncSession, None), game())
+
+
+async def test_clock_worker_survives_an_unexpected_sweep_error(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A bug in one sweep must not end the task: flags and forfeits would stop for good
+    while /health/ready still answers 200."""
+    calls: list[int] = []
+    sleep = asyncio.sleep
+
+    async def sweep(*_: object) -> None:
+        calls.append(1)
+        if len(calls) == 1:
+            raise ValueError("bad FEN")
+
+    async def no_wait(_: float) -> None:
+        await sleep(0)
+
+    monkeypatch.setattr(clocks, "sweep_once", sweep)
+    monkeypatch.setattr(clocks.asyncio, "sleep", no_wait)
+    task = asyncio.create_task(clocks.clock_worker(cast(Database, None)))
+    async with asyncio.timeout(5):
+        while len(calls) < 3:
+            await sleep(0)
+    assert not task.done()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert "Clock sweep failed" in caplog.text
