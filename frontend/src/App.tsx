@@ -1,3 +1,4 @@
+import { ArrowClockwise } from "@phosphor-icons/react";
 import { lazy, Suspense, useLayoutEffect } from "react";
 import { Link, Outlet, Route, Routes } from "react-router-dom";
 import { Layout } from "./components/Layout";
@@ -5,18 +6,49 @@ import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
 import { RegisterPage } from "./pages/RegisterPage";
 
+/**
+ * A page chunk that cannot load (offline, or removed by a redeploy) would otherwise blank the whole app.
+ * Same look as the session error in SessionStatus; React.lazy keeps the failure, so trying again reloads.
+ */
+function PageFailed() {
+  return <section className="session-status page-width">
+    <h1 tabIndex={-1}>This page didn't load.</h1>
+    <p>Check your connection, then try again.</p>
+    <button type="button" className="button-primary" onClick={() => location.reload()}>
+      Try again<ArrowClockwise size={18} aria-hidden="true" />
+    </button>
+  </section>;
+}
+const failed = () => ({ default: PageFailed });
+
 // Home and the sign-in pages are the usual first visit and add almost nothing (Layout already needs
-// AuthForm), so they stay in the entry chunk. Every other page loads its own chunk on first visit.
-const BoardPage = lazy(() => import("./pages/BoardPage").then(m => ({ default: m.BoardPage })));
-const GamePage = lazy(() => import("./pages/GamePage").then(m => ({ default: m.GamePage })));
-const MatchmakingPage = lazy(() => import("./pages/MatchmakingPage").then(m => ({ default: m.MatchmakingPage })));
-const HistoryPage = lazy(() => import("./pages/HistoryPage").then(m => ({ default: m.HistoryPage })));
-const ImportPage = lazy(() => import("./pages/ImportPage").then(m => ({ default: m.ImportPage })));
-const ReplayPage = lazy(() => import("./pages/ReplayPage").then(m => ({ default: m.ReplayPage })));
-const WatchPage = lazy(() => import("./pages/WatchPage").then(m => ({ default: m.WatchPage })));
-const AppearancePage = lazy(() => import("./pages/AppearancePage").then(m => ({ default: m.AppearancePage })));
-const LeaderboardPage = lazy(() => import("./pages/LeaderboardPage").then(m => ({ default: m.LeaderboardPage })));
-const ProfilePage = lazy(() => import("./pages/ProfilePage").then(m => ({ default: m.ProfilePage })));
+// AuthForm), so they stay in the entry chunk. Every other page has its own chunk, fetched on first visit or by
+// prefetchPages once the first load is done.
+const pageModules = {
+  BoardPage: () => import("./pages/BoardPage"),
+  GamePage: () => import("./pages/GamePage"),
+  MatchmakingPage: () => import("./pages/MatchmakingPage"),
+  HistoryPage: () => import("./pages/HistoryPage"),
+  ImportPage: () => import("./pages/ImportPage"),
+  ReplayPage: () => import("./pages/ReplayPage"),
+  WatchPage: () => import("./pages/WatchPage"),
+  AppearancePage: () => import("./pages/AppearancePage"),
+  LeaderboardPage: () => import("./pages/LeaderboardPage"),
+  ProfilePage: () => import("./pages/ProfilePage"),
+};
+const BoardPage = lazy(() => pageModules.BoardPage().then(m => ({ default: m.BoardPage }), failed));
+const GamePage = lazy(() => pageModules.GamePage().then(m => ({ default: m.GamePage }), failed));
+const MatchmakingPage = lazy(() => pageModules.MatchmakingPage().then(m => ({ default: m.MatchmakingPage }), failed));
+const HistoryPage = lazy(() => pageModules.HistoryPage().then(m => ({ default: m.HistoryPage }), failed));
+const ImportPage = lazy(() => pageModules.ImportPage().then(m => ({ default: m.ImportPage }), failed));
+const ReplayPage = lazy(() => pageModules.ReplayPage().then(m => ({ default: m.ReplayPage }), failed));
+const WatchPage = lazy(() => pageModules.WatchPage().then(m => ({ default: m.WatchPage }), failed));
+const AppearancePage = lazy(() => pageModules.AppearancePage().then(m => ({ default: m.AppearancePage }), failed));
+const LeaderboardPage = lazy(() => pageModules.LeaderboardPage().then(m => ({ default: m.LeaderboardPage }), failed));
+const ProfilePage = lazy(() => pageModules.ProfilePage().then(m => ({ default: m.ProfilePage }), failed));
+
+/** Fetches every lazy page; main.tsx runs it while the browser is idle after the first load. */
+export const prefetchPages = () => Promise.allSettled(Object.values(pageModules).map(load => load()));
 
 /** Same look as the session check (DESIGN.md: status line and three static skeleton bars). */
 function PageLoading() {
@@ -28,7 +60,12 @@ function PageLoading() {
 
 /** Layout focuses the page heading on navigation; a page that was still loading then had none yet. */
 function FocusHeading() {
-  useLayoutEffect(() => { document.getElementById("main-content")?.querySelector<HTMLElement>("h1")?.focus(); }, []);
+  useLayoutEffect(() => {
+    const main = document.getElementById("main-content");
+    // Only if the user has not moved focus while the page loaded.
+    if (document.activeElement !== document.body && document.activeElement !== main) return;
+    main?.querySelector<HTMLElement>("h1")?.focus();
+  }, []);
   return null;
 }
 
