@@ -230,10 +230,14 @@ def test_login_rate_limit(auth_client: TestClient) -> None:
 
 
 def from_address(client: TestClient, address: str) -> TestClient:
-    """Another caller of the same running app, seen at `address`."""
-    return TestClient(
+    """Another caller of the same running app, seen at `address`. It shares the running
+    client's event loop: a client of its own would start a new loop per request and reuse
+    pooled database connections across loops, which hangs at random."""
+    other = TestClient(
         client.app, client=(address, 50000), headers={"Origin": client.headers["origin"]}
     )
+    other.portal = client.portal
+    return other
 
 
 def test_login_lockout_from_one_address_spares_the_owner(auth_client: TestClient) -> None:

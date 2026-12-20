@@ -92,6 +92,7 @@ def test_unauthenticated_sockets_are_capped_per_address(auth_client: TestClient)
             client=("198.51.100.20", 50000),
             headers={"Origin": auth_client.headers["origin"]},
         )
+        other.portal = auth_client.portal  # same event loop as the app (see test_auth)
         with connect(other, game_id, white) as ws:
             assert frame(ws)["color"] == "w"
     assert slots == {}
