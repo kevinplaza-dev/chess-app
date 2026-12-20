@@ -358,9 +358,6 @@ as untrusted input (see [`docs/PHASE12.md`](docs/PHASE12.md) for details):
   distributed guessing.
 - **Repeat-pair farming with many accounts** is bounded to 3 rated games a
   day per pair, not prevented.
-- **Runtime npm licence text is not shipped.** The minified bundle carries
-  no licence comments for React, React Router, zod and the other MIT
-  runtime packages.
 - **No password-change or "sign out everywhere" endpoint.** If one is added
   it must revoke the session family so open sockets close.
 - **One signing key.** `JWT_SECRET` signs access and refresh tokens and
