@@ -423,13 +423,13 @@ A selected king in check shows both inset rings, check outermost, each ending in
 
 ## Layout
 
-The shell is a vertical flex layout with a minimum viewport height (`100dvh`), a growing main region, and a footer. The shared content width is capped (1200px) with horizontal gutters (40px per side); compact screens use smaller gutters (20px per side). The header has a minimum height (80px), reducing on compact screens (72px). The footer uses the same shared width.
+The shell is a vertical flex layout with a minimum viewport height (`100dvh`), a growing main region, and a footer. The shared content width is capped (1200px) with horizontal gutters (40px per side); compact screens use smaller gutters (20px per side). At 1100px and wider the header is one row with a minimum height (80px; 64px on board pages). Narrower, it has two rows (99px): the brand with the account links on its right, then the main links. The footer uses the same shared width.
 
 Authentication uses equal columns with a generous gap (72px) and a centered form panel capped at a comfortable width (390px). At the wide breakpoint the gap and form cap tighten (40px and 350px). Below the compact breakpoint the layout becomes one column, the form cap expands (420px), and its decorative artwork is hidden. The public home uses a slightly wider text column (1.1fr / 1fr); its image remains as a shorter block below the copy on compact screens.
 
 The authenticated account uses a flexible ratings column and a fixed details column (320px), separated by a large gap (80px). Those reduce at the wide breakpoint (290px and 40px), then stack at the compact breakpoint. Rating rows are a three-column grid (36px / flexible / auto), with a minimum row height (96px). Long usernames and account details wrap; the navigation username truncates when needed.
 
-Responsive thresholds are inclusive `max-width` queries: wide (1100px), compact (767px), and phone (479px). At phone width, the secondary registration navigation action and navigation username are hidden; the account flow remains reachable from the main content. Primary-button horizontal padding and the rating-row gap reduce. The footer can wrap.
+Responsive thresholds are inclusive `max-width` queries: wide (1100px), compact (767px), and phone (479px). At compact width the navigation username is visually hidden (the avatar link keeps it as its accessible name). At phone width, the secondary registration navigation action is hidden and the Leaderboard and Appearance links show only their icons (44px targets); the account flow remains reachable from the main content. Primary-button horizontal padding and the rating-row gap reduce. The footer can wrap.
 
 The spacing frontmatter records recurring observed distances, not an existing utility-only scale. Preserve component-specific spacing where it serves a purpose: form groups have a small internal gap (9px), form rows have a larger gap (24px), and the form starts below its introduction (32px). Keep these relationships when extending the account surfaces.
 
@@ -481,7 +481,7 @@ The summary combines the error surface, border, text, and an inline Phosphor war
 
 ### Navigation
 
-The header combines the filled knight brand mark and Chess Room wordmark with a compact right-side navigation row. Anonymous navigation shows relevant sign-in and create-account routes; authenticated navigation shows a username and sign-out action. Text links underline on hover and use the global focus treatment. The small-screen visibility changes are described in Layout. There are no dead menu items or placeholders for later features.
+The header combines the filled knight brand mark and Chess Room wordmark with a compact right-side navigation row. Anonymous navigation shows relevant sign-in and create-account routes; authenticated navigation shows a username and sign-out action. Below 1100px these account links sit at the right of the brand row and come last in tab order. Text links underline on hover and use the global focus treatment. The small-screen visibility changes are described in Layout. There are no dead menu items or placeholders for later features.
 
 A skip link becomes visible when focused. The main region is programmatically focusable, while heading and main focus do not add a decorative outline; ordinary interactive elements retain visible keyboard focus.
 
