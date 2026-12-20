@@ -50,7 +50,9 @@ def test_upload_replace_serve_and_delete(auth_client: TestClient) -> None:
     served = auth_client.get(avatar_url("ava"), params={"v": first_key})
     assert served.status_code == 200
     assert served.headers["content-type"] == "image/webp"
-    assert served.headers["cache-control"] == "public, max-age=31536000, immutable"
+    # private: only the viewer's own browser keeps it; no CDN or proxy may store a copy
+    # that would outlive the user's removal of the picture.
+    assert served.headers["cache-control"] == "private, max-age=31536000, immutable"
     assert "pragma" not in served.headers
     assert served.headers["etag"] == f'"{first_key}"'
     assert served.headers["x-content-type-options"] == "nosniff"
@@ -63,7 +65,7 @@ def test_upload_replace_serve_and_delete(auth_client: TestClient) -> None:
     for params in ({}, {"v": "0000000000000000"}):
         revalidate = auth_client.get(avatar_url("ava"), params=params)
         assert revalidate.status_code == 200
-        assert revalidate.headers["cache-control"] == "no-cache"
+        assert revalidate.headers["cache-control"] == "private, no-cache"
     not_modified = auth_client.get(avatar_url("ava"), headers={"If-None-Match": f'"{first_key}"'})
     assert not_modified.status_code == 304 and not_modified.content == b""
     assert not_modified.headers["etag"] == f'"{first_key}"'
@@ -80,7 +82,7 @@ def test_upload_replace_serve_and_delete(auth_client: TestClient) -> None:
     assert stored_key_matches("ava")
     assert (
         auth_client.get(avatar_url("ava"), params={"v": first_key}).headers["cache-control"]
-        == "no-cache"
+        == "private, no-cache"
     )
     assert (
         auth_client.get(avatar_url("ava"), headers={"If-None-Match": f'"{first_key}"'}).status_code
@@ -91,9 +93,10 @@ def test_upload_replace_serve_and_delete(auth_client: TestClient) -> None:
     assert removed.status_code == 200 and removed.json()["avatar_key"] is None
     assert execute("SELECT count(*), bool_and(avatar_key IS NULL) FROM users") == [(1, True)]
     assert execute("SELECT count(*) FROM user_avatars") == [(0,)]
-    missing = auth_client.get(avatar_url("ava"))
-    assert missing.status_code == 404
-    assert missing.headers["cache-control"] == "no-store"
+    for params in ({}, {"v": first_key}, {"v": second_key}):
+        missing = auth_client.get(avatar_url("ava"), params=params)
+        assert missing.status_code == 404
+        assert missing.headers["cache-control"] == "no-store"
     # Idempotent.
     assert auth_client.delete(UPLOAD, headers=bearer(token)).status_code == 200
 

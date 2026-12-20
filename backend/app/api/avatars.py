@@ -126,5 +126,8 @@ def avatar_headers(key: str, v: str | None) -> dict[str, str]:
         **AVATAR_HEADERS,
         "ETag": f'"{key}"',
         # A matching ?v= names these exact bytes forever; anything else revalidates.
-        "Cache-Control": "public, max-age=31536000, immutable" if v == key else "no-cache",
+        # private: shared caches (CDN, proxy) never keep a copy that outlives a removal.
+        "Cache-Control": (
+            "private, max-age=31536000, immutable" if v == key else "private, no-cache"
+        ),
     }

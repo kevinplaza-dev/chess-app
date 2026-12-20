@@ -168,7 +168,7 @@ key.
 | Header | Value |
 | --- | --- |
 | `Content-Type` | `image/webp` |
-| `Cache-Control` | `public, max-age=31536000, immutable` when `v` equals the current key; otherwise `no-cache` |
+| `Cache-Control` | `private, max-age=31536000, immutable` when `v` equals the current key; otherwise `private, no-cache`. `private` keeps CDNs and shared proxies from storing a copy that would outlive a removal (Phase 14). |
 | `ETag` | `"<avatar_key>"`. `If-None-Match` with that tag (or `*`) returns 304. |
 | `X-Content-Type-Options` | `nosniff` |
 | `Content-Security-Policy` | `default-src 'none'; sandbox` |
