@@ -174,15 +174,17 @@ function Lobby({ session, user }: { session: AuthSession; user: User }) {
       </button>
     </> : <form className="room-form" onSubmit={join}>
       {notice && <p role="status">{notice}</p>}
-      <label htmlFor="rated-time-control">Time control</label>
-      <select className="field" id="rated-time-control" value={control} disabled={action !== null}
-        aria-describedby={ratingText ? "lobby-rating" : undefined}
-        onChange={event => setControl(timeControlSchema.parse(event.target.value))}>
-        {Object.entries(timeControls).map(([value, { label }]) =>
-          <option key={value} value={value}>{label}</option>
-        )}
-      </select>
-      {ratingText && <p id="lobby-rating" className="board-hint">{ratingText}</p>}
+      <div className="field-group">
+        <label htmlFor="rated-time-control">Time control</label>
+        <select className="field" id="rated-time-control" value={control} disabled={action !== null}
+          aria-describedby={ratingText ? "lobby-rating" : undefined}
+          onChange={event => setControl(timeControlSchema.parse(event.target.value))}>
+          {Object.entries(timeControls).map(([value, { label }]) =>
+            <option key={value} value={value}>{label}</option>
+          )}
+        </select>
+        {ratingText && <p id="lobby-rating" className="field-hint">{ratingText}</p>}
+      </div>
       <button className="button-primary" disabled={action !== null}>
         {action === "join" ? "Joining…" : "Find opponent"}
       </button>
