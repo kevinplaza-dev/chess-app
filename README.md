@@ -7,7 +7,7 @@
 
 Chess Room is an in-development web app for playing chess with other people. It includes a **custom chess engine written in Python (without `python-chess`)**, interactive boards, authenticated accounts, persistent online games, server-controlled clocks, rating-based matchmaking, and a computer opponent built on its own minimax search.
 
-![A rated 10+0 game in progress, with legal-move hints for the selected bishop, both players' clocks and ratings, and the move list](docs/images/game.png)
+![A live rated 10+0 game in the Classic theme, seen by White after the Italian opening (1.e4 e5 2.Nf3 Nc6 3.Bc4 Bc5 4.c3 Nf6): the d2 pawn is selected with its two legal moves marked, Black's last move is highlighted, and the page shows both players' clocks and ratings, the move list and a short chat exchange](docs/images/game-classic.png)
 
 > **Project status:** Active development — **Phase 15 (performance, test quality and production hardening) completed** ([`docs/PHASE15.md`](docs/PHASE15.md)). The repository is a working development build, not yet a publicly deployed production service.
 
