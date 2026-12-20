@@ -382,25 +382,25 @@ error's layout and button. Kevin should confirm the wording.
 
 ## Verification (final gate)
 
-> TODO (lead): fill every row from the final run on the merged head. Do not
-> copy numbers from earlier runs.
-
 | Check | Result |
 | --- | --- |
-| Backend pytest (`alembic upgrade head && alembic check && pytest -q --cov`) | TODO |
-| `ruff check`, `mypy` | TODO |
-| Script tests (`python3 -m unittest discover -s scripts -p 'test_*.py'` at the repo root) | TODO |
-| Migration round trip (0008 down and up, down to base and up) | TODO |
-| Engine perft (`pytest engine_tests --runslow`) | TODO |
-| Frontend (`tsc --noEmit`, `npm run test:coverage`) | TODO |
-| act() warnings in the Vitest log | TODO |
-| `npm run build`, `npm run size`, `npm run docs:links` | TODO |
-| Playwright on the e2e stack | TODO |
-| Network smokes and `delivery_smoke.py` (100 ms limit) | TODO |
-| Production images built and started (`APP_ENV`, gzip, headers) | TODO |
-| `npm audit`, `pip-audit` (both locks), gitleaks | TODO |
+| Backend pytest (`alembic upgrade head && alembic check && pytest -q --cov`), 3 runs | 939 passed, 9 skipped (deep perft) each run; coverage 98.91% |
+| `ruff check`, `mypy` | All checks passed; no issues in 57 source files |
+| Script tests (`python3 -m unittest discover -s scripts -p 'test_*.py'` at the repo root) | 13 tests OK (includes `test_render_blueprint.py`) |
+| Migration round trip (upgrade, downgrade -1, upgrade, downgrade base, upgrade, `alembic check`) | clean; 6 migration tests passed |
+| Engine perft (`pytest engine_tests --runslow`) | 415 passed |
+| Frontend (`tsc --noEmit`, `npm run test:coverage`) | 46 files, 712 tests passed; statements 98.14%, branches 96.35%, functions 97.2%, lines 99.73% |
+| act() warnings in the Vitest log (`--reporter=default`) | 0 |
+| `npm run build`, `npm run size`, `npm run docs:links`, `npm run typecheck:e2e` | OK; entry 426.69 kB raw / 131.58 kB gzip (budget 140,000 B); licence file with 14 entries |
+| Playwright on the e2e stack, 2 full runs | 14 passed each run (6.4 and 6.2 min) |
+| Network smokes (wire, history, computer, matchmaking) | passed |
+| `delivery_smoke.py` (100 ms limit) | one worker, 5 runs: max 30.6–40.7 ms; two workers, 3 runs: max 32.6–44.2 ms; dev stack, 2 runs: max 51.8 and 31.2 ms |
+| Production images built and started | backend: `APP_ENV=production` without being set, `/docs` 404, `http://` origin refused; frontend: gzip + immutable cache on JS, all security headers, SPA routes 200, `/licenses/THIRD_PARTY_LICENSES.txt` 200 |
+| `npm audit`, `pip-audit` (both locks, `--require-hashes`), gitleaks | 0 vulnerabilities; none found; 109 commits, no leaks |
 
-Not run: TODO (lead).
+Run on the merged head `c181c63` in a 4-vCPU Linux cloud container (Docker, Chromium 1243, host Node 22). Only documentation changed after that commit. Full log: `FINAL_VERIFICATION.md` in the project files (outside the repository).
+
+Not run: macOS, Node 24 on the host, the Playwright-pinned browser revision, a real Render deploy (the Blueprint was only parsed and unit-tested).
 
 ## Plugin use
 

@@ -187,28 +187,36 @@ Not applied; each needs Kevin's approval.
 
 ## Verification (final gate)
 
-> TODO (lead): fill every row from the final run on the merged head. Do not
-> copy numbers from earlier runs.
-
 | Check | Result |
 | --- | --- |
-| Backend pytest (`alembic upgrade head && alembic check && pytest -q --cov`) | TODO |
-| `ruff check`, `mypy` | TODO |
-| Script tests (`python3 -m unittest discover -s scripts -p 'test_*.py'`, includes `test_render_blueprint.py`) | TODO |
-| Migration round trip | TODO |
-| Engine perft (`pytest engine_tests --runslow`) | TODO |
-| Frontend (`tsc --noEmit`, `npm run test:coverage`) | TODO |
-| `npm run build` (writes `dist/licenses/THIRD_PARTY_LICENSES.txt`), `npm run size`, `npm run docs:links` | TODO |
-| Playwright on the e2e stack | TODO |
-| Network smokes and `delivery_smoke.py` (100 ms limit) | TODO |
-| Production images built and started (licence file served, `APP_ENV`, gzip, headers) | TODO |
-| `npm audit`, `pip-audit` (both locks), gitleaks | TODO |
+| Backend pytest (`alembic upgrade head && alembic check && pytest -q --cov`), 3 runs | 939 passed, 9 skipped (deep perft) each run; coverage 98.91% |
+| `ruff check`, `mypy` | All checks passed; no issues in 57 source files |
+| Script tests (`python3 -m unittest discover -s scripts -p 'test_*.py'` at the repo root) | 13 tests OK (includes `test_render_blueprint.py`) |
+| Migration round trip (upgrade, downgrade -1, upgrade, downgrade base, upgrade, `alembic check`) | clean; 6 migration tests passed |
+| Engine perft (`pytest engine_tests --runslow`) | 415 passed |
+| Frontend (`tsc --noEmit`, `npm run test:coverage`) | 46 files, 712 tests passed; statements 98.14%, branches 96.35%, functions 97.2%, lines 99.73% |
+| act() warnings in the Vitest log (`--reporter=default`) | 0 |
+| `npm run build`, `npm run size`, `npm run docs:links`, `npm run typecheck:e2e` | OK; entry 426.69 kB raw / 131.58 kB gzip (budget 140,000 B); licence file with 14 entries |
+| Playwright on the e2e stack, 2 full runs | 14 passed each run (6.4 and 6.2 min) |
+| Network smokes (wire, history, computer, matchmaking) | passed |
+| `delivery_smoke.py` (100 ms limit) | one worker, 5 runs: max 30.6–40.7 ms; two workers, 3 runs: max 32.6–44.2 ms; dev stack, 2 runs: max 51.8 and 31.2 ms |
+| Production images built and started | backend: `APP_ENV=production` without being set, `/docs` 404, `http://` origin refused; frontend: gzip + immutable cache on JS, all security headers, SPA routes 200, `/licenses/THIRD_PARTY_LICENSES.txt` 200 |
+| `npm audit`, `pip-audit` (both locks, `--require-hashes`), gitleaks | 0 vulnerabilities; none found; 109 commits, no leaks |
 
-Not run: TODO (lead). Not run in this phase by design: a Render deploy.
+Run on the merged head `c181c63` in a 4-vCPU Linux cloud container (Docker, Chromium 1243, host Node 22). Only documentation changed after that commit. Full log: `FINAL_VERIFICATION.md` in the project files (outside the repository).
+
+Not run: macOS, Node 24 on the host, the Playwright-pinned browser revision, a real Render deploy (the Blueprint was only parsed and unit-tested).
 
 ## Plugin use
 
-> TODO (lead): add the Phase 16 plugin table (Ponytail, Superpowers,
-> Impeccable, Unslop and others) with evidence paths. The README and this
-> file were written with Unslop's copy rules (no hype words, no unsupported
-> claims, every number linked to its record) and Ponytail's rules.
+| Plugin | What it did | Evidence (outside the repo) |
+| --- | --- | --- |
+| Unslop | Loaded as a skill by the screenshot agent: its screenshot plan (scroll to top, fictional names, no email, seeded data) shaped every image. Its copy rules were applied to the README and this file. | `/mnt/project-files/phase16/screens/README.md` |
+| Impeccable | Read-only lens on the screenshots (states, contrast, nothing cut off). | `/mnt/project-files/phase16/screens/contact-sheet.png` |
+| Figma | `generate_diagram` made the editable FigJam version of the runtime diagram linked from `ARCHITECTURE.md`. | FigJam board linked in `docs/ARCHITECTURE.md` |
+| Elephant Goldfish | Three isolated reviewers (codebase details, implementation readiness, inventive catalyst) checked `ARCHITECTURE.md`, `DEPLOY.md`, `ENVIRONMENT.md` and `render.yaml` against the code. They found two doc blockers (migration step, perft depth) and the nginx stale-upstream risk (P16-10); the doc findings were applied. | `/mnt/project-files/phase16/egm/` |
+| Superpowers | Verification before claims in every agent; receiving-code-review to check each Goldfish finding against the code before applying it; the final gate. | `/mnt/project-files/phase16/FINAL_VERIFICATION.md` |
+| Ponytail | Rules in every agent brief (smallest complete change, no new dependencies). The licence script uses Node built-ins only. | `/mnt/project-files/phase16/licenses/LICENSE_AUDIT.md` |
+| Claude Code Setup | Its Phase 15 recommendations (bundle budget, doc-link check) run in CI and guarded this phase's docs and build. | `/mnt/project-files/phase15/plugins/claude-code-setup/RECOMMENDATIONS.md` |
+
+Install proof for all six plugins (`claude plugin list` and file hashes): `/mnt/project-files/phase15/plugins/INSTALL_PROOF.txt`.
