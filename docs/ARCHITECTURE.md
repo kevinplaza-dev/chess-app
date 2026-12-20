@@ -1,6 +1,6 @@
 # Architecture
 
-How Chess Room runs, checked against the code at the commit that added this file. Paths are
+How Chess Room runs, checked against the code in Phase 16 and again in the final review. Paths are
 relative to the repository root. For the security reasoning behind each piece, see
 [SECURITY.md](../SECURITY.md).
 
@@ -53,7 +53,8 @@ flowchart LR
   All API calls are same-origin `fetch('/api/v1/...')` (`frontend/src/api/client.ts`).
 - **nginx** (`frontend/Dockerfile` target `production`, `nginxinc/nginx-unprivileged`, port
   `$PORT`, default 8080) serves `dist/` and proxies `/api/` to `$API_UPSTREAM` with WebSocket
-  upgrade headers and `X-Forwarded-For`. It caps request bodies (16 KiB; 512 KiB for PGN import;
+  upgrade headers and `X-Forwarded-For`. It looks that name up again every 10 s (`resolver` plus
+  `server ... resolve` in an `upstream` block), so a new API address is picked up without a restart. It caps request bodies (16 KiB; 512 KiB for PGN import;
   3 MiB for avatars), adds the security headers in `frontend/security-headers.conf`, and turns
   gzip off for API responses.
 - **Vite** is the development front door (`compose.yaml` service `frontend`, `compose.e2e.yaml`
@@ -63,7 +64,8 @@ flowchart LR
   `watch` (spectator links), `avatars`, `leaderboard`, `players`.
 - **Game socket** (`backend/app/api/games.py`, `game_socket`) carries moves, chat, draw, resign
   and rematch for the two players. **Watch socket** (`backend/app/api/watch.py`) is read-only
-  for a signed-in spectator holding the game's watch key. Both share the handshake and slot
+  for a signed-in spectator holding the game's watch key; spectators of one game share each
+  state load after a commit (`shared_public_state`). Both share the handshake and slot
   limits in `backend/app/api/sockets.py` (128 sockets per process, 4 per user, 8 unauthenticated
   per address).
 - **Clock worker** (`clock_worker` in `backend/app/services/clocks.py`) sweeps every 0.5 s:
@@ -72,7 +74,9 @@ flowchart LR
   several API processes can sweep without double results.
 - **Computer player** (`backend/app/services/computer.py`) runs the search in a
   `ProcessPoolExecutor` (2 spawned processes, created on the first submitted search, 15 s timeout, at most 8 pending games and 2 per
-  user) and commits the reply through the same `play()` as a human move.
+  user) and commits the reply through the same `play()` as a human move. Hard is limited by
+  time (1.5 s), so how deep it searches depends on the CPU; measurements are in
+  [perf/ENGINE_AI.md](perf/ENGINE_AI.md).
 - **Notifications** (`backend/app/services/notifications.py`): every state change runs
   `pg_notify('chess_games', <game id>)` inside its transaction, so it fires only on commit. A
   dedicated psycopg connection `LISTEN`s and sets an `asyncio.Event` for each socket subscribed
@@ -114,8 +118,10 @@ flowchart LR
 - Migrations: locally the one-shot `migrate` service runs `alembic upgrade head` before the API
   starts (`compose.yaml`). On Render, `render.yaml` runs the same command as `chess-api`'s
   `preDeployCommand` (paid services only); not yet run on a real deploy.
-- nginx resolves `API_UPSTREAM` once, when it starts. After a `chess-api` deploy it can keep a
-  stale private address until `chess-web` restarts; see [DEPLOY.md](DEPLOY.md).
+- nginx re-resolves `API_UPSTREAM` every 10 s (`resolver` from `/etc/resolv.conf`,
+  `server ... resolve`), so an API redeploy's new private address is picked up without
+  restarting `chess-web`, and nginx starts even if the API's name does not exist yet. Checked
+  locally with `scripts/nginx_redeploy_check.sh`; see [DEPLOY.md](DEPLOY.md).
 
 [Editable version (FigJam)](https://www.figma.com/board/SPM8gr42p5aKbGfrpqAILK) of the
 production layout, generated from the same components.
@@ -173,6 +179,9 @@ sequenceDiagram
   verification run (in a 4-vCPU cloud container; `/mnt/project-files/phase15/VERIFICATION.md`
   rows 7b to 7d, outside the repository), 7 runs gave a maximum of 32.9 to 51.3 ms: e2e stack
   one worker 32.9, 34.1, 36.5 ms; two workers 33.4, 40.6 ms; development stack 51.3, 49.5 ms.
+  The final review found the check sensitive to host CPU load (it also fails on the base code
+  when the host is busy) and measured about 4 to 6 ms per spectator per move; see
+  [perf/DATABASE_WEBSOCKET.md](perf/DATABASE_WEBSOCKET.md).
 
 ## Authentication
 
@@ -198,7 +207,8 @@ sequenceDiagram
 ## Data model
 
 Tables from `backend/app/db/models.py`; schema history in `backend/alembic/versions`
-(`0001_initial` to `0008_aborted_by`).
+(`0001_initial` to `0009_drop_duplicate_rating_index`). Queries and their plans are reviewed in
+[perf/DATABASE_WEBSOCKET.md](perf/DATABASE_WEBSOCKET.md).
 
 | Table | Holds |
 | --- | --- |
@@ -225,6 +235,7 @@ Tables from `backend/app/db/models.py`; schema history in `backend/alembic/versi
 | Frontend unit and component tests | `frontend/src/test` | Vitest (`npm test`) |
 | Browser tests | `frontend/e2e` | Playwright against `compose.e2e.yaml` |
 | Network smokes | `backend/scripts/*_smoke.py` | run inside the e2e API container |
+| Environment and deploy-config helpers | `scripts/test_*.py` | `python -m unittest discover -s scripts -p 'test_*.py'` |
 
 `.github/workflows/ci.yml`:
 
