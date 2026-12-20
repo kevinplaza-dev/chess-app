@@ -104,7 +104,7 @@ drives the preinstalled Chromium (`CHROMIUM_PATH=/opt/pw-browsers/chromium`).
 Commands use `COMPOSE_FILE=compose.yaml:<cloud override>`; the cloud override only
 adds the build proxy's CA, and CI and macOS use plain `compose.yaml`.
 
-All steps ran on the merged result (`916de74`; the only later commits are comments and docs).
+All steps ran on the merged result (`916de74`). After that, GitHub CI on the PR found three problems that the local gate missed, all fixed: the nginx check's fixed 8 s wait was too short on GitHub's runner (it now waits up to 30 s); an older avatar test asserted an effect cleanup too early; and the 320 px header had about 2 px of slack, so CI's Chromium wrapped it to 4 rows (the CSS now leaves room for a wider fallback font). Every CI job passed at `da786e5`: backend, frontend, Playwright and smokes, the production nginx image, npm audit, pip-audit and gitleaks.
 
 | # | Command | Result |
 | --- | --- | --- |
