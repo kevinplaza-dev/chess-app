@@ -404,3 +404,42 @@ it("drops a replay that arrives after leaving for another game", async () => {
   await act(async () => { first.resolve(onlineGame); });
   expect(screen.queryByRole("heading", { name: "kevin vs Grace" })).toBeNull();
 });
+
+it.each([
+  ["/history", "Game history", "Sign in to view your games"],
+  ["/history/import", "Import PGN", "Sign in to import a game"],
+  [`/history/online/${id}`, "Game replay", "Sign in to view this game"],
+])("signed out %s gives the heading route focus and styles the sign-in link", (path, heading, link) => {
+  auth.user = null;
+  page(path);
+  expect(screen.getByRole("heading", { name: heading })).toHaveAttribute("tabindex", "-1");
+  expect(screen.getByRole("link", { name: link })).toHaveClass("text-link");
+});
+
+it("hides pagination when there is only one page", async () => {
+  authorized.mockResolvedValueOnce({ items: [row], page: 1, has_more: false });
+  page("/history");
+  await screen.findByRole("table");
+  expect(screen.queryByRole("navigation", { name: "History pages" })).toBeNull();
+});
+
+it("lists game details with the Seven Tag Roster first, in PGN order", async () => {
+  render(<ReplayBoard game={{ ...game, headers: { Date: "1858.??.??", Site: "Paris", Black: "Duke", Event: "Opera", Round: "?", White: "Morphy", Result: "1-0", ECO: "C41" } }} />);
+  await userEvent.click(screen.getByText("Game details"));
+  expect([...document.querySelectorAll(".replay-details dt")].map(term => term.textContent))
+    .toEqual(["Event", "Site", "Date", "Round", "White", "Black", "Result", "ECO"]);
+});
+
+it("shows the warning icon in history, import and replay error banners", async () => {
+  authorized.mockRejectedValueOnce(new ApiError(503, "History is temporarily unavailable."));
+  const view = page("/history");
+  expect((await screen.findByRole("alert")).querySelector("svg[aria-hidden='true']")).not.toBeNull();
+  view.unmount();
+  const replay = page("/history/online/not-a-uuid");
+  expect(screen.getByRole("alert").querySelector("svg[aria-hidden='true']")).not.toBeNull();
+  replay.unmount();
+  page("/history/import");
+  await userEvent.click(screen.getByRole("button", { name: "Import and replay" }));
+  expect(screen.getByRole("alert")).toHaveTextContent("Paste a PGN or choose a PGN file.");
+  expect(screen.getByRole("alert").querySelector("svg[aria-hidden='true']")).not.toBeNull();
+});

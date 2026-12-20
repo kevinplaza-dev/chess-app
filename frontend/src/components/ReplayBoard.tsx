@@ -1,3 +1,4 @@
+import { WarningCircle } from "@phosphor-icons/react";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { replayPosition, resultLabel, type Replay } from "../api/history";
 import { Chessboard } from "./Chessboard";
@@ -78,7 +79,7 @@ export function ReplayBoard({ game }: { game: Replay }) {
     </div><aside className="replay-sidebar">
       <div className="board-actions"><button className="button-quiet" onClick={() => setFlipped(value => !value)}>Flip board</button>
         <button className="button-quiet" onClick={download}>Download PGN</button></div>
-      {downloadError && <p role="alert" className="error-banner">{downloadError}</p>}
+      {downloadError && <p role="alert" className="error-banner"><WarningCircle size={20} aria-hidden="true" /><span>{downloadError}</span></p>}
       <h2>Moves</h2>
       {game.moves.length === 0 && <p>No moves were recorded.</p>}
       <ol ref={moveList} className="replay-moves" aria-label="Recorded moves">{game.moves.map((move, index) => {
@@ -88,11 +89,18 @@ export function ReplayBoard({ game }: { game: Replay }) {
           aria-label={`Go to move ${label} ${move.san}`} onClick={() => select(index + 1)}>
           <span>{label}</span> {move.san}</button></li>;
       })}</ol>
-      <details className="replay-details"><summary>Game details</summary><dl>{Object.entries(game.headers).map(([name, value]) =>
+      <details className="replay-details"><summary>Game details</summary><dl>{headerEntries(game.headers).map(([name, value]) =>
         <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
         <label htmlFor="replay-fen">Current FEN</label><textarea className="field" id="replay-fen" readOnly value={fen} rows={3} /></details>
     </aside></div>
   </section>;
+}
+
+const ROSTER = ["Event", "Site", "Date", "Round", "White", "Black", "Result"];
+/** PGN order: the Seven Tag Roster first, then any other tags (the stored JSON object loses tag order). */
+function headerEntries(headers: Record<string, string>) {
+  const rank = (name: string) => { const index = ROSTER.indexOf(name); return index < 0 ? ROSTER.length : index; };
+  return Object.entries(headers).sort(([a], [b]) => rank(a) - rank(b));
 }
 
 /** Letter avatar only: replays never fetch pictures (imported PGN names may not be Chess Room players). */

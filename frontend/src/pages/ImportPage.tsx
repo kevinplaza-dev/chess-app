@@ -1,3 +1,4 @@
+import { WarningCircle } from "@phosphor-icons/react";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { replaySchema } from "../api/history";
@@ -10,7 +11,7 @@ const LIMIT = 65_536;
 export function ImportPage() {
   const { user, status } = useAuth();
   if (status === "loading" || status === "error") return <SessionStatus />;
-  if (!user) return <section className="history-page page-width"><h1>Import PGN</h1><Link to="/login">Sign in to import a game</Link></section>;
+  if (!user) return <section className="history-page page-width"><h1 tabIndex={-1}>Import PGN</h1><Link className="text-link" to="/login">Sign in to import a game</Link></section>;
   // Keyed by account: a switch unmounts the form, so a late file read or import result is dropped.
   return <ImportForm key={user.id} />;
 }
@@ -62,7 +63,7 @@ function ImportForm() {
       <textarea className="field" id="pgn-text" value={text} rows={12} disabled={busy} maxLength={LIMIT}
         aria-describedby="pgn-help" spellCheck={false} onChange={event => { fileVersion.current++; setText(event.target.value); }} />
       <p id="pgn-help">One standard-chess game, up to 64 KiB and 1,000 plies. Custom FEN starts are supported. Only the main line is saved; comments and variations are discarded.</p>
-      {error && <p ref={alert} className="error-banner" role="alert" tabIndex={-1}>{error}</p>}
+      {error && <p ref={alert} className="error-banner" role="alert" tabIndex={-1}><WarningCircle size={20} aria-hidden="true" /><span>{error}</span></p>}
       <button className="button-primary" disabled={busy}>{busy ? "Validating game…" : "Import and replay"}</button>
     </form>
   </section>;

@@ -4,6 +4,7 @@
 .history-heading p, .history-intro { color: var(--muted); margin-top: 12px; max-width: 65ch; }
 .history-filter { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 24px; }
 .history-filter .field { width: auto; min-height: 44px; padding: 8px 12px; }
+.history-filter label, .pgn-form label { font-size: .85rem; font-weight: 650; }
 .history-filter p { color: var(--muted); font-size: .8rem; }
 .history-table-wrap { overflow-x: auto; }
 .history-table { width: 100%; border-collapse: collapse; font-size: .85rem; font-variant-numeric: tabular-nums; }
@@ -21,18 +22,17 @@
 .pgn-form p { color: var(--muted); font-size: .8rem; max-width: 70ch; }
 .pgn-form .error-banner { color: var(--error); overflow-wrap: anywhere; }
 .pgn-form button { justify-self: start; margin-top: 8px; }
-.pgn-form input[type="file"] { width: 100%; padding: 10px; }
-.pgn-form input::file-selector-button { font: inherit; background: var(--subtle); color: var(--text); border: 1px solid var(--muted); border-radius: 8px; padding: 8px 12px; margin-right: 12px; cursor: pointer; }
-.replay-page { padding-top: 12px; }
-.replay-page .history-back { margin-bottom: 8px; }
+.pgn-form input[type="file"] { width: 100%; padding: 0; }
+.pgn-form input::file-selector-button { font: inherit; background: var(--subtle); color: var(--text); border: 1px solid var(--field-line); border-radius: var(--radius); padding: 8px 12px; margin-right: 12px; cursor: pointer; }
 .replay-summary { margin-bottom: 12px; }
 .replay-summary h1 { font-size: 1.25rem; overflow-wrap: anywhere; }
 .replay-summary h1 span { color: var(--muted); font-size: .85rem; font-weight: 500; padding-inline: 4px; }
 .replay-summary p { font-size: .8rem; color: var(--muted); margin-top: 4px; }
 .replay-layout { display: grid; grid-template-columns: minmax(0, clamp(240px, calc(100dvh - 360px), 640px)) minmax(240px, 1fr); gap: 40px; }
 .replay .player-strip { padding-block: 8px; }
-.replay .player-strip > span:last-child { max-width: 42%; }
 .replay .player-strip > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* The rating never truncates; the name takes the ellipsis. */
+.replay .player-strip > span:last-child { flex: none; overflow: visible; }
 /* Short desktop windows can show the same 240px board as phones. */
 .replay .chessboard { container-type: inline-size; }
 @container (max-width: 360px) {
@@ -53,7 +53,7 @@
 .replay-move span { color: var(--muted); display: inline-block; min-width: 40px; }
 .replay-move:hover { background: var(--subtle); }
 .replay-move:focus-visible { outline-offset: -6px; }
-.replay-move[aria-current="step"] { background: var(--subtle); border-color: var(--accent); font-weight: 700; }
+.replay-move[aria-current="step"] { background: var(--subtle); border-color: var(--accent); font-weight: 650; }
 .replay-details { margin-top: 24px; font-size: .8rem; }
 .replay-details summary { cursor: pointer; padding-block: 12px; }
 .replay-details dl { display: grid; gap: 8px; margin-bottom: 16px; }
