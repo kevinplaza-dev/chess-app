@@ -38,7 +38,12 @@ function PageLoading() {
 
 /** Layout focuses the page heading on navigation; a page that was still loading then had none yet. */
 function FocusHeading() {
-  useLayoutEffect(() => { document.getElementById("main-content")?.querySelector<HTMLElement>("h1")?.focus(); }, []);
+  useLayoutEffect(() => {
+    const main = document.getElementById("main-content");
+    // Only if the user has not moved focus while the page loaded.
+    if (document.activeElement !== document.body && document.activeElement !== main) return;
+    main?.querySelector<HTMLElement>("h1")?.focus();
+  }, []);
   return null;
 }
 

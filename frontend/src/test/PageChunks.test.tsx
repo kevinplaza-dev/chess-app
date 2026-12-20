@@ -1,10 +1,17 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import { mockServer } from "./fixtures";
 import { renderApp } from "./render";
 
+// Each lazy page module is imported once per file, so each scenario uses its own page.
+const gates = vi.hoisted(() => {
+  const gate = () => { let open = () => {}; const promise = new Promise<void>(resolve => { open = resolve; }); return { promise, open }; };
+  return { appearance: gate(), board: gate() };
+});
 vi.mock("../pages/LeaderboardPage", () => { throw new TypeError("Failed to fetch dynamically imported module"); });
+vi.mock("../pages/AppearancePage", async importOriginal => { await gates.appearance.promise; return importOriginal(); });
+vi.mock("../pages/BoardPage", async importOriginal => { await gates.board.promise; return importOriginal(); });
 
 const nav = () => within(screen.getByRole("navigation", { name: "Main navigation" }));
 
@@ -29,4 +36,24 @@ it("keeps the header and shows the message when a page fails during in-app navig
   const heading = await screen.findByRole("heading", { level: 1, name: "This page didn't load." });
   await waitFor(() => expect(heading).toHaveFocus());
   expect(nav().getByRole("link", { name: "Leaderboard" })).toHaveAttribute("aria-current", "page");
+});
+
+it("focuses the heading of a page that finishes loading while nothing else has focus", async () => {
+  mockServer({ signedIn: false });
+  renderApp("/practice");
+  expect(await screen.findByText("Loading the page...")).toBeVisible();
+  await act(async () => { gates.board.open(); });
+  const heading = await screen.findByRole("heading", { level: 1, name: "Your next move." });
+  await waitFor(() => expect(heading).toHaveFocus());
+});
+
+it("leaves focus where the user moved it while the page was still loading", async () => {
+  mockServer({ signedIn: false });
+  renderApp("/appearance");
+  expect(await screen.findByText("Loading the page...")).toBeVisible();
+  const practice = await nav().findByRole("link", { name: "Practice" });
+  practice.focus();
+  await act(async () => { gates.appearance.open(); });
+  expect(await screen.findByRole("heading", { level: 1, name: "Appearance" })).toBeVisible();
+  expect(practice).toHaveFocus();
 });
