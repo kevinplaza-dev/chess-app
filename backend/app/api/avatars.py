@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from sqlalchemy import select
 from starlette.datastructures import UploadFile
 
-from app.api.dependencies import SecurityDep, SessionDep, UserDep, client_address
+from app.api.dependencies import SecurityDep, SessionDep, UserDep
 from app.db.models import User, UserAvatar
 from app.schemas.auth import UserResponse
 from app.services.auth import user_response
@@ -23,7 +23,6 @@ from app.services.rate_limit import enforce_rate_limit
 
 router = APIRouter(prefix="/api/v1/users", tags=["avatars"])
 
-AVATAR_READS_PER_MINUTE = 600
 AVATAR_REMOVALS_PER_HOUR = 30
 
 # The bytes come from our own encoder; these headers are a second line of defence.
@@ -103,12 +102,8 @@ async def get_avatar(
     username: str,
     request: Request,
     session: SessionDep,
-    security: SecurityDep,
     v: str | None = None,
 ) -> Response:
-    # Its own budget: a page of avatars must not spend the profile/leaderboard one.
-    key = security.throttle_key("avatar-read", client_address(request))
-    await enforce_rate_limit(session, key, AVATAR_READS_PER_MINUTE, 60)
     async with session.begin():
         # The key alone answers 404 and 304; the bytes are read only when they are sent.
         owner = (
