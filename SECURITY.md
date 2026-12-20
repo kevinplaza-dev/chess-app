@@ -6,6 +6,205 @@ If you find a vulnerability, please report it privately through
 [GitHub security advisories](https://github.com/kevinplaza-dev/chess-app/security/advisories/new)
 rather than opening a public issue.
 
+This file describes the protections in the code today. The Phase 14 review
+that produced most of them is in [`docs/PHASE14.md`](docs/PHASE14.md).
+
+## Threat model summary
+
+**Assets.** Account credentials and sessions, ratings and the leaderboard,
+private game history and imports, chat, spectator links, avatars, the JWT
+signing key and database credentials, and the availability of live games.
+
+**Actors.** Anonymous visitors, signed-in players (including someone with
+several accounts), spectators holding a watch link, scripted clients that
+skip the frontend, and anyone who can read the public repository.
+
+**Trust boundaries.**
+
+| Boundary | What crosses it | What is trusted |
+| --- | --- | --- |
+| Browser to nginx | Static files, `/api` requests, WebSocket upgrades | Nothing from the browser. nginx caps body sizes and times and sets the security headers. |
+| nginx to API | Proxied HTTP and WebSockets with `X-Forwarded-For` | The header only when the peer is listed in `TRUSTED_PROXY_IPS`. |
+| API (HTTP) | JSON bodies, multipart avatars, PGN text | Every body is size-capped, parsed by strict schemas (`extra="forbid"`) and authorised per route. |
+| API (WebSocket) | Auth frame, then game frames | Origin, token, session and seat are checked before any write. |
+| API to PostgreSQL | Parameterised queries | The database enforces CHECK constraints on stored values. Rate-limit keys are HMAC hashes, never raw addresses or emails. |
+| CI | Pull requests, the dependency locks | Workflows have `contents: read`, use no secrets, and checkouts do not keep the token. |
+
+## Authentication and sessions
+
+- **Access tokens** are HS256 JWTs with `iss`, `aud`, `sub`, `sid`, `jti`,
+  `token_type`, `exp`, `iat` and `nbf` all required. The algorithm is pinned
+  on encode and decode, so `alg: none` is refused. They live 300 s by
+  default (`ACCESS_TOKEN_SECONDS`, at most 900) and are kept in memory only.
+  Every request rechecks the session family, so logout and revocation take
+  effect at once.
+- **Refresh tokens** sit in an HttpOnly, `SameSite=Lax`, `Path=/` cookie with
+  no `Domain`. In production it is `Secure` and named `__Host-chess_refresh`.
+  Each refresh rotates the token. Presenting a used or revoked refresh token
+  revokes the whole family. Sign-in and registration always start a new
+  family. Signing in deletes that user's expired refresh rows.
+- **CSRF.** Register, login, refresh and logout need an exact allowed
+  `Origin` and an `X-CSRF-Token` HMAC bound to the current cookie, valid for
+  one hour. Every other route uses the `Authorization` header only.
+- **Passwords** are 1 to 72 UTF-8 bytes with no NUL character, and
+  registration needs at least 12 characters. The server enforces the rule
+  (422) and the form checks bytes before sending. The field has no
+  `maxLength`, so a pasted password is never cut short without a message.
+  Hashing is bcrypt with at least 12 rounds outside tests.
+- **Login limits.** Per address 30 per minute. Per address and email 10 per
+  5 minutes. Per email across all addresses 100 per 15 minutes. All three
+  are counted before the account lookup. The pair limit means one sender
+  cannot lock the owner out; the per-email limit caps guessing spread over
+  many addresses. A failed login gives one generic message, and an unknown
+  email still runs bcrypt against a dummy hash.
+
+## Client addresses and proxies
+
+Per-address limits use `client_address()` in
+`backend/app/api/dependencies.py`.
+
+- **Default (`TRUSTED_PROXY_IPS` unset or `[]`).** The address is the TCP
+  peer, and forwarding headers are ignored. Behind nginx or a hosting proxy
+  every visitor then shares one address, so each per-address limit is a
+  site-wide budget. This is why `public-read` is 600 per minute.
+- **`TRUSTED_PROXY_IPS`** is a JSON list of IPs or CIDR networks. When the
+  peer is listed, uvicorn's `ProxyHeadersMiddleware` walks
+  `X-Forwarded-For` from the right and takes the first address that is not
+  listed. Values a client puts on the left are ignored. Entries are
+  validated at startup; `*`, hostnames and `/0` are refused. nginx appends
+  its peer with `$proxy_add_x_forwarded_for`. List nginx's exact address,
+  not a network, and do not publish the API port directly when trust is set
+  (see `.env.example`).
+- **IPv6.** An IPv6 client counts as its /64, so rotating addresses inside
+  one allocation does not reset a limit. An IPv4-mapped IPv6 address counts
+  as the IPv4 address.
+- uvicorn runs with `--no-proxy-headers` (so its own `FORWARDED_ALLOW_IPS`
+  default never applies) and `--no-server-header`.
+
+## Rate limits
+
+Limits are stored in PostgreSQL (`auth_throttles`), keyed by an HMAC of the
+bucket and identifier, and use a fixed window. A refusal is 429 with
+`Retry-After`. "Address" means `client_address()` above.
+
+| Bucket | Key | Limit | Window |
+| --- | --- | --- | --- |
+| `register` | address | `REGISTER_RATE_LIMIT_PER_HOUR` (10; production refuses more) | 1 hour |
+| `login` | address | 30 | 60 s |
+| `email-address` | address and email | 10 | 5 min |
+| `email` | email | 100 | 15 min |
+| `refresh` | address | 120 | 60 s |
+| `board` (practice positions) | address | 120 | 60 s |
+| `create-game` (rooms, computer games, rematches) | user | 10 | 1 hour |
+| `game-ticket` | user | 60 | 60 s |
+| `ws-open` (game and watch sockets) | address | 60 | 60 s |
+| `ws-message` | user | 120 frames | 60 s |
+| `chat` | user | 5 | 10 s (also 60 per game) |
+| `game-action` (draw, rematch, watch-link changes) | user | 20 | 60 s |
+| `matchmaking` | user | 90 | 60 s |
+| `pgn-user` | user | 5 | 60 s |
+| `pgn-ip` | address | 20 | 60 s |
+| `pgn-day` (stored imports only) | user | 50 | 24 hours |
+| `avatar-user` (uploads, rejected ones count) | user | 10 | 1 hour |
+| `avatar-remove` | user | 30 | 1 hour |
+| `public-read` (leaderboard, profiles, rating history) | address | 600 | 60 s |
+
+Not limited: the avatar download, `GET /auth/me`, `GET /auth/csrf`, logout,
+history reads and health checks. Each is a cheap indexed read or needs a
+valid session.
+
+## WebSockets
+
+- **First-frame auth.** The token is sent in the first frame within 5 s,
+  never in the URL. That frame is at most 5,000 characters and must be
+  exactly `{"type": "auth", ...}` with the expected string fields, or the
+  socket closes with 1008. `GET /games/{id}/ticket` returns the caller's own
+  access token, not a one-use ticket; it grants nothing the caller did not
+  already hold.
+- **Origin check.** Both sockets refuse a missing `Origin` or one not in
+  `CORS_ORIGINS` before accepting. Production origins must be HTTPS.
+- **Connection caps.** 128 sockets per API process, 4 per user (player and
+  watch sockets together), 64 spectators per game, and 8 unauthenticated
+  sockets per address. Over a cap the socket closes with 1013.
+- **Frame limits.** uvicorn caps frames at 8 KiB with a queue of 8. Game
+  frames over 1,024 bytes close the socket. A later frame that fails
+  validation gets an `invalid` error frame and the socket stays open.
+  Spectators may send nothing after auth.
+- **Flood limit.** More than 120 frames a minute from one user gets an
+  error frame with code `rate_limited`, then a 1008 close.
+- **After the flag.** A move sent after the player's clock ran out gets an
+  error frame with code `ended` for that `request_id`, then the final state.
+  The flag wins and the move is not stored.
+- **Live revocation.** The session is rechecked at least every 5 s and
+  before every write. Logout, refresh-token reuse, family expiry or a
+  deactivated account close the socket with 4401.
+
+## Fair play limits
+
+- **Repeat pairs.** The rated queue does not pair two accounts that already
+  have `REPEAT_PAIR_LIMIT` (3) rated games together, in either colour,
+  created within `REPEAT_PAIR_WINDOW_HOURS` (24). Each can still be paired
+  with anyone else. Private rooms and rematches are unrated and unlimited.
+- **Abort cooldown.** A rated queue game aborted before the first moves
+  records who caused it in `games.aborted_by`. On a first-move timeout that
+  is the side to move. On a resign-abort it is the resigner only when it was
+  their turn; resigning while the opponent stalls blames nobody. After
+  `ABORT_LIMIT` (3) such aborts within `ABORT_WINDOW_MINUTES` (15), starting
+  a new rated search answers 429 with `Retry-After` until the oldest leaves
+  the window.
+
+## HTTP headers and CSP
+
+nginx (`frontend/security-headers.conf`) adds these to every response:
+
+- `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'`
+- `Strict-Transport-Security: max-age=31536000`
+- `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`,
+  `X-Frame-Options: DENY`, `Cross-Origin-Opener-Policy: same-origin`
+- `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()`
+
+The built app needs no inline script, eval or inline style: zod runs in
+jitless mode and fonts are always separate files. `data:` images are the
+small piece SVGs Vite inlines; `blob:` is the avatar preview.
+`server_tokens` is off.
+
+The API (`backend/app/middleware.py`) adds `nosniff`, `Referrer-Policy`,
+`X-Frame-Options: DENY` and, under `/api/v1/`, `Content-Security-Policy:
+default-src 'none'; frame-ancestors 'none'` unless the route sets its own,
+plus `Cache-Control: no-store` unless the route sets its own. POST bodies are
+capped per path (16 KiB by default, 512 KiB for PGN import, the avatar limit
+plus 64 KiB for uploads) with a read timeout.
+
+## Production config checks
+
+With `APP_ENV=production` the API refuses to start when:
+
+- `JWT_SECRET` contains `e2e-only`, `test-only` or `never-use`. Every key
+  published in this repository (compose, CI, tests) carries one of them.
+- `JWT_SECRET` is shorter than 32 bytes (checked in every environment).
+- any `CORS_ORIGINS` entry is not HTTPS, or is not an exact origin.
+- `REGISTER_RATE_LIMIT_PER_HOUR` is above 10.
+- `BCRYPT_ROUNDS` is below 12 (outside tests).
+- a `TRUSTED_PROXY_IPS` entry is not an IP or network, or trusts everything.
+
+Production also serves no `/docs`, `/redoc` or `/openapi.json`, and the
+refresh cookie becomes `Secure` with the `__Host-` prefix. `APP_ENV` defaults
+to `development`, so a deploy must set it.
+
+## Supply chain
+
+- `.github/workflows/security.yml` runs on pushes to `main`, pull requests,
+  manual runs and weekly: `pip-audit --strict` on both backend locks,
+  `npm audit --audit-level=high` (dev dependencies included, because the
+  Vite dev server listens on all interfaces in compose), and gitleaks
+  v8.30.1, pinned by digest, over the full history.
+- `.github/dependabot.yml` checks pip, npm, GitHub Actions and Docker base
+  images weekly, one grouped update per ecosystem.
+- Licences: the piece-set licence and attribution files are copied into the
+  build at `/licenses/pieces-<set>.txt` and linked from Appearance, next to
+  the Manrope and Phosphor notices. A test fails if a copy is missing or
+  differs from its source.
+
 ## Avatar uploads
 
 Avatars are the only user-supplied files the server stores. They are handled
@@ -38,17 +237,45 @@ as untrusted input (see [`docs/PHASE12.md`](docs/PHASE12.md) for details):
   hash of the bytes actually sent, and upload and delete lock the user row,
   so a cached `?v=` URL always matches its picture. A 304 or 404 is answered
   from the stored key without reading the image.
-- **Rate and work limits.** 10 uploads per user per hour; one image decodes
-  at a time per API process, off the event loop. Public profile and
-  leaderboard reads share one budget of 600 per minute per ASGI peer
-  address. Behind a proxy that is one site-wide budget (see Known limits).
+- **Private caching.** The current `?v=` URL is
+  `private, max-age=31536000, immutable`; any other URL is
+  `private, no-cache`. Shared caches (a CDN or proxy) must not store an
+  avatar, so none can keep serving it after the owner removes it. After a
+  removal every avatar URL answers 404 with `no-store`. A viewer's own
+  browser may still hold a copy it already loaded, and anyone who saved the
+  picture keeps it; no server can undo that.
+- **Rate and work limits.** 10 uploads per user per hour and 30 removals per
+  user per hour, in separate buckets, so a spent upload budget never blocks
+  removing a picture. One image decodes at a time per API process, off the
+  event loop. The download has no rate limit on purpose: without
+  `TRUSTED_PROXY_IPS` a per-address limit would be one site-wide budget, and
+  a few leaderboard pages of avatars would then fail for everyone. A
+  download is cheap (304 and 404 come from the stored key) and the browser
+  caches it.
 
 ## Known limits
 
-- **Client IP behind a proxy.** The API uses the ASGI peer address and never
-  trusts forwarding headers, because uvicorn runs with `--no-proxy-headers`.
-  Behind nginx or a hosting proxy every visitor therefore shares one address,
-  so IP-based limits (including `public-read`) act as site-wide budgets.
-  Trusted-proxy configuration is planned for Phase 14.
-- The avatar download and `DELETE /users/me/avatar` have no rate limit of
-  their own.
+- **Proxy hops on Render are unverified.** Until a real deploy (Phase 16)
+  confirms the hop layout and `TRUSTED_PROXY_IPS` is set, every per-address
+  limit is a site-wide budget.
+- **Private room spam.** Anyone can open an unrated room against any active
+  username (10 per hour per creator, nothing per target). The target is not
+  notified, but each room aborts after the first-move window and appears in
+  their history.
+- **Per-email lockout by many addresses.** About 4 addresses working
+  together (or a botnet) can still hit the 100 per 15 minutes per-email
+  limit and lock the owner out for that window. Removing the limit would
+  allow unbounded distributed guessing.
+- **Repeat-pair farming with many accounts** is bounded to 3 rated games a
+  day per pair, not prevented.
+- **GitHub Actions are pinned to tags**, not commit SHAs. Dependabot keeps
+  them current.
+- **The pip locks have no hashes** (`--require-hashes` is not used).
+- **Runtime npm licence text is not shipped.** The minified bundle carries
+  no licence comments for React, React Router, zod and the other MIT
+  runtime packages.
+- **No password-change or "sign out everywhere" endpoint.** If one is added
+  it must revoke the session family so open sockets close.
+- **Unhandled-exception 500s** from the API skip the API's security headers.
+  The body is a plain `Internal Server Error`, and through nginx the headers
+  are added anyway.
