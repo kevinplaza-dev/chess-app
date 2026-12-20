@@ -19,7 +19,10 @@ type Tagged<T> = { key: string; view: string; page: number; value: T };
 /** An unavailable Previous/Next stays a focusable link (aria-disabled) so focus isn't dropped on <body>. */
 function PageLink({ to, enabled, children }: { to: string; enabled: boolean; children: string }) {
   const block = (event: MouseEvent) => { if (!enabled) event.preventDefault(); };
-  return <Link className="button-quiet" to={to} aria-disabled={enabled ? undefined : true} onClick={block}>{children}{" "}<span className="pagination-word">page</span></Link>;
+  // One inline run inside the flex button, so the space between the words isn't doubled by the button's gap.
+  return <Link className="button-quiet" to={to} aria-disabled={enabled ? undefined : true} onClick={block}>
+    <span>{children} <span className="pagination-word">page</span></span>
+  </Link>;
 }
 
 export function LeaderboardPage() {
@@ -105,7 +108,7 @@ export function LeaderboardPage() {
       </div> : <div className="leaderboard-table-wrap" aria-busy={loading}><table className="leaderboard-table">
         <caption className="visually-hidden">{label} leaderboard, page {shown?.page ?? page}</caption>
         <thead><tr>
-          <th scope="col">Rank</th><th scope="col">Player</th><th scope="col">Rating</th>
+          <th scope="col">Rank</th><th scope="col">Player</th><th scope="col" className="leaderboard-rating">Rating</th>
           <th scope="col">Games</th><th scope="col" className="leaderboard-record">W–L–D</th>
         </tr></thead>
         <tbody>{data.items.map((row, index) => {
@@ -116,10 +119,10 @@ export function LeaderboardPage() {
             <td>{row.rank}{tied && <span className="visually-hidden"> (tied)</span>}</td>
             <td><span className="leaderboard-player">
               <Avatar username={row.username} avatarKey={row.avatar_key} size="sm" decorative />
-              <Link to={`/players/${row.username}`}>{row.username}</Link>
+              <Link to={`/players/${row.username}`} title={row.username}>{row.username}</Link>
               {mine && <span className="leaderboard-you">You</span>}
             </span></td>
-            <td>{row.rating}<Provisional show={row.provisional} /></td>
+            <td className="leaderboard-rating">{row.rating}<Provisional show={row.provisional} /></td>
             <td>{row.games}</td>
             <td className="leaderboard-record">
               <span aria-hidden="true">{row.wins}–{row.losses}–{row.draws}</span>
@@ -132,7 +135,8 @@ export function LeaderboardPage() {
         <p className="leaderboard-note">A ? marks a provisional rating: fewer than 5 rated games.</p>}
       </div>}
 
-    {!error && data && data.items.length > 0 && <nav className="leaderboard-pagination" aria-label="Leaderboard pages">
+    {/* One page of players needs no pager (as on History); any later page keeps it so Previous is there. */}
+    {!error && data && data.items.length > 0 && (page > 1 || data.has_more) && <nav className="leaderboard-pagination" aria-label="Leaderboard pages">
       <PageLink to={pageLink(speed, Math.max(1, page - 1))} enabled={!loading && page > 1}>Previous</PageLink>
       <span aria-live="polite">{loading ? `Loading page ${page}…` : `Page ${page} of ${totalPages}`}</span>
       <PageLink to={pageLink(speed, Math.min(MAX_PAGE, page + 1))}
