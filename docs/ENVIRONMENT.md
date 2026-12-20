@@ -18,9 +18,9 @@ this table lists every field there. Deployment steps are in
   one. Compose passes the repo-root `.env` in as environment variables
   (`env_file: .env` for `migrate` and `api` in `compose.yaml`).
 - List values (`CORS_ORIGINS`, `TRUSTED_PROXY_IPS`) must be JSON lists,
-  for example `["https://a.example"]`. An empty value (`TRUSTED_PROXY_IPS=`)
-  is not an empty list: the API refuses to start ("error parsing value for
-  field trusted_proxy_ips"). Write `[]` instead.
+  for example `["https://a.example"]`. An empty `TRUSTED_PROXY_IPS=` means
+  `[]` (as a blank Render prompt sets it); an empty `CORS_ORIGINS=` still
+  stops the API ("error parsing value for field cors_origins").
 - Any invalid value stops the API at startup. Error messages leave the value
   out (`hide_input_in_errors`).
 - `APP_ENV` changes the rules: `test` allows fewer bcrypt rounds;
@@ -76,7 +76,8 @@ this table lists every field there. Deployment steps are in
 | `API_PROXY_TARGET` | `http://127.0.0.1:8000` | compose `frontend` (`http://api:8000`), e2e (`http://api_e2e:8000`) | Vite dev server only: where `/api` (HTTP and WebSocket) is proxied. Not used by the production image |
 | `API_UPSTREAM` | `api:8000` (`frontend/Dockerfile`) | render (`fromService ... hostport`) | nginx production image: `host:port` of the API, no scheme (the template adds `http://`) |
 | `PORT` | `8080` (`frontend/Dockerfile`) | Render web services set `10000` | Port nginx listens on |
-| `NGINX_ENVSUBST_FILTER` | `^(PORT\|API_UPSTREAM)$` | `frontend/Dockerfile` | Only these two names are substituted into `nginx.conf.template`; any other `${...}` stays literal |
+| `NGINX_ENTRYPOINT_LOCAL_RESOLVERS` | `1` (`frontend/Dockerfile`) | image | The nginx image's entrypoint copies the `nameserver` lines of `/etc/resolv.conf` into `NGINX_LOCAL_RESOLVERS`, which the template uses as `resolver`, so nginx re-resolves `API_UPSTREAM` every 10 s (an API redeploy can change its address) |
+| `NGINX_ENVSUBST_FILTER` | `^(PORT\|API_UPSTREAM\|NGINX_LOCAL_RESOLVERS)$` | `frontend/Dockerfile` | Only these three names are substituted into `nginx.conf.template`; any other `${...}` stays literal |
 
 The built frontend reads no environment variables: it calls relative
 `/api/v1/...` URLs and opens `wss://<same host>/api/v1/...`.

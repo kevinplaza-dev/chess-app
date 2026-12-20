@@ -35,18 +35,27 @@ Prices from [render.com/pricing](https://render.com/pricing), accessed
 
 | Resource | Plan in `render.yaml` | Price | Limits |
 | --- | --- | --- | --- |
-| `chess-web` (web service) | `free` | $0 | Spins down after 15 min without traffic, about 1 min to wake; 750 free instance hours per workspace per month, then suspended until next month |
-| `chess-api` (private service) | `0.5c-512mb` (0.5 CPU, 512 MB; formerly called "starter") | $7/month | Never spins down |
-| `chess-db` (PostgreSQL) | `free` | $0 | 1 GB, **expires 30 days after creation**, no backups, one per workspace |
-| `chess-db` if upgraded | `0.1c-256mb` | $6/month | Paid plans have backups; see [Database expiry](#database-expiry-and-backups) |
+| `chess-web` (web service) | `free` | $0 | Spins down after 15 min without traffic, about 1 min to wake; 750 free instance hours per workspace per month; Render "might restart a Free web service at any time"; no shell |
+| `chess-api` (private service) | `0.5c-512mb` (less than 1 CPU, 512 MB; formerly called "starter") | $7/month, billed per second | Never spins down; shell and pre-deploy command available |
+| `chess-db` (PostgreSQL) | `free` | $0 | 256 MB RAM, 100 connections, 1 GB storage, **expires 30 days after creation** (14-day grace to upgrade), no backups, one per workspace |
+| `chess-db` if upgraded | `0.1c-256mb` | $6/month plus storage ($0.30/GB) | 256 MB RAM, 100 connections; paid plans have backups; see [Database expiry](#database-expiry-and-backups) |
+| Workspace (Hobby) | | $0 + compute | 5 GB outbound bandwidth included per month, then $0.15/GB |
 
-Total as written: **$7/month**, $13/month with a paid database. Plan names
-are the ones the [Blueprint spec](https://render.com/docs/blueprint-spec)
-lists (accessed 2026-12-20). Whether Render accepts them is
-**UNCONFIRMED**: if the Blueprint is rejected with an unknown-plan error,
-change `plan: 0.5c-512mb` to the older name `plan: starter` (and, for a
-paid database, `0.1c-256mb` to `basic-256mb`), then apply again. Check the
-price shown before confirming.
+Total as written: **$7/month**, about $13/month with a paid 1 GB database.
+Sources, accessed 2026-12-20: [pricing](https://render.com/pricing)
+("`0.5c-512mb` ... $7/month", Postgres "`0.1c-256mb` ... $6/month", "100
+connections", "Compute plans are set at a per-service basis, and billing is
+prorated to the second"), [free instances](https://render.com/docs/free)
+("Free Render Postgres databases expire 30 days after creation", "After a
+Free database expires, you have a grace period of 14 days to upgrade it").
+
+Plan names: the [Blueprint spec](https://render.com/docs/blueprint-spec)
+lists `0.5c-512mb` ("Render uses `0.5c-512mb` for a new web service,
+private service, ...") and `0.1c-256mb`; Render's JSON schema
+(<https://render.com/schema/render.yaml.json>) accepts both and the legacy
+`starter` and `basic-256mb`. `render.yaml` was not run through Render's own
+validator (`render blueprints validate`, which needs a Render account).
+Check the price shown before confirming.
 
 ## 1. Before you start
 
@@ -73,9 +82,8 @@ price shown before confirming.
    creation):
    - `CORS_ORIGINS`: `["https://chess-web.onrender.com"]`. This is a guess:
      if the name is taken Render adds a suffix. Step 4 fixes it.
-   - `TRUSTED_PROXY_IPS`: `[]`. Type the two brackets. **An empty value
-     stops the API at startup** ("error parsing value for field
-     trusted_proxy_ips").
+   - `TRUSTED_PROXY_IPS`: leave it blank or type `[]` (both mean "trust no
+     proxy"; step 7 sets the real value).
 5. Click **Deploy Blueprint**.
 
 `render.yaml` sets the rest: `APP_ENV=production`, `PORT=8000`, a random
@@ -95,10 +103,10 @@ Open each service's **Logs**.
    (for example a CORS origin that is not `https://`) stops it here with a
    message naming the field.
 3. `chess-web`: nginx starts; the health check (`/`) turns the service
-   live. If nginx stops with `host not found in upstream`, it started
-   before `chess-api`'s private address existed (all three resources are
-   created at once). Wait until `chess-api` is live, then `chess-web` >
-   **Manual Deploy** > **Deploy latest commit**.
+   live. nginx starts even if `chess-api` is not up yet (all three
+   resources are created at once): it logs `chess-api-xxxx could not be
+   resolved` and answers `502` on `/api/` until the name resolves, then
+   recovers by itself within about 10 s.
 
 The health check only proves nginx is up. It cannot see the API (private
 services take no HTTP health check), so a live `chess-web` with a broken
@@ -111,8 +119,8 @@ curl -s -o /dev/null -w '%{http_code}\n' "$SITE/api/v1/leaderboard"
 
 - `200`: nginx reached the API and the API reached the database.
 - `502`: nginx could not reach the API. Read the `chess-api` logs. If they
-  show a healthy API (`Application startup complete.`, no errors), nginx is
-  holding a stale address: restart `chess-web` (see below).
+  show a healthy API (`Application startup complete.`, no errors) and the
+  `502` lasts more than a minute, see "After a `chess-api` deploy" below.
 - `503` with `{"detail":"Service temporarily unavailable"}`: the API is up
   but its database query failed; read the `chess-api` logs.
 - `504`: nginx reached the API but it did not answer in time; read the
@@ -120,19 +128,29 @@ curl -s -o /dev/null -w '%{http_code}\n' "$SITE/api/v1/leaderboard"
 - `429`: the address limit is in effect (step 7 explains why it is shared
   at first); wait a minute.
 
-### After every `chess-api` deploy, restart `chess-web`
+### After a `chess-api` deploy
 
-nginx looks up `API_UPSTREAM` (the API's private host name) **once, when it
-starts**, and keeps that address. A `chess-api` deploy (a push, an
-environment change, a rollback) starts a new instance, and its private
-address can change. `chess-web` then answers `502` on every `/api/`
-request while the `chess-api` logs look healthy. Fix: `chess-web` >
-**Manual Deploy** > **Deploy latest commit** (or **Restart service** if
-the dashboard offers it). This is **UNCONFIRMED** on Render; it follows
-from how nginx resolves a fixed `proxy_pass` host. Changing nginx to look
-the name up again at run time (a `resolver` line plus a variable in
-`proxy_pass`) is a proposal that needs Kevin, not applied
-([PHASE16.md](PHASE16.md#findings), P16-10).
+A `chess-api` deploy (a push, an environment change, a rollback) starts a
+new instance, whose private address "can change between deploys"
+([private network](https://render.com/docs/private-network)). Render keeps
+the old instance serving until the new one is up, and sends it `SIGTERM`
+60 s later ([deploys](https://render.com/docs/deploys)).
+
+nginx looks `API_UPSTREAM` up again every 10 s (`resolver` from the
+container's `/etc/resolv.conf`, `server ... resolve` in
+`frontend/nginx.conf.template`), so it moves to the new address while the
+old instance still answers. Before this change it resolved the name once at
+start and kept the old address, answering `502` until `chess-web`
+restarted. Reproduced and fixed locally with
+`scripts/nginx_redeploy_check.sh` (Docker: a new API container under the
+same name, then the old one removed; `502` x3 before, `200` x3 after).
+Whether Render's DNS answers nginx the same way is **UNCONFIRMED**. If
+`/api/` still answers `502` a minute after a `chess-api` deploy while its
+logs look healthy, restart `chess-web` (**Manual Deploy** > **Deploy latest
+commit**) and report it.
+
+Every open game socket closes when the old instance stops (uvicorn sends
+close code `1012`, checked locally); browsers reconnect by themselves.
 
 The database URL Render provides starts with `postgresql://`; `config.py`
 rewrites it to `postgresql+psycopg://`, so no change is needed.
@@ -142,7 +160,7 @@ rewrites it to `postgresql+psycopg://`, so no change is needed.
 1. Open `chess-web` and copy its URL (top of the page).
 2. If it is not exactly `https://chess-web.onrender.com`, open `chess-api` >
    **Environment**, set `CORS_ORIGINS` to `["https://<your URL>"]`, no
-   trailing slash, and save (the API redeploys; then restart `chess-web` as in section 3).
+   trailing slash, and save (the API redeploys).
 
 A wrong value makes sign-in, refresh, logout and every game socket fail
 with 403 "Request origin is not allowed." Add a custom domain the same way:
@@ -240,8 +258,7 @@ third-party write-up and Cloudflare's docs, not from Render's docs. It is
    Never set only `["10.0.0.0/8"]`: the API would then key every limit on
    the Cloudflare edge, which many visitors share.
 
-6. Saving restarts `chess-api`; restart `chess-web` as in section 3. Repeat
-   step 2. The uvicorn line must now show **your IP**, not `192.0.2.1` and
+6. Saving redeploys `chess-api`. Repeat step 2. The uvicorn line must now show **your IP**, not `192.0.2.1` and
    not the Cloudflare address.
 7. If you have IPv6 (`curl -6 -s https://api64.ipify.org`), repeat with
    `curl -6`. The API counts an IPv6 client as its /64.
@@ -302,10 +319,11 @@ Wait 60 s and everything returns to `200`.
 4. Make moves on both sides; each move appears on the other board without
    a reload. Leave the game idle for two minutes: it stays connected (the
    server sends a heartbeat every 15 s; nginx closes a socket after 75 s
-   with no frames).
+   with no frames; checked locally through nginx for 100 s).
 
 The 100 ms opponent-delivery check (`backend/scripts/delivery_smoke.py`)
-runs on the local stack only. Delivery time on Render, which adds internet
+runs locally only, directly or through the production nginx image (see
+[the table](#verified-locally-vs-needs-a-live-render-deploy)). Delivery time on Render, which adds internet
 round trips, is **UNCONFIRMED**. A deploy closes every socket; the client
 reconnects on its own.
 
@@ -351,15 +369,118 @@ Suspend or delete `chess-api` in its **Settings**. The site then answers
 `502` on every `/api/` request. Delete `chess-db` there too if you want the
 data gone.
 
+## Health checks and migrations
+
+| Piece | What happens | Source / evidence |
+| --- | --- | --- |
+| `chess-web` health check | HTTP GET `/` (nginx returns `index.html`); must answer 2xx/3xx within 5 s. It does not reach the API on purpose: a failing API would otherwise restart nginx, which cannot fix it | [health checks](https://render.com/docs/health-checks): "Render considers a check successful if the instance accepts the attempted TCP connection within five seconds" |
+| `chess-api` health check | TCP only: "Private services only support default TCP checks." uvicorn opens its port after application startup, so the check passes once the app has started, **even if the database is down** (checked locally: `/health/live` 200, `/health/ready` 503) | [health checks](https://render.com/docs/health-checks); `migrations.txt` in the final-review evidence |
+| `/health/live`, `/health/ready` | Not used by Render. `/health/ready` runs `SELECT 1` with a 3 s timeout (503 on failure); Compose uses it for the `api` health check | `backend/app/main.py` |
+| Migrations | `preDeployCommand: alembic upgrade head` "executes on a separate instance from your running service", after the build and before the new instance starts. "If any command fails or times out, the entire deploy fails" and the service "continues running its most recent successful deploy". Timeout 30 min | [deploys](https://render.com/docs/deploys) |
+| Migration failure | Each run is one transaction (PostgreSQL DDL is transactional), so a failed migration leaves the schema as it was. Locally: a wrong password or an unreachable host makes `alembic upgrade head` exit 1 (so a bad `DATABASE_URL` stops the deploy before the API starts); a second run on a migrated database exits 0 and changes nothing | local Docker runs |
+| Old code, new schema | Zero-downtime deploys keep the old instance serving for about 60 s after the new one is up, against the already-migrated schema. All eight current migrations only add tables, columns and indexes on upgrade, so this is safe today. Keep future migrations additive (expand, deploy, then contract in a later deploy) | `backend/alembic/versions/` |
+| Concurrent migrations | One instance and one pre-deploy run per deploy. Alembic takes no lock, so two deploys of `chess-api` running at once could race; do not start a second deploy while one is in progress | |
+
+## Edge limits and connection handling
+
+| Limit | Value | Where |
+| --- | --- | --- |
+| Request body | 16 KiB (PGN import 512 KiB, avatar upload 3 MiB); nginx answers 413 before the API sees it (checked locally: 17 kB login and 600 kB import both 413) | `frontend/nginx.conf.template`, mirrored in `backend/app/middleware.py` |
+| Body read timeout | 10 s (avatar 30 s) | nginx and middleware |
+| Proxy read timeout | 75 s; the API sends a heartbeat frame every 15 s, so idle game sockets stay open (checked locally: 100 s idle through nginx, 6 heartbeats, socket still answering) | `frontend/nginx.conf.template`, `backend/app/api/games.py` |
+| WebSocket frame size and queue | 8 KiB per frame (larger closes with 1009, checked), 8 queued frames | uvicorn flags in `backend/Dockerfile` |
+| WebSocket slots per API process | 128 total, 4 per account, 8 not yet authenticated per address | `backend/app/api/sockets.py` |
+| Socket opens | 60 per address per minute, DB-backed | `backend/app/api/games.py` |
+| Origin check | Socket handshakes from an origin not in `CORS_ORIGINS`, or with no origin, get HTTP 403 (checked through nginx) | `backend/app/api/games.py` |
+| Database connections | Per API process: pool 5 + overflow 5 + 1 `LISTEN` connection. During a deploy two instances plus the pre-deploy run use at most 23 of the free plan's 100 | `backend/app/db/session.py`, [pricing](https://render.com/pricing) |
+
+nginx has no `limit_req` or `limit_conn` of its own; rate limits live in the
+API (PostgreSQL-backed, so they hold across instances). Render puts
+Cloudflare's DDoS protection in front of every service
+([DDoS protection](https://render.com/docs/ddos-protection)).
+
+**Until step 7 sets `TRUSTED_PROXY_IPS`, the socket limits are site-wide.**
+Every visitor reaches the API from nginx's address, so the whole site gets
+60 socket opens per minute and 8 unauthenticated handshakes at once
+(checked locally through nginx: opens 1 to 60 accepted, 61 to 65 refused
+with 403). A `chess-api` deploy closes every game socket at once; with more
+than about 60 open games, part of the reconnects are refused until the
+minute passes (the client keeps retrying with backoff).
+
+## Operational risks
+
+| Risk | Impact | Mitigation |
+| --- | --- | --- |
+| Free database expires after 30 days | Site down, then all data deleted 14 days later | Upgrade to `0.1c-256mb` or take a dump first ([Database expiry](#database-expiry-and-backups)) |
+| No backups on the free database | Any mistake or migration bug loses data | Paid plan; `pg_dump` before risky changes |
+| One API instance | A crash or deploy drops every game socket; clocks keep running in the database | Clients reconnect; forfeit grace (60 s) restarts after an API restart |
+| `chess-web` spins down after 15 idle min | First visit takes about a minute | Expected on free; a paid web plan avoids it |
+| `TRUSTED_PROXY_IPS` left at `[]` | Every per-address limit (sign-in, sign-up, sockets) is one budget for the whole site | Step 7 |
+| `TRUSTED_PROXY_IPS` set from a wrong header shape | Clients could forge their address and dodge per-address limits | Step 7 says to stop if the log shape differs |
+| Cloudflare ranges change | A new edge range is keyed as the client | Recheck <https://www.cloudflare.com/ips/> when you change the setting |
+| `JWT_SECRET` leaked | Anyone can sign tokens | Rotate it (runbook below) |
+| Render's private DNS behaves differently from Docker's | nginx might keep an old API address | Section 3, "After a `chess-api` deploy" |
+
+## Runbook
+
+**Deploy.** Push to the branch the Blueprint tracks; each service redeploys
+itself (auto-deploy). Watch `chess-api` > **Logs**: pre-deploy Alembic lines,
+then `Application startup complete.` Then run the `curl` check in section 3.
+
+**Roll back.** Section 10. A rollback does not run downgrades; the old
+code runs on the newer schema, which is safe while migrations stay additive.
+
+**Migrations.** They run on every `chess-api` deploy. To see the state, in
+`chess-api` > **Shell**: `cd /app && alembic current` (expect `(head)`).
+To retry a failed one, fix the cause and redeploy; nothing was applied.
+
+**Rotate `JWT_SECRET`.** It signs access and refresh tokens, keys the CSRF
+token and the rate-limit buckets, and there is one key, so rotating it
+**signs every user out** (and starts every rate-limit window afresh).
+
+1. `chess-api` > **Environment** > `JWT_SECRET` > edit, paste a new value
+   from `python3 -c "import secrets; print(secrets.token_urlsafe(48))"`
+   (64 characters; at least 32 bytes are required), save.
+2. Saving redeploys `chess-api`. Old tokens now fail; open game sockets
+   close with the deploy, and their reconnect needs a new sign-in.
+3. Sign in once to check. Nothing else needs changing.
+
+**Restart nginx.** `chess-web` > **Manual Deploy** > **Deploy latest commit**.
+
+## Verified locally vs needs a live Render deploy
+
+Local runs: production images built from `backend/Dockerfile` and
+`frontend/Dockerfile` (`--target production`, the last stage, as Render
+builds them; built from copies that only add the build proxy's CA), `postgres:17`,
+one private Docker network, `APP_ENV=production`, an HTTPS `CORS_ORIGINS`.
+TLS, Cloudflare and Render's balancer were not simulated.
+
+| Behaviour | Locally verified | Needs a live Render deploy |
+| --- | --- | --- |
+| Migrations run, re-run as a no-op, and exit 1 on a bad database URL | Yes | That `preDeployCommand` fails the deploy and keeps the old version (Render docs say so) |
+| API starts in production mode and serves through nginx | Yes | |
+| Empty `TRUSTED_PROXY_IPS` means `[]` | Yes (test and image) | |
+| nginx follows an API redeploy to a new address; starts before the API exists | Yes (`scripts/nginx_redeploy_check.sh`) | That Render's DNS behaves the same (TTL, `/etc/resolv.conf`) |
+| WebSocket upgrade (101), Origin check, first-frame token auth (bad token closes 4401), 8 KiB frame cap through nginx | Yes | `wss://` through Render's TLS |
+| Idle socket kept open past nginx's 75 s by the 15 s heartbeat | Yes (100 s) | Any idle timeout of Render's balancer (docs name none) |
+| Socket closes with 1012 on `SIGTERM` | Yes | Render's 60 s overlap and 30 s shutdown window |
+| Opponent move delivery through nginx | Yes: three runs of `delivery_smoke.py`, means 41.2 / 50.5 / 44.9 ms, max 82.2 ms (under 100 ms); direct to the API means 38.3 / 34.1 ms | Delivery over the internet |
+| Body size limits (413) and security headers through nginx | Yes | |
+| Site-wide socket-open budget while `TRUSTED_PROXY_IPS=[]` | Yes (60 per minute) | |
+| Client IP from `X-Forwarded-For` | Tests only (`test_render_proxy_chain.py`); locally nginx passes a forged value on and the API ignores it with `[]` | The header shape, balancer and private ranges (step 7) |
+| Plan names, Blueprint keys | Against the spec page and Render's JSON schema, by reading | `render blueprints validate` or a real apply |
+| Costs | From the pricing page | The amount shown at apply |
+| Free spin-down, cold start, free database expiry | No | Yes |
+| Dashboard labels in this guide | No | Yes |
+
 ## Still UNCONFIRMED until a real deploy
 
-- That nginx keeps a stale `chess-api` address after an API deploy (and
-  needs a `chess-web` restart), and the first-deploy order between
-  `chess-web` and `chess-api` (section 3).
-- That Render accepts the plan names `0.5c-512mb` and `0.1c-256mb`
-  (fallback: `starter`, `basic-256mb`).
+- That Render's private DNS lets nginx re-resolve `chess-api` the way
+  Docker's does (section 3).
+- That Render accepts `render.yaml` as written (spec page and JSON schema
+  checked by reading; PyYAML parse in `scripts/test_render_blueprint.py`;
+  Render's own validator not run).
 - The dashboard labels used in this guide.
-
 - The `X-Forwarded-For` shape and the balancer and private address ranges
   (step 7).
 - Whether a client can reach Render's balancer without Cloudflare (would
@@ -369,11 +490,5 @@ data gone.
 - That `PORT=8000` is the port `fromService ... hostport` reports for
   `chess-api`. If nginx logs `connect() failed` to the API, check the port
   in `chess-api` > **Connect** > **Internal**.
-- That Render accepts `render.yaml` as written. It was checked against the
-  Blueprint spec page and parsed with PyYAML
-  (`scripts/test_render_blueprint.py`), not with Render's own validator.
 - That a free database keeps its data on upgrade.
 - WebSocket delivery time and the free web service's cold start in practice.
-- The production backend image has not been built from the real
-  `backend/Dockerfile` with normal TLS (see [PHASE15.md](PHASE15.md), "Left
-  for Phase 16").

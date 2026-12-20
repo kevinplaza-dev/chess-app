@@ -73,7 +73,7 @@ skip the frontend, and anyone who can read the public repository.
 Per-address limits use `client_address()` in
 `backend/app/api/dependencies.py`.
 
-- **Default (`TRUSTED_PROXY_IPS` unset or `[]`).** The address is the TCP
+- **Default (`TRUSTED_PROXY_IPS` unset, empty or `[]`).** The address is the TCP
   peer, and forwarding headers are ignored. Behind nginx or a hosting proxy
   every visitor then shares one address, so each per-address limit is a
   site-wide budget. This is why `public-read` is 600 per minute.
