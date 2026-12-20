@@ -210,3 +210,29 @@ def test_bad_depth(depth: object) -> None:
 def test_bad_position(fen: object) -> None:
     with pytest.raises(ChessError):
         choose_move(fen, 2)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    ("fen", "finished"),
+    [
+        (START_FEN, 4),  # Depth 5 alone needs 50,666 positions, over the 50,000 cap.
+        ("8/8/8/4k3/8/8/8/R3K3 w - - 0 1", 5),  # Simple endgames finish depth 5.
+    ],
+)
+def test_hard_deepest_finished_depth_matches_docs(
+    monkeypatch: pytest.MonkeyPatch, fen: str, finished: int
+) -> None:
+    # Time never advances, so only the node cap stops the search. PHASE10.md relies on this.
+    completed: list[int] = []
+    minimax = search._minimax
+
+    def record(position, depth, ply, alpha, beta, budget, moves=None):  # type: ignore[no-untyped-def]
+        result = minimax(position, depth, ply, alpha, beta, budget, moves)
+        if ply == 0:
+            completed.append(depth)
+        return result
+
+    monkeypatch.setattr(time, "monotonic", lambda: 0.0)
+    monkeypatch.setattr(search, "_minimax", record)
+    choose_move(fen, 3)
+    assert max(completed) == finished

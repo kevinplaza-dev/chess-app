@@ -13,8 +13,8 @@ In `backend/app/chess/search.py`, expose three functions for direct tests.
   fallback and prefer the last fully searched depth when a limit interrupts.
 - `evaluate(position: Position) -> int` scores material and piece placement in centipawns.
   Positive scores favor White. White maximizes and Black minimizes.
-- `search_value(position: Position, depth: int, *, prune: bool = True) -> int`
-  returns the fixed-depth minimax score with optional alpha-beta pruning.
+- `search_value(position: Position, depth: int) -> int`
+  returns the fixed-depth minimax score.
   Check terminal positions before evaluating a depth-zero leaf.
 
 Both searches score a White or Black win by mate as `±(100_000 - ply)`
