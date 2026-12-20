@@ -48,7 +48,7 @@ export function GamePage() {
   // The server sends lowercase ids; an uppercase link would never match its state frames.
   if (id && id !== id.toLowerCase()) return <Navigate replace to={`/games/${id.toLowerCase()}`} />;
   if (status === "loading" || status === "error") return <SessionStatus />;
-  if (!user) return <section className="practice page-width"><h1>Online rooms</h1><Link to="/login"
+  if (!user) return <section className="practice page-width"><h1 tabIndex={-1}>Online rooms</h1><Link to="/login"
     state={isReturnPath(`/games/${id}`) ? { from: `/games/${id}` } : undefined}>Sign in to play</Link></section>;
   if (!id) return <GameSetup key={user.id} />;
   // A rematch navigates to a new id; keying resets every piece of per-game state.
