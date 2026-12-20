@@ -170,6 +170,9 @@ Mitigated, Accepted or Open.
 | P14-36 | Deps | Runtime npm licence text is not in the build | Low | Open | `frontend/dist` |
 | P14-37 | Deps | pip locks have no hashes | Info | Open | `backend/requirements*.lock` |
 | P14-38 | Infra | `APP_ENV` defaults to `development` | Info | Open (Phase 16 deploy must set `APP_ENV=production`) | `backend/app/config.py` |
+| P14-39 | Computer | One account could hold half of a process's 8 computer-search slots | Low | Fixed (2 per user) | `backend/app/services/computer.py` |
+| P14-40 | Auth | All logins and sign-ups share 4 bcrypt slots per process; ~30 addresses can queue logins past the 10 s client timeout | Low | Accepted (design decision) | `backend/app/services/security.py` |
+| P14-41 | Auth | Register answers 409 for a taken email or username, revealing that the account exists | Info | Accepted (product choice; register rate limit) | `backend/app/services/auth.py` |
 
 P14-34 is accepted because the token grants nothing the caller does not
 already hold, it is sent only in the first frame, and an open socket is
