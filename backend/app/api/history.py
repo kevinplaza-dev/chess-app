@@ -18,7 +18,7 @@ from app.chess.pgn import MAX_PGN_BYTES, export_pgn, parse_pgn
 from app.db.models import Game, GameStatus, ImportedGame, RatingChange, User
 from app.services.games import game_moves
 from app.services.profiles import time_control_label
-from app.services.rate_limit import enforce_rate_limit
+from app.services.rate_limit import charge_limit, enforce_rate_limit
 
 router = APIRouter(prefix="/api/v1/history", tags=["history and PGN"])
 Source = Literal["online", "import"]
@@ -167,6 +167,8 @@ async def import_game(
     except ChessError as exc:
         raise HTTPException(422, str(exc)) from exc
     async with session.begin():
+        # Only stored imports count: a daily budget bounds what one account adds to the database.
+        await charge_limit(session, security.throttle_key("pgn-day", str(user.id)), 50, 86400)
         archive = ImportedGame(
             owner_id=user.id,
             headers=parsed.headers,
