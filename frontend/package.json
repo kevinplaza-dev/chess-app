@@ -16,7 +16,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "playwright test",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "docs:links": "cd .. && node frontend/scripts/check-doc-links.mjs *.md docs/*.md"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^5.3.0",

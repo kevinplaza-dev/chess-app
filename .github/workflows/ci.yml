@@ -99,6 +99,8 @@ jobs:
       # Budgets live in scripts/check-bundle-size.mjs; fix the import that grew a chunk, never just raise them.
       - name: JS bundle budget (entry ≤ 140 kB gzip, lazy chunks ≤ 25 kB gzip)
         run: npm run size
+      - name: Docs relative links and images
+        run: npm run docs:links
       - name: Typecheck the browser tests
         run: npm run typecheck:e2e
 
