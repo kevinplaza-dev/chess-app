@@ -54,7 +54,7 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements-dev.lock
       - name: Install dependencies
-        run: pip install -r requirements-dev.lock
+        run: pip install --require-hashes -r requirements-dev.lock
       # Run against a non-UTC database so timezone regressions stay covered.
       - name: Use a non-UTC database timezone
         run: >-
@@ -184,7 +184,7 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements-dev.lock
       - name: Install dependencies
-        run: pip install -r requirements-dev.lock
+        run: pip install --require-hashes -r requirements-dev.lock
       # Pure engine tests: no database or environment needed.
       - name: Deep perft
         run: pytest engine_tests --runslow -q
