@@ -6,6 +6,13 @@ import { useAuth } from "../auth/AuthProvider";
 import { errorMessage } from "../auth/session";
 import { SessionStatus } from "../components/SessionStatus";
 
+// The empty state names what the current filter would show.
+const emptyBody = {
+  all: "Finished online games and PGN imports appear here.",
+  online: "Games you finish online appear here.",
+  import: "Games you import appear here.",
+} as const;
+
 type Loaded = { owner: string; query: string; data: z.infer<typeof historySchema> };
 
 export function HistoryPage() {
@@ -34,38 +41,38 @@ export function HistoryPage() {
   const data = loaded?.owner === user?.id && loaded?.query === query ? loaded.data : null;
   const error = failure?.owner === user?.id && failure?.query === query ? failure.message : null;
   if (status === "loading" || status === "error") return <SessionStatus />;
-  if (!user) return <section className="history-page page-width"><h1 tabIndex={-1}>Game history</h1><Link to="/login">Sign in to view your games</Link></section>;
+  if (!user) return <section className="history-page page-width"><h1 tabIndex={-1}>Your games</h1><Link to="/login">Sign in to view your games</Link></section>;
 
   return <section className="history-page page-width">
-    <div className="history-heading"><div><h1 tabIndex={-1}>Your games</h1>
-      <p>Revisit a game, one move at a time.</p></div>
+    <div className="history-heading"><h1 tabIndex={-1}>Your games</h1>
       <Link className="button-primary" to="/history/import">Import PGN</Link>
     </div>
     <div className="history-filter"><label htmlFor="history-source">Show</label>
-      <select className="field" id="history-source" value={source} onChange={event => setParams({ source: event.target.value, page: "1" })}>
+      <select className="field" id="history-source" aria-describedby="history-source-hint" value={source} onChange={event => setParams({ source: event.target.value, page: "1" })}>
         <option value="all">All games</option><option value="online">Played online</option><option value="import">PGN imports</option>
-      </select><p>Only you can see your imports. Online history includes your completed and aborted games.</p>
+      </select><p id="history-source-hint">Imports are visible only to you. Aborted games are listed too.</p>
     </div>
     {error ? <div className="history-feedback"><p className="error-banner" role="alert">{error}</p>
       <button className="button-quiet" onClick={() => setRetry(value => value + 1)}>Retry</button></div> : !data ?
       <p role="status">Loading your games…</p> : data.items.length === 0 ? <div className="history-empty">
         <h2>{page > 1 ? "No games on this page" : "No games here yet"}</h2>
-        <p>{page > 1 ? "Return to an earlier page to see your games." : "Finish an online game or import a PGN to start your collection."}</p>
-        <Link className="button-quiet" to="/play">Find a game</Link>
-      </div> : <div className="history-table-wrap"><table className="history-table">
+        <p>{page > 1 ? "Return to an earlier page to see your games." : emptyBody[source]}</p>
+        {source === "import" ? <Link className="button-quiet" to="/history/import">Import a PGN</Link>
+          : <Link className="button-quiet" to="/play">Find a rated game</Link>}
+      </div> : <div className="history-table-wrap"><table className="history-table" role="table">
         <caption className="visually-hidden">Your game history, page {page}</caption>
-        <thead><tr><th scope="col">Players</th><th scope="col">Result</th><th scope="col">Details</th><th scope="col">Date</th><th scope="col">Replay</th></tr></thead>
-        <tbody>{data.items.map(game => <tr key={`${game.source}-${game.id}`}>
-          <td><span className="history-player">{game.white}</span><span className="history-opponent">vs {game.black}</span></td>
-          <td>{game.status === "aborted" ? "Aborted" : resultLabel(game.result)}<span className="history-secondary">{game.result}</span></td>
-          <td>{game.source === "import" ? "PGN import · Unrated" : `${game.rated ? "Rated" : "Unrated"} · ${game.time_control ?? "No clock"}`}
+        <thead><tr role="row">{["Players", "Result", "Details", "Date", "Replay"].map(name => <th key={name} scope="col" role="columnheader">{name}</th>)}</tr></thead>
+        <tbody>{data.items.map(game => <tr role="row" key={`${game.source}-${game.id}`}>
+          <td role="cell"><span className="history-player">{game.white}</span><span className="history-opponent">vs {game.black}</span></td>
+          <td role="cell">{game.status === "aborted" ? "Aborted" : resultLabel(game.result)}<span className="history-secondary">{game.result}</span></td>
+          <td role="cell">{game.source === "import" ? "PGN import · Unrated" : `${game.rated ? "Rated" : "Unrated"} · ${game.time_control ?? "No clock"}`}
             <span className="history-secondary">{game.ply_count} {game.ply_count === 1 ? "ply" : "plies"}
               {game.rating_before != null && game.rating_after != null && ` · Your rating ${game.rating_before} → ${game.rating_after}`}</span></td>
-          <td><time dateTime={game.created_at}>{new Date(game.created_at).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })}</time></td>
-          <td><Link className="history-replay-link" aria-label={`Replay ${game.white} versus ${game.black}`} to={`/history/${game.source}/${game.id}${query}`}>Replay</Link></td>
+          <td role="cell"><time dateTime={game.created_at}>{new Date(game.created_at).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })}</time></td>
+          <td role="cell"><Link className="history-replay-link" aria-label={`Replay ${game.white} versus ${game.black}`} to={`/history/${game.source}/${game.id}${query}`}>Replay</Link></td>
         </tr>)}</tbody>
       </table></div>}
-    {data && <nav className="history-pagination" aria-label="History pages">
+    {data && (page > 1 || data.has_more) && <nav className="history-pagination" aria-label="History pages">
       <button className="button-quiet" disabled={page === 1} onClick={() => setParams({ source, page: String(page - 1) })}>Previous page</button>
       <span aria-live="polite">Page {page}</span>
       <button className="button-quiet" disabled={!data.has_more || page === 500} onClick={() => setParams({ source, page: String(page + 1) })}>Next page</button>

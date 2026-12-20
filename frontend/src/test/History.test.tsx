@@ -161,7 +161,7 @@ it("imports pasted PGN, disables duplicate submissions and opens the replay", as
   page("/history/import");
   await userEvent.type(screen.getByLabelText("Or paste PGN"), "1. e4 e5 *");
   await userEvent.click(screen.getByRole("button", { name: "Import and replay" }));
-  expect(screen.getByRole("button", { name: "Validating game…" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Importing…" })).toBeDisabled();
   expect(authorized).toHaveBeenCalledExactlyOnceWith("/history/import", expect.anything(), { method: "POST", body: JSON.stringify({ pgn: "1. e4 e5 *" }) });
   await act(async () => { reply.resolve(game); });
   expect(await screen.findByRole("heading", { name: "Ada vs Grace" })).toBeVisible();
@@ -202,7 +202,7 @@ it("does not open a late import after navigation away", async () => {
 it("rejects malformed replay responses and bad route IDs", async () => {
   expect(replaySchema.safeParse({ ...game, initial_fen: "8/8 w - - 0 1" }).success).toBe(false);
   page("/history/online/not-a-uuid");
-  expect(screen.getByRole("alert")).toHaveTextContent("Invalid replay link");
+  expect(screen.getByRole("alert")).toHaveTextContent("This replay link is broken");
   expect(authorized).not.toHaveBeenCalled();
 });
 
@@ -271,8 +271,25 @@ it("explains an empty later page and links to play", async () => {
   expect(await screen.findByRole("heading", { name: "No games on this page" })).toBeVisible();
   expect(screen.getByText("Return to an earlier page to see your games.")).toBeVisible();
   expect(screen.getByRole("button", { name: "Previous page" })).toBeEnabled();
-  await userEvent.click(screen.getByRole("link", { name: "Find a game" }));
+  await userEvent.click(screen.getByRole("link", { name: "Find a rated game" }));
   expect(screen.getByRole("heading", { name: "Play" })).toBeVisible();
+});
+
+it("hides pagination when every game fits on one page", async () => {
+  authorized.mockResolvedValueOnce({ items: [row], page: 1, has_more: false });
+  page("/history");
+  await screen.findByRole("table");
+  expect(screen.queryByRole("navigation", { name: "History pages" })).toBeNull();
+});
+
+it("words the empty state for the PGN imports filter and links to import", async () => {
+  authorized.mockResolvedValueOnce({ items: [], page: 1, has_more: false });
+  page("/history?source=import");
+  expect(await screen.findByRole("heading", { name: "No games here yet" })).toBeVisible();
+  expect(screen.getByText("Games you import appear here.")).toBeVisible();
+  expect(screen.getByRole("link", { name: "Import a PGN" })).toHaveAttribute("href", "/history/import");
+  expect(screen.queryByRole("link", { name: "Find a rated game" })).toBeNull();
+  expect(screen.getByLabelText("Show")).toHaveAccessibleDescription("Imports are visible only to you. Aborted games are listed too.");
 });
 
 it("shows a loading status, hides pagination until data arrives, and links to import", () => {
@@ -311,7 +328,7 @@ it("rejects pasted PGN over 64 KiB of UTF-8 before sending", async () => {
   // 30,000 three-byte characters fit the 65,536 character limit but not the byte limit.
   fireEvent.change(screen.getByLabelText("Or paste PGN"), { target: { value: "♞".repeat(30_000) } });
   await userEvent.click(screen.getByRole("button", { name: "Import and replay" }));
-  expect(screen.getByRole("alert")).toHaveTextContent("PGN must be at most 64 KiB.");
+  expect(screen.getByRole("alert")).toHaveTextContent("This PGN is over 64 KiB. Paste one game at a time.");
   expect(authorized).not.toHaveBeenCalled();
 });
 
@@ -339,7 +356,7 @@ it("connects the help text to the PGN field and re-enables the form after a serv
 it("gates import behind sign-in", () => {
   auth.user = null;
   page("/history/import");
-  expect(screen.getByRole("heading", { name: "Import PGN" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Import a game" })).toBeVisible();
   expect(screen.getByRole("link", { name: "Sign in to import a game" })).toHaveAttribute("href", "/login");
   expect(screen.queryByLabelText("Or paste PGN")).toBeNull();
 });
@@ -379,7 +396,7 @@ it("shows a missing replay error and retries on request", async () => {
 
 it.each(["/history/archive/" + id, "/history/import/123"])("rejects the bad replay link %s without a request", path => {
   page(path);
-  expect(screen.getByRole("alert")).toHaveTextContent("Invalid replay link.");
+  expect(screen.getByRole("alert")).toHaveTextContent("This replay link is broken. Open the game again from your games.");
   expect(authorized).not.toHaveBeenCalled();
 });
 

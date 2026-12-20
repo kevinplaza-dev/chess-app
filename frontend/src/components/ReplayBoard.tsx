@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { replayPosition, resultLabel, type Replay } from "../api/history";
 import { Chessboard } from "./Chessboard";
-import { Avatar } from "./Avatar";
 
 export function ReplayBoard({ game }: { game: Replay }) {
   const [ply, setPly] = useState(0);
@@ -55,12 +54,14 @@ export function ReplayBoard({ game }: { game: Replay }) {
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch { setDownloadError("Could not download the PGN. Try again."); }
   }
-  const seat = (side: "White" | "Black") => <div className="player-strip"><PlayerAvatar name={game.headers[side]} />
-    <span>{game.headers[side] ?? "?"}</span><span>{game.headers[`${side}Elo`] ?? ""}</span></div>;
+  const seat = (side: "White" | "Black") => <div className="player-strip">
+    <span className={`player-disc ${side === "White" ? "white-disc" : "black-disc"}`} aria-hidden="true" />
+    <span className="player-name">{game.headers[side] ?? "?"}</span>
+    {game.headers[`${side}Elo`] && <span className="player-rating">{game.headers[`${side}Elo`]}</span>}</div>;
   return <section className="replay" aria-label="Game replay" onKeyDown={keyboard}>
     <div className="replay-summary"><h1 ref={heading} tabIndex={-1}>{game.headers.White ?? "?"} <span>vs</span> {game.headers.Black ?? "?"}</h1>
       <p>{game.termination === "aborted" ? "Aborted" : resultLabel(game.result)} · {game.result}
-        {game.termination && ` · ${game.termination.replaceAll("_", " ")}`}
+        {game.termination && game.termination !== "aborted" && ` · ${game.termination.replaceAll("_", " ")}`}
         {game.source === "import" && " · Imported, unrated"}</p>
     </div>
     <div className="replay-layout"><div className="board-column">
@@ -74,11 +75,8 @@ export function ReplayBoard({ game }: { game: Replay }) {
         <button className="button-quiet" disabled={ply === game.moves.length} onClick={() => select(game.moves.length)} aria-label="Last position">Last</button>
       </div>
       <p className="replay-position" role="status">{ply === 0 ? "Starting position" : `Ply ${ply} of ${game.moves.length} · ${current?.san}`}</p>
-      <p id="replay-help" className="board-hint">Read-only replay. Use the controls or choose a move. Left/Right and Home/End work on the replay controls.</p>
+      <p id="replay-help" className="board-hint">Left and Right step through moves; Home and End jump to the start or end.</p>
     </div><aside className="replay-sidebar">
-      <div className="board-actions"><button className="button-quiet" onClick={() => setFlipped(value => !value)}>Flip board</button>
-        <button className="button-quiet" onClick={download}>Download PGN</button></div>
-      {downloadError && <p role="alert" className="error-banner">{downloadError}</p>}
       <h2>Moves</h2>
       {game.moves.length === 0 && <p>No moves were recorded.</p>}
       <ol ref={moveList} className="replay-moves" aria-label="Recorded moves">{game.moves.map((move, index) => {
@@ -86,17 +84,15 @@ export function ReplayBoard({ game }: { game: Replay }) {
         const label = `${startNumber + Math.floor(half / 2)}${half % 2 ? "..." : "."}`;
         return <li key={index} style={index === 0 && blackFirst ? { gridColumn: 2 } : undefined}><button className="replay-move" aria-current={ply === index + 1 ? "step" : undefined}
           aria-label={`Go to move ${label} ${move.san}`} onClick={() => select(index + 1)}>
-          <span>{label}</span> {move.san}</button></li>;
+          {/* Score-sheet style: black's number is implied by the white move beside it. */}
+          <span className={half % 2 && index !== 0 ? "visually-hidden" : "replay-move-number"}>{label}</span> {move.san}</button></li>;
       })}</ol>
       <details className="replay-details"><summary>Game details</summary><dl>{Object.entries(game.headers).map(([name, value]) =>
         <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
         <label htmlFor="replay-fen">Current FEN</label><textarea className="field" id="replay-fen" readOnly value={fen} rows={3} /></details>
+      <div className="board-actions replay-actions"><button className="button-quiet" onClick={() => setFlipped(value => !value)}>Flip board</button>
+        <button className="button-quiet" onClick={download}>Download PGN</button></div>
+      {downloadError && <p role="alert" className="error-banner">{downloadError}</p>}
     </aside></div>
   </section>;
-}
-
-/** Letter avatar only: replays never fetch pictures (imported PGN names may not be Chess Room players). */
-function PlayerAvatar({ name }: { name: string | undefined }) {
-  // PGN imports use "?" for unknown players: no letter circle for those.
-  return name && name !== "?" ? <Avatar username={name} avatarKey={null} size="sm" decorative /> : null;
 }

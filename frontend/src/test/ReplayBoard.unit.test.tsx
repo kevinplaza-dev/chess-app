@@ -30,8 +30,8 @@ describe("ReplayBoard", () => {
   it("labels aborted, imported and nameless games", () => {
     render(<ReplayBoard game={{ ...game, headers: {}, source: "import", result: "*", termination: "aborted" }} />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("? vs ?");
-    expect(screen.getByText(/Aborted · \* · aborted · Imported, unrated/)).toBeInTheDocument();
-    // Unknown players get no letter avatar.
+    expect(screen.getByText(/Aborted · \* · Imported, unrated/)).toBeInTheDocument();
+    // Strips show a side disc, never a letter avatar.
     expect(document.querySelector(".avatar")).toBeNull();
   });
 
@@ -87,9 +87,9 @@ describe("ReplayBoard", () => {
   it("flips the board and the player strips", async () => {
     render(<ReplayBoard game={game} />);
     const strips = () => [...document.querySelectorAll(".player-strip")].map(strip => strip.textContent);
-    expect(strips()).toEqual(["GGrace1450", "AAda1500"]);
+    expect(strips()).toEqual(["Grace1450", "Ada1500"]);
     await userEvent.click(screen.getByRole("button", { name: "Flip board" }));
-    expect(strips()).toEqual(["AAda1500", "GGrace1450"]);
+    expect(strips()).toEqual(["Ada1500", "Grace1450"]);
     expect(screen.getByRole("group", { name: "Chessboard" }).firstElementChild).toHaveAttribute("data-square", "h1");
   });
 

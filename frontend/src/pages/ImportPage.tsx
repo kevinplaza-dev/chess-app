@@ -6,11 +6,12 @@ import { errorMessage } from "../auth/session";
 import { SessionStatus } from "../components/SessionStatus";
 
 const LIMIT = 65_536;
+const PLACEHOLDER = '[White "Ada"]\n[Black "Grace"]\n\n1. e4 e5 2. Nf3 Nc6 *';
 
 export function ImportPage() {
   const { user, status } = useAuth();
   if (status === "loading" || status === "error") return <SessionStatus />;
-  if (!user) return <section className="history-page page-width"><h1 tabIndex={-1}>Import PGN</h1><Link to="/login">Sign in to import a game</Link></section>;
+  if (!user) return <section className="history-page page-width"><h1 tabIndex={-1}>Import a game</h1><Link to="/login">Sign in to import a game</Link></section>;
   // Keyed by account: a switch unmounts the form, so a late file read or import result is dropped.
   return <ImportForm key={user.id} />;
 }
@@ -42,7 +43,7 @@ function ImportForm() {
     event.preventDefault();
     if (busy) return;
     if (!text.trim()) { setError("Paste a PGN or choose a PGN file."); return; }
-    if (new TextEncoder().encode(text).length > LIMIT) { setError("PGN must be at most 64 KiB."); return; }
+    if (new TextEncoder().encode(text).length > LIMIT) { setError("This PGN is over 64 KiB. Paste one game at a time."); return; }
     setBusy(true); setError(null); fileVersion.current++;
     try {
       const replay = await session.authorized("/history/import", replaySchema, { method: "POST", body: JSON.stringify({ pgn: text }) });
@@ -54,16 +55,16 @@ function ImportForm() {
   return <section className="history-page page-width">
     <Link className="history-back" to="/history">Back to your games</Link>
     <h1 tabIndex={-1}>Import a game</h1>
-    <p className="history-intro">Bring a game into your personal collection. Imports are private and never affect ratings.</p>
+    <p className="history-intro">Imported games are private and unrated.</p>
     <form className="pgn-form" aria-busy={busy} onSubmit={event => { void submit(event); }}>
       <label htmlFor="pgn-file">Choose a PGN file</label>
       <input id="pgn-file" type="file" accept=".pgn,.txt,application/x-chess-pgn,text/plain" disabled={busy} onChange={event => { void choose(event); }} />
       <label htmlFor="pgn-text">Or paste PGN</label>
-      <textarea className="field" id="pgn-text" value={text} rows={12} disabled={busy} maxLength={LIMIT}
+      <textarea className="field" id="pgn-text" value={text} rows={10} placeholder={PLACEHOLDER} disabled={busy} maxLength={LIMIT}
         aria-describedby="pgn-help" spellCheck={false} onChange={event => { fileVersion.current++; setText(event.target.value); }} />
-      <p id="pgn-help">One standard-chess game, up to 64 KiB and 1,000 plies. Custom FEN starts are supported. Only the main line is saved; comments and variations are discarded.</p>
+      <p id="pgn-help">One game of standard chess, up to 64 KiB and 1,000 plies. Games from a set-up position (FEN) work. Only the main line is kept; comments and variations are dropped.</p>
       {error && <p ref={alert} className="error-banner" role="alert" tabIndex={-1}>{error}</p>}
-      <button className="button-primary" disabled={busy}>{busy ? "Validating game…" : "Import and replay"}</button>
+      <button className="button-primary" disabled={busy}>{busy ? "Importing…" : "Import and replay"}</button>
     </form>
   </section>;
 }

@@ -13,8 +13,8 @@ afterEach(() => { history.replaceState(null, "", "/"); });
 
 it.each([
   [`/games/${gameId}`, "Game"],
-  ["/history", "Game history"],
-  ["/history/import", "Import PGN"],
+  ["/history", "Your games"],
+  ["/history/import", "Import a game"],
   [`/history/online/${gameId}`, "Game replay"],
 ])("focuses the signed-out heading on %s", async (path, name) => {
   mockServer({ signedIn: false });
