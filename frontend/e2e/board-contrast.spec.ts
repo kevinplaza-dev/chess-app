@@ -106,20 +106,26 @@ async function auditBoard(page: Page, where: string) {
   return audit.samples;
 }
 
-/** With motion allowed, Nitro's dots pulse: measure them frozen at the pulse's peak (50%). */
-async function auditMotion(page: Page) {
+/**
+ * With motion allowed, Nitro's dots pulse: measure them frozen at the pulse's peak (50%).
+ * `pulses`: the appearance animates the dots, so a peak must really be found.
+ */
+async function auditMotion(page: Page, pulses: boolean) {
   const audit = new BoardAudit(page, "motion");
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await practiceAfterNf3(page);
-  const freeze = () => page.evaluate(() => document.getAnimations().forEach(animation => {
+  /** Pauses every animation, `fx-pulse` at its peak and the rest at 0; returns how many pulse. */
+  const freeze = () => page.evaluate(() => document.getAnimations().filter(animation => {
     animation.pause();
     const name = (animation as CSSAnimation).animationName;
     const period = Number((animation.effect?.getTiming().duration ?? 0));
     animation.currentTime = name === "fx-pulse" ? period / 2 : 0;
-  }));
+    return name === "fx-pulse";
+  }).length);
   for (const [from, dots] of [["e7", ["e6", "e5"]], ["d7", ["d6", "d5"]]] as const) {
     await select(page, from, dots[0]);
-    await freeze();
+    const pulsing = await freeze();
+    if (pulses) expect(pulsing, "no fx-pulse animation to freeze at its peak").toBeGreaterThan(0);
     for (const dot of dots) await audit.indicator("move dot at pulse peak", dot, "dot", audit.marker(dot, ".move-dot"));
     await square(page, from).click();
   }
@@ -155,7 +161,7 @@ async function auditForcedColors(page: Page) {
 }
 
 for (const appearance of appearances) {
-  const theme = JSON.parse(appearance).theme as string;
+  const { theme, effects } = JSON.parse(appearance) as { theme: string; effects: boolean };
   test(`board indicator contrast: ${theme}`, async ({ page }, testInfo) => {
     await page.addInitScript(([key, value]) => localStorage.setItem(key!, value!), [appearanceKey, appearance]);
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -165,7 +171,7 @@ for (const appearance of appearances) {
       samples.push(...await auditBoard(page, where));
     }
     await page.setViewportSize(layouts[0]!.viewport);
-    samples.push(...await auditMotion(page));
+    samples.push(...await auditMotion(page, theme === "nitro" && effects));
     samples.push(...await auditForcedColors(page));
 
     // Every indicator was sampled on both square colours, in both schemes.
