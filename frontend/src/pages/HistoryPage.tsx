@@ -61,7 +61,9 @@ export function HistoryPage() {
           : <Link className="button-quiet" to="/play">Find a rated game</Link>}
       </div> : <div className="history-table-wrap"><table className="history-table" role="table">
         <caption className="visually-hidden">Your game history, page {page}</caption>
-        <thead><tr role="row">{["Players", "Result", "Details", "Date", "Replay"].map(name => <th key={name} scope="col" role="columnheader">{name}</th>)}</tr></thead>
+        <thead><tr role="row">{["Players", "Result", "Details", "Date"].map(name => <th key={name} scope="col" role="columnheader">{name}</th>)}
+          {/* Every row's link already says Replay; the header stays for screen readers only. */}
+          <th scope="col" role="columnheader"><span className="visually-hidden">Replay</span></th></tr></thead>
         <tbody>{data.items.map(game => <tr role="row" key={`${game.source}-${game.id}`}>
           <td role="cell"><span className="history-player">{game.white}</span><span className="history-opponent">vs {game.black}</span></td>
           <td role="cell">{game.status === "aborted" ? "Aborted" : resultLabel(game.result)}<span className="history-secondary">{game.result}</span></td>

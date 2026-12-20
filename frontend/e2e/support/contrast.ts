@@ -104,7 +104,11 @@ async function measure({ png, rules }: { png: string; rules: Rules }): Promise<C
     else check(large ? "heading" : "text", s.color, large ? 3 : 4.5);
 
     if (el.matches("select, textarea")) border("field border", s.borderLeftColor);
-    if (el.matches('[aria-current="step"]')) border("selection", s.borderLeftColor);
+    if (el.matches('[aria-current="step"]')) {
+      // A filled selection (the replay's current move) is its own indicator: the fill against the row around it.
+      if (!parseFloat(s.borderLeftWidth)) check("selection", s.backgroundColor, 3, x - 1);
+      else border("selection", s.borderLeftColor);
+    }
     else if (el.matches('[aria-pressed="true"]:not(.profile-speeds *)')) {
       check("pressed fill", s.backgroundColor, 3, x - 1); // selected speed: filled, against the page
     } else if (el.matches("button, a") && !el.closest("li, .site-header") && parseFloat(s.borderLeftWidth)) {
