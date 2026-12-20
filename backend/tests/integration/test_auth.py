@@ -229,6 +229,37 @@ def test_login_rate_limit(auth_client: TestClient) -> None:
     assert int(response.headers["retry-after"]) > 0
 
 
+def from_address(client: TestClient, address: str) -> TestClient:
+    """Another caller of the same running app, seen at `address`."""
+    return TestClient(
+        client.app, client=(address, 50000), headers={"Origin": client.headers["origin"]}
+    )
+
+
+def test_login_lockout_from_one_address_spares_the_owner(auth_client: TestClient) -> None:
+    register(auth_client)
+    attacker = from_address(auth_client, "203.0.113.66")
+    wrong = {"email": ACCOUNT["email"], "password": "wrong"}
+    for _ in range(10):
+        assert mutation(attacker, "login", wrong).status_code == 401
+    assert mutation(attacker, "login", wrong).status_code == 429
+    owner = from_address(auth_client, "198.51.100.20")
+    right = {"email": ACCOUNT["email"], "password": ACCOUNT["password"]}
+    assert mutation(owner, "login", right).status_code == 200
+
+
+def test_login_guessing_across_addresses_is_capped_per_email(auth_client: TestClient) -> None:
+    wrong = {"email": "Absent@example.com", "password": "wrong"}
+    for host in range(10):
+        client = from_address(auth_client, f"203.0.113.{host + 1}")
+        for _ in range(10):
+            assert mutation(client, "login", wrong).status_code == 401
+    fresh = from_address(auth_client, "198.51.100.20")
+    response = mutation(fresh, "login", {**wrong, "email": "absent@example.com"})
+    assert response.status_code == 429
+    assert int(response.headers["retry-after"]) > 0
+
+
 def test_body_limit(auth_client: TestClient) -> None:
     assert (
         auth_client.post(
