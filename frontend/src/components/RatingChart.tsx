@@ -8,16 +8,18 @@ const PAD_Y = 16;
 
 /** Every player's first rated game at a speed starts from this rating (user_ratings server default). */
 const STARTING_RATING = 1200;
+/** The server sends at most this many points (HISTORY_POINTS in services/profiles.py). */
+const HISTORY_CAP = 200;
 
 /** One-sentence text alternative shown under the chart (SPEC wording; the SVG itself is hidden from screen readers).
- * Points are ratings *after* each game and `games` is the speed's total: when the history is complete it starts
- * from STARTING_RATING; when it is capped, the change from the first to the last point spans one game fewer. */
+ * Points are ratings *after* each game and `games` is the speed's total: a complete history starts from
+ * STARTING_RATING; a capped one changes from its first to its last point over one game fewer than it has points. */
 export function chartSummary(speed: Speed, points: readonly RatingPoint[], games: number): string {
   const first = points[0];
   const last = points[points.length - 1];
   if (!first || !last) return `No rated ${speed} games yet`;
   const label = speedLabel(speed);
-  if (games <= points.length) {
+  if (points.length < HISTORY_CAP || games <= points.length) {
     return `${label} rating went from ${STARTING_RATING} to ${last.rating} over ${points.length} game${points.length === 1 ? "" : "s"}`;
   }
   return `${label} rating went from ${first.rating} to ${last.rating} over the last ${points.length - 1} games`;

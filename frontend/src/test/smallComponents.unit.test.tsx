@@ -68,6 +68,9 @@ describe("RatingChart", () => {
     // 250 games, only the latest 200 points served: the first point is the rating after game 51.
     const capped = Array.from({ length: 200 }, (_, index) => point(1300 + index, (index % 28) + 1));
     expect(chartSummary("blitz", capped, 250)).toBe("Blitz rating went from 1300 to 1499 over the last 199 games");
+    // Fewer than 200 points is the whole history, even if the profile's count is ahead (a game finished in between).
+    expect(chartSummary("blitz", [point(1216, 1)], 2)).toBe("Blitz rating went from 1200 to 1216 over 1 game");
+    expect(chartSummary("blitz", capped, 200)).toBe("Blitz rating went from 1200 to 1499 over 200 games");
   });
 
   it("draws a flat history as a level line through the middle and shows the scale", () => {
