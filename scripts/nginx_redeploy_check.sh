@@ -24,6 +24,8 @@ API=$2
 OVERLAP=${OVERLAP:-15}
 NET=nrc-net
 WEBS="nrc-web nrc-web-render nrc-early nrc-early-search nrc-early-render"
+# Throwaway key for this local check only (unmarked: the production image refuses
+# marked keys). Never use it anywhere else.
 ENV="-e APP_ENV=production -e CORS_ORIGINS=[\"https://example.test\"] \
  -e DATABASE_URL=postgresql://chess:nrc_password@nrc-db:5432/chess \
  -e JWT_SECRET=nrc-local-check-key-0123456789abcdef0123456789"

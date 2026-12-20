@@ -241,7 +241,9 @@ explicitly anyway.
 The API refuses to start when any of these holds:
 
 - `JWT_SECRET` contains `e2e-only`, `test-only` or `never-use`. Every key
-  published in this repository (compose, CI, tests) carries one of them.
+  published in this repository (compose, CI, tests) carries one of them, except
+  the throwaway key in `scripts/nginx_redeploy_check.sh`: that script runs the
+  production image, which would refuse a marked key. Never use it elsewhere.
 - `JWT_SECRET` is shorter than 32 bytes (every environment).
 - any `CORS_ORIGINS` entry is not HTTPS. An entry that is not an exact
   origin is refused in every environment.
@@ -350,6 +352,14 @@ as untrusted input (see [`docs/PHASE12.md`](docs/PHASE12.md) for details):
 - **`APP_ENV` outside the Docker image.** The production image sets
   `APP_ENV=production`; any other way of running the API defaults to
   `development` and skips every production-only check.
+- **Socket slots can be held open.** Socket caps are per process: 128 in
+  total, 4 per account, 64 spectators. Nothing caps signed-in sockets per
+  address and an idle socket that answers heartbeats stays open (computer games
+  are untimed). About 32 accounts holding 4 silent sockets each fill every slot
+  until they disconnect, and new game or watch sockets get 1013; a rated player
+  who drops then may not get back in before the 60 s grace. Pending
+  unauthenticated handshakes also count. Not fixed in this release; watch the
+  socket counts after deploy (final review SA-1).
 - **Private room spam.** Anyone can open an unrated room against any active
   username: 10 per hour per creator, nothing per target, and with fresh
   accounts about 90 per hour from one address (registration allows 10

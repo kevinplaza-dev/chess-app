@@ -135,7 +135,8 @@ class Settings(BaseSettings):
             not origin.startswith("https://") for origin in self.cors_origins
         ):
             raise ValueError("Production CORS origins must use HTTPS")
-        # Every key published in this repository (compose, CI, tests) carries one of these.
+        # Every key published in this repository (compose, CI, tests) carries one of these,
+        # except the throwaway key in scripts/nginx_redeploy_check.sh (it runs this image).
         secret = self.jwt_secret.get_secret_value()
         if self.app_env == "production" and any(
             marker in secret for marker in ("e2e-only", "test-only", "never-use")
