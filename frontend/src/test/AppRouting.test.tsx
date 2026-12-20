@@ -112,14 +112,16 @@ it("disables the sign-out button while the request is pending", async () => {
 });
 
 it.each([
-  ["/practice", "Practice board"],
-  ["/play", "Rated play"],
-  ["/history", "Game history"],
-  ["/leaderboard", "Leaderboard"],
-])("titles %s as %s and marks current nav items", async (path, title) => {
+  ["/practice", "Practice board", "Your next move."],
+  ["/play", "Rated play", "Rated play"],
+  ["/history", "Game history", "Game history"],
+  ["/leaderboard", "Leaderboard", "Leaderboard"],
+])("titles %s as %s and marks current nav items", async (path, title, heading) => {
   mockServer({ signedIn: false, extra: url => url.includes("/board/position") || url.includes("/leaderboard") ? new Promise<Response>(() => { /* pending */ }) : undefined });
   renderApp(path);
   await waitFor(() => expect(document.title).toBe(`${title} | Chess Room`));
+  // The title comes from Layout before the page's own chunk has loaded; wait for the page so it settles in this test.
+  expect(await screen.findByRole("heading", { level: 1, name: heading })).toBeVisible();
   const leaderboard = nav().getByRole("link", { name: "Leaderboard" });
   if (path === "/leaderboard") expect(leaderboard).toHaveAttribute("aria-current", "page");
   else expect(leaderboard).not.toHaveAttribute("aria-current");
