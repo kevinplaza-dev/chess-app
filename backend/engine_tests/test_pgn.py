@@ -67,6 +67,11 @@ def test_lichess_from_position_variant_is_standard_chess() -> None:
     assert parse_pgn(game.export()).moves == game.moves
 
 
+def test_tab_in_header_value_is_a_malformed_header() -> None:
+    with pytest.raises(ChessError, match="Malformed PGN header"):
+        parse_pgn('[Event "a\tb"] 1. e4 *')
+
+
 def test_black_to_move_and_non_one_fullmove_number() -> None:
     fen = "4k3/8/8/8/8/8/7p/4K3 b - - 0 23"
     game = parse_pgn(f'[FEN "{fen}"]\n23...h1Q+ 24. Kd2 *')

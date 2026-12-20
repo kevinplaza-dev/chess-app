@@ -16,7 +16,7 @@ MAX_PGN_BYTES = 65_536
 MAX_PGN_PLIES = 1_000
 RESULTS = ("*", "1-0", "0-1", "1/2-1/2")
 ROSTER = ("Event", "Site", "Date", "Round", "White", "Black", "Result")
-TAG = re.compile(r'\[([A-Za-z][A-Za-z0-9_]*)\s+"((?:[^"\\\r\n]|\\["\\])*)"\s*\]')
+TAG = re.compile(r'\[([A-Za-z][A-Za-z0-9_]*)\s+"((?:[^"\\\r\n\t]|\\["\\])*)"\s*\]')
 
 
 @dataclass(frozen=True)
