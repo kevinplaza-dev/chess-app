@@ -7,7 +7,9 @@ If you find a vulnerability, please report it privately through
 rather than opening a public issue.
 
 This file describes the protections in the code today. The Phase 14 review
-that produced most of them is in [`docs/PHASE14.md`](docs/PHASE14.md).
+that produced most of them is in [`docs/PHASE14.md`](docs/PHASE14.md); the
+Phase 15 hardening and abuse measurements are in
+[`docs/PHASE15.md`](docs/PHASE15.md).
 
 ## Threat model summary
 
@@ -81,9 +83,26 @@ Per-address limits use `client_address()` in
   listed. Values a client puts on the left are ignored. Entries are
   validated at startup; `*`, hostnames, networks with host bits set and
   `/0` are refused. nginx appends
-  its peer with `$proxy_add_x_forwarded_for`. List nginx's exact address,
-  not a network, and do not publish the API port directly when trust is set
-  (see `.env.example`).
+  its peer with `$proxy_add_x_forwarded_for`. List every proxy hop between
+  the visitor and the API, and nothing else. When trust is set, the API
+  must be reachable only through those proxies: do not publish its port.
+- **On one Docker host (compose)**, list nginx's exact container address,
+  not the bridge network: a network would also trust every other container
+  and the bridge gateway, which is where a host-published API port arrives
+  from.
+- **Behind Render (unverified).** The intended chain is visitor, Cloudflare,
+  Render's load balancer, nginx, then the API as a private service.
+  Render's docs do not describe the header layout or address ranges; the
+  layout used here comes from public reports and has not been checked on a
+  real deploy. Private addresses change between deploys, so an exact nginx
+  address cannot be listed. The value the tests model is `10.0.0.0/8` plus
+  every Cloudflare range from <https://www.cloudflare.com/ips/>
+  (`backend/tests/integration/test_render_proxy_chain.py`). Trusting
+  `10.0.0.0/8` alone is a trap: the key becomes the Cloudflare edge, which
+  many visitors share. Trusting the Cloudflare ranges has its own limit
+  (see Known limits). The deploy guide (docs/DEPLOY.md, Phase 16) must
+  confirm the chain with a forged `X-Forwarded-For` before setting the
+  value.
 - **IPv6.** An IPv6 client counts as its /64, so rotating addresses inside
   one allocation does not reset a limit. An IPv4-mapped IPv6 address counts
   as the IPv4 address.
@@ -197,16 +216,26 @@ The API (`backend/app/middleware.py`) also sets headers itself, so a client
 that reaches it without nginx still gets them. It adds `nosniff`, `Referrer-Policy`,
 `X-Frame-Options: DENY` and, under `/api/v1/`, `Content-Security-Policy:
 default-src 'none'; frame-ancestors 'none'` unless the route sets its own,
-plus `Cache-Control: no-store` unless the route sets its own. POST bodies are
+plus `Cache-Control: no-store` unless the route sets its own. Unhandled
+exceptions get the same headers on their 500 (a catch-all handler in
+`backend/app/main.py`). nginx hides the API's copies of the three headers
+it also sends, so each is sent once; the API's stricter CSP is kept
+alongside nginx's, and browsers enforce both. nginx gzips static files but
+not `/api` responses, which can mix secrets such as the CSRF token with
+attacker-chosen input (BREACH). POST bodies are
 capped per path (16 KiB by default, 512 KiB for PGN import, the avatar limit
 plus 64 KiB for uploads) with a read timeout.
 
 ## Production config checks
 
-`APP_ENV` defaults to `development`. Each check below applies only with
-`APP_ENV=production` unless it says otherwise, so a deploy that leaves
-`APP_ENV` unset skips those checks, serves `/docs` and sends the refresh
-cookie without `Secure`. The Phase 16 deploy must set it.
+Each check below applies only with `APP_ENV=production` unless it says
+otherwise. The production stage of `backend/Dockerfile` sets
+`APP_ENV=production`, so the image runs these checks even when the deploy
+forgets the variable; an explicit `APP_ENV` still overrides it. Outside
+that image (`uvicorn` run by hand, compose's development target) the
+default is `development`, which skips the checks, serves `/docs` and sends
+the refresh cookie without `Secure`. The deploy guide sets `APP_ENV`
+explicitly anyway.
 
 The API refuses to start when any of these holds:
 
@@ -233,6 +262,12 @@ refresh cookie becomes `Secure` with the `__Host-` prefix.
   v8.30.1, pinned by digest, over the full history.
 - `.github/dependabot.yml` checks pip, npm, GitHub Actions and Docker base
   images weekly, one grouped update per ecosystem.
+- Every GitHub Action is pinned to a commit SHA, with the version tag in a
+  comment.
+- Both pip locks carry a SHA-256 hash for every file PyPI publishes for
+  each pin, and the Dockerfile, CI and `pip-audit` use `--require-hashes`.
+  The `pip-audit` tool itself is pinned by version in `security.yml`, not
+  by hash.
 - Licences: the piece-set licence and attribution files are copied into the
   build at `/licenses/pieces-<set>.txt` and linked from the Appearance page, next to
   the Manrope and Phosphor notices. A test fails if a copy is missing or
@@ -288,27 +323,40 @@ as untrusted input (see [`docs/PHASE12.md`](docs/PHASE12.md) for details):
 
 ## Known limits
 
-- **Proxy hops on Render are unverified.** Until a real deploy (Phase 16)
-  confirms which proxy addresses sit in front of the API and
-  `TRUSTED_PROXY_IPS` is set, every per-address limit is a site-wide budget,
-  and one sender can lock an account out of sign-in (see Login limits).
-- **`APP_ENV` must be set.** It defaults to `development`, so a deploy
-  without `APP_ENV=production` skips every production-only check. The Phase
-  16 deploy must set it.
+- **Proxy hops on Render are unverified.** Until a real deploy confirms
+  which proxy addresses sit in front of the API and `TRUSTED_PROXY_IPS` is
+  set, every per-address limit is a site-wide budget. Then 10 wrong
+  guesses by anyone lock an email out of new sign-ins for up to 5 minutes,
+  and 30 sign-in attempts a minute by anyone block every sign-in on the
+  site (both reproduced in Phase 15).
+- **Trusting Cloudflare's ranges trusts Cloudflare Workers.** Anyone can
+  run a Worker that fetches the site with a forged `X-Forwarded-For`;
+  Cloudflare then appends the Worker's address, which is inside a trusted
+  range, so the API keys the request on the forged value. With the
+  Cloudflare ranges trusted, one person can therefore act as many
+  addresses, which weakens every per-address limit, including the
+  private-room and login-lockout numbers below. The per-email login cap still holds. Having
+  nginx take `CF-Connecting-IP` instead would avoid this; it is a proposal
+  that needs the real chain confirmed first (see `docs/PHASE15.md`).
+- **`APP_ENV` outside the Docker image.** The production image sets
+  `APP_ENV=production`; any other way of running the API defaults to
+  `development` and skips every production-only check.
 - **Private room spam.** Anyone can open an unrated room against any active
-  username (10 per hour per creator, nothing per target). The target is not
-  notified, but each room aborts after the first-move window and appears in
-  their history.
-- **Per-email lockout by many addresses.** Even with trust set, about 4
-  addresses working together (each may try one email 30 times in 15
-  minutes) or a botnet can still hit the 100 per 15 minutes per-email
-  limit and lock the owner out for that window. Removing the limit would
-  allow unbounded distributed guessing.
+  username: 10 per hour per creator, nothing per target, and with fresh
+  accounts about 90 per hour from one address (registration allows 10
+  accounts per address per hour). The target is not notified, and their
+  ratings, rated search and public profile are unaffected, but each room
+  aborts after the first-move window and appears in their private history.
+- **Per-email lockout by many addresses.** Even with trust set, addresses
+  working together can fill the 100 per 15 minutes per-email bucket: 4
+  addresses lock the owner out of new sign-ins for about the last third of
+  each window, and about 10 lock them out for the whole window. Sessions
+  that are already signed in keep working, because refresh is not keyed by
+  email. The same bucket caps guessing at 400 per hour per account however
+  many addresses are used. Removing the limit would allow unbounded
+  distributed guessing.
 - **Repeat-pair farming with many accounts** is bounded to 3 rated games a
   day per pair, not prevented.
-- **GitHub Actions are pinned to tags**, not commit SHAs. Dependabot keeps
-  them current.
-- **The pip locks have no hashes** (`--require-hashes` is not used).
 - **Runtime npm licence text is not shipped.** The minified bundle carries
   no licence comments for React, React Router, zod and the other MIT
   runtime packages.
@@ -316,9 +364,6 @@ as untrusted input (see [`docs/PHASE12.md`](docs/PHASE12.md) for details):
   it must revoke the session family so open sockets close.
 - **One signing key.** `JWT_SECRET` signs access and refresh tokens and
   has no key ID, so rotating it signs everyone out.
-- **Unhandled-exception 500s** from the API skip the API's security headers.
-  The body is a plain `Internal Server Error`, and through nginx the headers
-  are added anyway.
 - **Logins share the bcrypt slots.** Every login and sign-up runs bcrypt in
   one of 4 slots per API process (`backend/app/services/security.py:49`).
   One check at 12 rounds takes about 0.3 s, so a process handles about 14 a

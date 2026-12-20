@@ -2,7 +2,7 @@
 
 visitor -> Cloudflare (appends the visitor) -> Render load balancer (appends the Cloudflare
 edge, 10.x) -> nginx (appends the balancer) -> API (TCP peer: nginx's private address).
-The header layout is from public reports, not a real deploy: see RENDER_NOTES / DEPLOY.
+The header layout is from public reports, not a real deploy: see "Behind Render" in SECURITY.md.
 """
 
 from collections.abc import Iterator

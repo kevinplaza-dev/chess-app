@@ -89,6 +89,8 @@ export const liveGame = {
 /**
  * WebSocket double: stub it with `vi.stubGlobal("WebSocket", FakeSocket)` and read `FakeSocket.instances`.
  * `close()` fires `onclose` like a real socket; `open()` / `receive()` / `drop()` drive the server side.
+ * In a test, simulate a server or network close with `drop()`, never `close()`: `close()` runs outside act(), and
+ * setup.ts fails any test that prints an act() warning.
  */
 export class FakeSocket {
   static readonly OPEN = 1;

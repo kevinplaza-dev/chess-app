@@ -164,12 +164,12 @@ Mitigated, Accepted or Open.
 | P14-30 | UI | Focus was lost after a failed join or cancel | Low | Fixed | `frontend/src/pages/MatchmakingPage.tsx` |
 | P14-31 | Authz | Private rooms need no consent from the named opponent | Low | Open (product decision) | `backend/app/api/games.py` |
 | P14-32 | Authz | History reads have no rate limit | Low | Accepted (indexed, owner-only) | `backend/app/api/history.py` |
-| P14-33 | Infra | Unhandled-exception 500s skip the API's security headers | Low | Open (nginx adds them) | Starlette `ServerErrorMiddleware` |
+| P14-33 | Infra | Unhandled-exception 500s skip the API's security headers | Low | Open (nginx adds them); fixed in Phase 15 (`4d6ae6f`) | Starlette `ServerErrorMiddleware` |
 | P14-34 | WebSocket | The ticket route returns the caller's access token, not a one-use ticket | Info | Accepted | `backend/app/api/games.py` |
-| P14-35 | CI | Actions pinned to tags, not SHAs | Info | Open | `.github/workflows/*.yml` |
+| P14-35 | CI | Actions pinned to tags, not SHAs | Info | Open; fixed in Phase 15 (`ce12b0d`) | `.github/workflows/*.yml` |
 | P14-36 | Deps | Runtime npm licence text is not in the build | Low | Open | `frontend/dist` |
-| P14-37 | Deps | pip locks have no hashes | Info | Open | `backend/requirements*.lock` |
-| P14-38 | Infra | `APP_ENV` defaults to `development` | Info | Open (Phase 16 deploy must set `APP_ENV=production`) | `backend/app/config.py` |
+| P14-37 | Deps | pip locks have no hashes | Info | Open; fixed in Phase 15 (`af24919`) | `backend/requirements*.lock` |
+| P14-38 | Infra | `APP_ENV` defaults to `development` | Info | Open (Phase 16 deploy must set `APP_ENV=production`); mitigated in Phase 15: the production image sets it (`dcc3cd3`) | `backend/app/config.py` |
 | P14-39 | Computer | One account could hold half of a process's 8 computer-search slots | Low | Fixed (2 per user) | `backend/app/services/computer.py` |
 | P14-40 | Auth | All logins and sign-ups share 4 bcrypt slots per process; ~30 addresses can queue logins past the 10 s client timeout | Low | Accepted (design decision) | `backend/app/services/security.py` |
 | P14-41 | Auth | Register answers 409 for a taken email or username, revealing that the account exists | Info | Accepted (product choice; register rate limit) | `backend/app/services/auth.py` |
@@ -178,6 +178,20 @@ P14-34 is accepted because the token grants nothing the caller does not
 already hold, it is sent only in the first frame, and an open socket is
 governed by the session family, which is rechecked at least every 5 s. A
 real one-use ticket would need shared storage across API processes.
+
+### Later changes
+
+The table records the state when Phase 14 closed, with later fixes added
+after a semicolon. Phase 15 ([`PHASE15.md`](PHASE15.md)) fixed P14-33,
+P14-35 and P14-37 and set `APP_ENV=production` in the production image
+(P14-38). It also added tests for the intended Render proxy chain, but
+P14-01 and P14-10 still need `TRUSTED_PROXY_IPS` on a real deploy. The
+500 kB chunk under "Left for later" was split in Phase 15; `public-read`
+was not lowered, because production does not trust a proxy yet.
+
+The backend count under Verification (916) was recorded before commit
+`3a008c6` added `test_one_user_holds_at_most_two_pending_turns` (P14-39),
+so the Phase 14 head (`f480344`) runs 917 tests.
 
 ## Checked and sound
 
