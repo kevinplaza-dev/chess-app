@@ -1,7 +1,6 @@
 .practice { padding-block: var(--page-top-board) var(--space-6); }
 .practice-heading { display: flex; justify-content: space-between; align-items: center; gap: var(--space-4); margin-bottom: var(--space-4); }
 .practice-heading h1 { font-size: var(--text-xl); letter-spacing: var(--tracking-title); }
-.practice .eyebrow { font-size: .7rem; font-weight: 700; letter-spacing: .15em; color: var(--muted); margin-bottom: 12px; }
 .practice-label { color: var(--muted); font-size: var(--text-xs); white-space: nowrap; }
 /* Reserve room for navigation, toolbar, player strips, selection text and clocks. */
 .practice-layout { display: grid; grid-template-columns: minmax(0, clamp(240px, calc(100dvh - 340px), 640px)) minmax(240px, 1fr); gap: 40px; }
@@ -10,11 +9,9 @@
 .room-options .room-form { grid-template-columns: minmax(0, 1fr); border-top: 1px solid var(--line); padding-top: 24px; }
 .room-form { display: grid; gap: 16px; max-width: 440px; }
 .room-form .field-group { min-width: 0; }
-.matchmaking-intro { max-width: 45ch; margin-bottom: 24px; color: var(--muted); }
 .matchmaking-panel { display: grid; justify-items: start; gap: 16px; max-width: 440px; }
 .matchmaking-panel .room-form { width: 100%; }
 .matchmaking-panel [role="status"] > p { margin-top: 8px; color: var(--muted); }
-.matchmaking-alternative { display: flex; flex-wrap: wrap; gap: 16px 24px; margin-top: 24px; font-size: .875rem; }
 .rating-result { color: var(--accent); font-weight: var(--weight-strong); }
 .game-player { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; overflow-wrap: anywhere; }
 .player-rating, .computer-level { color: var(--muted); font-size: var(--text-xs); font-weight: var(--weight-medium); font-variant-numeric: tabular-nums; }
@@ -59,7 +56,7 @@
 .board-sidebar p { color: var(--muted); font-size: var(--text-sm); line-height: var(--leading-ui); }
 .board-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .board-actions button { min-height: var(--control-h-sm); padding: 0 var(--space-4); }
-.practice-note { border-top: 1px solid var(--line); margin-top: 24px; padding-top: 24px; }.practice-note h2 { font-size: 1rem; margin-bottom: 12px; }.practice-note p + p { margin-top: 12px; }
+.practice-note { border-top: 1px solid var(--line); margin-top: 24px; padding-top: 24px; }.practice-note p + p { margin-top: 12px; }
 .position-tools { margin-top: 24px; font-size: .85rem; }.position-tools summary { cursor: pointer; padding-block: 12px; }.position-tools form { display: grid; gap: 12px; }
 .position-tools .field { min-height: 96px; }
 .board-loading { aspect-ratio: 1; background: var(--subtle); display: grid; place-items: center; }

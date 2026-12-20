@@ -86,7 +86,7 @@ describe("request", () => {
       { loc: ["body", "username"] }, { loc: ["body", "password"] }, { loc: ["body", "email"] },
     ] }, 422));
     await expect(request("/auth/register", messageSchema)).rejects.toMatchObject({ name: "ApiError", status: 422, fields: {
-      username: "Use 3-24 letters, numbers, or underscores.",
+      username: "Use 3–24 letters, numbers or underscores.",
       email: "Enter a valid email address.",
       password: expect.stringContaining("password's length") as string,
     } });
