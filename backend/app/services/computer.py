@@ -18,6 +18,8 @@ from app.services.notifications import GameNotifications
 logger = logging.getLogger(__name__)
 # Far above the Hard search budget (1.5 s) plus process start; a slower wait means a stuck worker.
 SEARCH_TIMEOUT = 15.0
+# One account with many computer games must not hold most of a process's slots.
+USER_MAX_PENDING = 2
 
 
 def _discard_pool(pool: ProcessPoolExecutor) -> None:
@@ -37,6 +39,7 @@ class ComputerTurn:
     version: int
     fen: str
     level: int
+    user_id: UUID
 
 
 def computer_turn(game: Game) -> ComputerTurn | None:
@@ -47,7 +50,9 @@ def computer_turn(game: Game) -> ComputerTurn | None:
         or turn_user_id(game) is not None
     ):
         return None
-    return ComputerTurn(game.id, game.version, game.current_fen, game.ai_level)
+    user_id = game.white_user_id or game.black_user_id
+    assert user_id is not None  # A computer game seats exactly one user.
+    return ComputerTurn(game.id, game.version, game.current_fen, game.ai_level, user_id)
 
 
 class ComputerPlayer:
@@ -63,13 +68,20 @@ class ComputerPlayer:
         self._max_pending = max_pending
         self._search_timeout = search_timeout
         self._pending: dict[UUID, asyncio.Task[None]] = {}
+        self._pending_users: dict[UUID, UUID] = {}
         self._closed = False
         self._pool: ProcessPoolExecutor | None = None
 
     def schedule(self, turn: ComputerTurn) -> bool:
         # All admissions run synchronously on this API process's event loop.
-        if self._closed or turn.game_id in self._pending or len(self._pending) >= self._max_pending:
+        if (
+            self._closed
+            or turn.game_id in self._pending
+            or len(self._pending) >= self._max_pending
+            or list(self._pending_users.values()).count(turn.user_id) >= USER_MAX_PENDING
+        ):
             return False
+        self._pending_users[turn.game_id] = turn.user_id
         self._pending[turn.game_id] = asyncio.create_task(self._run(turn))
         return True
 
@@ -83,6 +95,7 @@ class ComputerPlayer:
             logger.warning("Computer turn deferred (%s)", type(exc).__name__)
         finally:
             del self._pending[turn.game_id]
+            del self._pending_users[turn.game_id]
 
     async def search(self, turn: ComputerTurn) -> str | None:
         # Construction only builds queues; workers start on submit, which may block.
