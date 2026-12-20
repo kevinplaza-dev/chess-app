@@ -13,6 +13,7 @@ services:
     dockerContext: ./frontend
     dockerfilePath: ./frontend/Dockerfile # last stage = production (nginx); Render builds the last stage
     # nginx serves index.html here; this check cannot see the API (see DEPLOY.md).
+    # nginx re-resolves API_UPSTREAM every 10 s, so it survives API redeploys.
     healthCheckPath: /
     envVars:
       - key: API_UPSTREAM # host:port, no scheme (nginx.conf.template adds http://)
@@ -25,8 +26,8 @@ services:
     name: chess-api
     runtime: docker
     # PAID: free instances cannot receive private-network traffic, and private services
-    # have no free plan. 0.5c-512mb was formerly called "starter" (fallback name if
-    # Render rejects this one; see DEPLOY.md "Cost").
+    # have no free plan. 0.5c-512mb ($7/month) is the current name of the plan formerly
+    # called "starter"; Render's JSON schema still accepts both (see DEPLOY.md "Cost").
     plan: 0.5c-512mb
     region: oregon
     dockerContext: ./backend
@@ -45,12 +46,12 @@ services:
         generateValue: true
       - key: CORS_ORIGINS # JSON list with chess-web's exact https origin, e.g. ["https://chess-web.onrender.com"]
         sync: false
-      - key: TRUSTED_PROXY_IPS # type [] at creation (an empty value fails startup); set after the proxy check in DEPLOY.md
+      - key: TRUSTED_PROXY_IPS # leave blank or type [] at creation (both mean none); set after the proxy check in DEPLOY.md
         sync: false
 
 databases:
   - name: chess-db
-    plan: free # 1 GB, expires after 30 days, no backups. Paid: 0.1c-256mb, older name basic-256mb (see DEPLOY.md)
+    plan: free # 1 GB, expires after 30 days, no backups. Paid: 0.1c-256mb ($6/month), older name basic-256mb (see DEPLOY.md)
     region: oregon
     databaseName: chess
     user: chess
