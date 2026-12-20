@@ -23,8 +23,7 @@ from app.services.rate_limit import enforce_rate_limit
 from app.services.security import Claims, Security
 
 ABORT_COOLDOWN = (
-    "You aborted too many rated games before the first move. "
-    "Rated search is paused for a few minutes."
+    "You aborted too many rated games before the first move, so rated search is paused."
 )
 
 router = APIRouter(prefix="/api/v1/matchmaking", tags=["matchmaking"])

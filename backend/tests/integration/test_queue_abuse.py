@@ -174,8 +174,8 @@ def test_repeated_aborts_pause_search_until_the_window_passes(auth_client: TestC
     refused = auth_client.post(PATH, headers=bearer(alice), json={"time_control": "3+2"})
     assert refused.status_code == 429
     assert refused.json() == {
-        "detail": "You aborted too many rated games before the first move. "
-        "Rated search is paused for a few minutes."
+        "detail": "You aborted too many rated games before the first move, "
+        "so rated search is paused."
     }
     # The third most recent abort leaves the window in about a minute.
     assert 55 <= int(refused.headers["Retry-After"]) <= 60

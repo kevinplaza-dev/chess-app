@@ -102,6 +102,28 @@ describe("request", () => {
     await expect(request("/x", messageSchema)).rejects.toMatchObject({ name: "ApiError", message: "Slow down." });
   });
 
+  it.each([
+    ["1", "Slow down. Try again in 1 second."],
+    ["59", "Slow down. Try again in 59 seconds."],
+    ["60", "Slow down. Try again in 1 minute."],
+    ["61", "Slow down. Try again in 2 minutes."],
+    ["900", "Slow down. Try again in 15 minutes."],
+    ["3600", "Slow down. Try again in 1 hour."],
+    ["3601", "Slow down. Try again in 2 hours."],
+    ["86400", "Slow down. Try again in 24 hours."],
+  ])("states a Retry-After of %s in readable units", async (value, message) => {
+    stubFetch(() => new Response(JSON.stringify({ detail: "Slow down." }), { status: 429, headers: { "Retry-After": value } }));
+    await expect(request("/x", messageSchema)).rejects.toMatchObject({ message });
+  });
+
+  it("drops the server's vague retry advice when it adds an exact wait", async () => {
+    stubFetch(() => new Response(JSON.stringify({ detail: "Too many attempts. Please try again later." }),
+      { status: 429, headers: { "Retry-After": "900" } }));
+    await expect(request("/x", messageSchema)).rejects.toMatchObject({ message: "Too many attempts. Try again in 15 minutes." });
+    stubFetch(() => new Response(JSON.stringify({ detail: "Too many attempts. Please try again later." }), { status: 429 }));
+    await expect(request("/x", messageSchema)).rejects.toMatchObject({ message: "Too many attempts. Please try again later." });
+  });
+
   it("ignores Retry-After on statuses other than 429", async () => {
     stubFetch(() => new Response(JSON.stringify({ detail: "Busy." }), { status: 503, headers: { "Retry-After": "30" } }));
     await expect(request("/x", messageSchema)).rejects.toMatchObject({ name: "ApiError", message: "Busy." });

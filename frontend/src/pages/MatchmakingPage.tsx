@@ -34,6 +34,8 @@ function Lobby({ session, user }: { session: AuthSession; user: User }) {
   const generation = useRef(0);
   const visit = useRef({ closed: false });
   const liveTicket = useRef<string | null>(null);
+  const errorBox = useRef<HTMLParagraphElement>(null);
+  const focusError = useRef(false);
   const ticketId = queue?.state === "queued" ? queue.ticket_id : null;
   const selected = timeControls[queue?.state === "queued" ? queue.time_control : control];
   const rating = user.ratings.find(row => row.speed === selected.speed);
@@ -143,11 +145,21 @@ function Lobby({ session, user }: { session: AuthSession; user: User }) {
       saveQueue(next);
       if (command === "cancel" && next.state === "idle") setNotice("Search canceled.");
     } catch (failure: unknown) {
-      if (revision === generation.current) setError(errorMessage(failure));
+      if (revision === generation.current) {
+        focusError.current = true;
+        setError(errorMessage(failure));
+      }
     } finally {
       if (revision === generation.current) setAction(null);
     }
   }
+
+  // The pressed button was disabled while the request ran, so hand focus to the error instead of <body>.
+  useEffect(() => {
+    if (!error || action || !focusError.current) return;
+    focusError.current = false;
+    errorBox.current?.focus();
+  }, [error, action]);
 
   function join(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -156,7 +168,7 @@ function Lobby({ session, user }: { session: AuthSession; user: User }) {
 
   if (queue?.state === "matched") return <Navigate replace to={`/games/${queue.game_id}`} />;
   return <div className="matchmaking-panel" aria-busy={action !== null}>
-    {error && <p className="error-banner" role="alert">{error}</p>}
+    {error && <p ref={errorBox} className="error-banner" role="alert" tabIndex={-1}>{error}</p>}
     {!queue ? (
       error ? <button type="button" className="button-quiet" onClick={() => {
         setError(null);

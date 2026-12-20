@@ -14,6 +14,12 @@ export class ApiError extends Error {
   }
 }
 
+function waitText(seconds: number): string {
+  const [amount, unit] = seconds < 60 ? [seconds, "second"]
+    : seconds < 3600 ? [Math.ceil(seconds / 60), "minute"] : [Math.ceil(seconds / 3600), "hour"];
+  return `${amount} ${unit}${amount === 1 ? "" : "s"}`;
+}
+
 export async function request<T>(
   path: string,
   schema: z.ZodType<T>,
@@ -58,13 +64,11 @@ export async function request<T>(
       }
     }
     const delay = Number(response.headers.get("Retry-After"));
-    const retryHint = response.status === 429 && Number.isInteger(delay) && delay > 0 && delay <= 86_400
-      ? ` Try again in ${delay} seconds.` : "";
-    throw new ApiError(
-      response.status,
-      (typeof detail === "string" ? detail : "Check the highlighted fields and try again.") + retryHint,
-      fields,
-    );
+    let message = typeof detail === "string" ? detail : "Check the highlighted fields and try again.";
+    if (response.status === 429 && Number.isInteger(delay) && delay > 0 && delay <= 86_400) {
+      message = `${message.replace(/ Please try again later\.$/, "")} Try again in ${waitText(delay)}.`;
+    }
+    throw new ApiError(response.status, message, fields);
   }
   const parsed = schema.safeParse(body);
   if (!parsed.success) throw new ApiError(502, "The server returned an invalid response.");
