@@ -86,9 +86,7 @@ export function Chessboard({ state, flipped, busy, lastMove, onMove, readOnly = 
     if (next < 0 || next >= 64 || (Math.abs(step) === 1 && Math.floor(next / 8) !== Math.floor(index / 8))) return;
     const square = squares[next];
     if (square === undefined) return;
-    const name = squareName(square);
-    setFocus(name);
-    board.current?.querySelector<HTMLButtonElement>(`[data-square="${name}"]`)?.focus();
+    board.current?.querySelector<HTMLButtonElement>(`[data-square="${squareName(square)}"]`)?.focus();
   }
   function start(event: PointerEvent<HTMLButtonElement>, name: string, piece: string) {
     moved.current = false;
