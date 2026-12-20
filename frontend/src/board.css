@@ -59,7 +59,7 @@
 }
 .dragging { opacity: .25; }.drag-piece { position: fixed; width: 64px; height: 64px; transform: translate(-50%, -50%); z-index: 100; }
 .player-strip { display: flex; align-items: center; gap: 10px; padding-block: 12px; font-size: .9rem; font-weight: 650; }
-.player-strip > span:last-child { margin-left: auto; font-size: .75rem; color: var(--muted); font-weight: 400; }
+.player-strip > span:last-child { flex: none; margin-left: auto; font-size: .75rem; color: var(--muted); font-weight: 400; }
 .player-disc { width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--disc-line); }.white-disc { background: var(--piece-white-fill); }.black-disc { background: var(--piece-black-fill); }
 .board-selection { min-height: 32px; padding-top: 8px; font-size: .75rem; color: var(--muted); }
 .board-sidebar { padding-top: 44px; }.turn-status { font-size: 1.25rem; margin: 0; }
