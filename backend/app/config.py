@@ -1,3 +1,4 @@
+import ipaddress
 from functools import lru_cache
 from typing import Literal
 from urllib.parse import urlsplit
@@ -37,6 +38,9 @@ class Settings(BaseSettings):
     register_rate_limit_per_hour: int = Field(
         default=DEFAULT_REGISTER_RATE_LIMIT_PER_HOUR, ge=1, le=10_000
     )
+    # Proxies (IPs or CIDR networks) whose X-Forwarded-For is honoured. Empty: the
+    # client address is the TCP peer and forwarding headers are ignored.
+    trusted_proxy_ips: list[str] = Field(default_factory=list)
 
     @property
     def secure_cookies(self) -> bool:
@@ -91,6 +95,20 @@ class Settings(BaseSettings):
             ):
                 raise ValueError("CORS entries must be exact HTTP origins without a path")
         return list(dict.fromkeys(origins))
+
+    @field_validator("trusted_proxy_ips")
+    @classmethod
+    def validate_trusted_proxies(cls, entries: list[str]) -> list[str]:
+        networks = []
+        for entry in entries:
+            try:
+                network = ipaddress.ip_network(entry)
+            except ValueError as exc:
+                raise ValueError("TRUSTED_PROXY_IPS entries must be IPs or CIDR networks") from exc
+            if network.prefixlen == 0:
+                raise ValueError("TRUSTED_PROXY_IPS must not trust every address")
+            networks.append(str(network))
+        return networks
 
     @model_validator(mode="after")
     def validate_production(self) -> "Settings":

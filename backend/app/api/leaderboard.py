@@ -14,10 +14,8 @@ PUBLIC_READS_PER_MINUTE = 600
 
 
 async def limit_public_reads(request: Request, session: SessionDep, security: SecurityDep) -> None:
-    # client_address() uses the ASGI peer address, never a forwarding header.
-    # uvicorn runs with --no-proxy-headers, so behind nginx/Render every visitor shares the
-    # proxy's address and this budget is effectively site-wide, hence the generous limit.
-    # TODO(Phase 14): trust the proxy (--forwarded-allow-ips) and restore a per-client limit.
+    # Without TRUSTED_PROXY_IPS every visitor behind nginx/Render shares the proxy's
+    # address and this budget is effectively site-wide, hence the generous limit.
     key = security.throttle_key("public-read", client_address(request))
     await enforce_rate_limit(session, key, PUBLIC_READS_PER_MINUTE, 60)
 
