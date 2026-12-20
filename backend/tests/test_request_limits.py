@@ -141,3 +141,20 @@ async def test_route_cache_control_is_kept() -> None:
 async def test_non_api_responses_are_left_cacheable() -> None:
     headers = await respond("/assets/app.js", [])
     assert not any(name == b"cache-control" for name, _ in headers)
+
+
+async def test_responses_cannot_be_framed_or_run_content() -> None:
+    headers = await respond("/api/v1/auth/me", [])
+    assert (b"x-frame-options", b"DENY") in headers
+    assert (b"content-security-policy", b"default-src 'none'; frame-ancestors 'none'") in headers
+
+
+async def test_route_content_security_policy_is_kept() -> None:
+    policy = b"default-src 'none'; sandbox"
+    headers = await respond("/api/v1/users/ada/avatar", [(b"content-security-policy", policy)])
+    assert [value for name, value in headers if name == b"content-security-policy"] == [policy]
+
+
+async def test_development_docs_keep_their_scripts() -> None:
+    headers = await respond("/docs", [])
+    assert not any(name == b"content-security-policy" for name, _ in headers)

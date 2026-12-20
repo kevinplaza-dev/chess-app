@@ -86,9 +86,16 @@ def test_register_route_uses_the_setting() -> None:
     assert (limit, window) == (37, 3600)
 
 
-def test_production_refuses_the_published_e2e_secret() -> None:
-    # compose.e2e.yaml publishes this key; tokens signed with it are forgeable.
-    secret = SecretStr("e2e-only-signing-key-never-use-in-production-0123456789")
+@pytest.mark.parametrize(
+    "published",
+    [
+        "e2e-only-signing-key-never-use-in-production-0123456789",  # compose.e2e.yaml
+        "test-only-signing-key-never-use-in-production-123456",  # compose.yaml test, CI
+    ],
+)
+def test_production_refuses_the_published_secrets(published: str) -> None:
+    # These keys are in the repository; tokens signed with them are forgeable.
+    secret = SecretStr(published)
     with pytest.raises(ValidationError, match="JWT_SECRET"):
         production(jwt_secret=secret)
     assert make_settings(jwt_secret=secret).jwt_secret == secret
