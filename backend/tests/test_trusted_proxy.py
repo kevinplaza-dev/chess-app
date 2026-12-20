@@ -59,8 +59,10 @@ def test_trusted_peer_gives_the_right_most_untrusted_hop(target: str) -> None:
     assert address == VISITOR
 
 
-def test_trusted_peer_without_forwarded_for_is_the_peer() -> None:
-    assert limited_address("board", "10.0.0.2", None, trusted_proxy_ips=["10.0.0.2"]) == "10.0.0.2"
+def test_exact_entry_trusts_only_that_host() -> None:
+    trusted = {"trusted_proxy_ips": ["10.0.0.2/32"]}
+    assert limited_address("board", "10.0.0.2", SPOOFED, **trusted) == SPOOFED
+    assert limited_address("board", "10.0.0.3", SPOOFED, **trusted) == "10.0.0.3"
 
 
 @pytest.mark.parametrize("target", ["board", "games"])
