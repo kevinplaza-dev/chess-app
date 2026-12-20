@@ -126,6 +126,8 @@ def expire(game: Game, now: datetime) -> bool:
     if game.first_move_deadline is not None:
         if now < game.first_move_deadline:
             return False
+        if game.rated:
+            game.aborted_by = side_to_move(game)
         finish_game(game, "*", "aborted", now)
         return True
     white, black = remaining(game, now)

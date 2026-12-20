@@ -66,6 +66,15 @@ describe("AuthForm validation", () => {
     expect(await screen.findByRole("heading", { name: "At /" })).toBeInTheDocument();
   });
 
+  it("words an over-long password as a sign-in problem, not a registration hint", async () => {
+    form("login");
+    await userEvent.type(field(/email/i), "kevin@example.com");
+    await userEvent.type(field(/^password$/i), "é".repeat(40));
+    await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(field(/^password$/i)).toHaveAccessibleDescription("This password is too long or has an unsupported character.");
+    expect(auth.value.session.login).not.toHaveBeenCalled();
+  });
+
   it("asks for a missing password", async () => {
     form("login");
     await userEvent.type(field(/email/i), "kevin@example.com");

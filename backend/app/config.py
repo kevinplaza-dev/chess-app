@@ -1,3 +1,4 @@
+import ipaddress
 from functools import lru_cache
 from typing import Literal
 from urllib.parse import urlsplit
@@ -32,11 +33,22 @@ class Settings(BaseSettings):
     forfeit_grace_seconds: int = Field(default=60, ge=1, le=3600)
     # Largest accepted avatar upload. nginx allows 3 MiB for the whole multipart body.
     avatar_max_bytes: int = Field(default=2_097_152, ge=1024, le=3_000_000)
+    # The queue stops pairing two accounts after this many rated games between them in
+    # the window, so two accounts cannot farm rating. Private rooms and rematches are unrated.
+    repeat_pair_limit: int = Field(default=3, ge=1, le=100)
+    repeat_pair_window_hours: int = Field(default=24, ge=1, le=720)
+    # This many queue games aborted by the same player within the window pause their
+    # rated search until the oldest of them leaves the window.
+    abort_limit: int = Field(default=3, ge=1, le=100)
+    abort_window_minutes: int = Field(default=15, ge=1, le=1440)
     # The disposable e2e stack (compose.e2e.yaml) raises this so browser tests can
     # register many accounts; production rejects any value above the default.
     register_rate_limit_per_hour: int = Field(
         default=DEFAULT_REGISTER_RATE_LIMIT_PER_HOUR, ge=1, le=10_000
     )
+    # Proxies (IPs or CIDR networks) whose X-Forwarded-For is honoured. Empty: the
+    # client address is the TCP peer and forwarding headers are ignored.
+    trusted_proxy_ips: list[str] = Field(default_factory=list)
 
     @property
     def secure_cookies(self) -> bool:
@@ -92,6 +104,20 @@ class Settings(BaseSettings):
                 raise ValueError("CORS entries must be exact HTTP origins without a path")
         return list(dict.fromkeys(origins))
 
+    @field_validator("trusted_proxy_ips")
+    @classmethod
+    def validate_trusted_proxies(cls, entries: list[str]) -> list[str]:
+        networks = []
+        for entry in entries:
+            try:
+                network = ipaddress.ip_network(entry)
+            except ValueError as exc:
+                raise ValueError("TRUSTED_PROXY_IPS entries must be IPs or CIDR networks") from exc
+            if network.prefixlen == 0:
+                raise ValueError("TRUSTED_PROXY_IPS must not trust every address")
+            networks.append(str(network))
+        return networks
+
     @model_validator(mode="after")
     def validate_production(self) -> "Settings":
         if self.app_env != "test" and self.bcrypt_rounds < 12:
@@ -100,8 +126,12 @@ class Settings(BaseSettings):
             not origin.startswith("https://") for origin in self.cors_origins
         ):
             raise ValueError("Production CORS origins must use HTTPS")
-        if self.app_env == "production" and "e2e-only" in self.jwt_secret.get_secret_value():
-            raise ValueError("JWT_SECRET is the published e2e key; generate a random secret")
+        # Every key published in this repository (compose, CI, tests) carries one of these.
+        secret = self.jwt_secret.get_secret_value()
+        if self.app_env == "production" and any(
+            marker in secret for marker in ("e2e-only", "test-only", "never-use")
+        ):
+            raise ValueError("JWT_SECRET is a published test key; generate a random secret")
         if (
             self.app_env == "production"
             and self.register_rate_limit_per_hour > DEFAULT_REGISTER_RATE_LIMIT_PER_HOUR

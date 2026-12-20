@@ -9,7 +9,7 @@ Chess Room is an in-development web app for playing chess with other people. It 
 
 ![A rated 10+0 game in progress, with legal-move hints for the selected bishop, both players' clocks and ratings, and the move list](docs/images/game.png)
 
-> **Project status:** Active development — **Phase 13 completed**, followed by the Phase 13.1 stabilization review ([`docs/PHASE13_1_REVIEW.md`](docs/PHASE13_1_REVIEW.md)). The repository is a working development build, not yet a publicly deployed production service.
+> **Project status:** Active development — **Phase 14 (security review) completed** ([`docs/PHASE14.md`](docs/PHASE14.md)). The repository is a working development build, not yet a publicly deployed production service.
 
 ## Features
 
@@ -37,7 +37,7 @@ Chess Room is an in-development web app for playing chess with other people. It 
 
 ### Planned
 
-- Further security/performance work and public deployment
+- Performance work and public deployment
 
 Planned features are **not** represented as completed functionality.
 
@@ -134,7 +134,7 @@ docker compose -p chess-e2e -f compose.e2e.yaml down -v
 
 The tests refuse a non-loopback `E2E_BASE_URL` (default `http://127.0.0.1:5180`). Set `E2E_SCREENSHOTS=1` to save review screenshots under `frontend/test-results/`, and `APPEARANCE` to a saved appearance JSON to run the contrast tests in one theme, for example (from `frontend/`) `APPEARANCE='{"theme":"gilded","pieces":"classic","effects":true}' npx playwright test history-contrast` (see [`docs/THEMES.md`](docs/THEMES.md)). The full local gate, including the network and delivery smokes, is step 6 of [`docs/DOCKER_MAC.md`](docs/DOCKER_MAC.md). The smokes likewise refuse a non-loopback API or origin URL unless `SMOKE_ALLOW_REMOTE=1`.
 
-**Verification:** CI runs the backend tests (pytest, including engine/perft and PostgreSQL integration tests), Ruff, mypy and an Alembic migration check, plus the frontend type check, Vitest suite and production build on every push to `main`, every pull request, manual runs and a weekly run. A third CI job starts the e2e stack and runs the Playwright browser tests in `frontend/e2e/` (board, games, history, computer play, contrast in every theme, social features and profiles) and the network smokes in `backend/scripts/`; the 100 ms delivery-latency smoke stays a local step because shared runners are too noisy. Deep perft trees run only in the weekly and manual runs. Exact commands, test counts and measurements for each phase are in the phase records; the latest is [`docs/PHASE13.md`](docs/PHASE13.md), followed by the Phase 13.1 review in [`docs/PHASE13_1_REVIEW.md`](docs/PHASE13_1_REVIEW.md).
+**Verification:** CI runs the backend tests (pytest, including engine/perft and PostgreSQL integration tests), Ruff, mypy and an Alembic migration check, plus the frontend type check, Vitest suite and production build on every push to `main`, every pull request, manual runs and a weekly run. A third CI job starts the e2e stack and runs the Playwright browser tests in `frontend/e2e/` (board, games, history, computer play, contrast in every theme, social features and profiles) and the network smokes in `backend/scripts/`; the 100 ms delivery-latency smoke stays a local step because shared runners are too noisy. Deep perft trees run only in the weekly and manual runs. A separate security workflow audits the Python and npm dependencies and scans the git history for secrets on the same triggers. Exact commands, test counts and measurements for each phase are in the phase records; the latest is [`docs/PHASE14.md`](docs/PHASE14.md).
 
 ## Repository layout
 
@@ -156,7 +156,7 @@ chess-app/
 │   └── e2e/               # Browser tests (Playwright) for the e2e stack
 ├── scripts/               # Local environment setup
 ├── docs/                  # Roadmap, phase notes, and review records
-├── .github/workflows/     # CI: tests, linting, type checks, browser tests on main, pull requests, manual and weekly runs
+├── .github/workflows/     # CI: tests, linting, type checks, browser tests, dependency and secret scans
 ├── compose.yaml           # Development and test service definitions
 ├── compose.e2e.yaml       # Disposable e2e stack for the browser tests and network smokes
 └── .env.example           # Example configuration (safe to commit)
@@ -164,7 +164,7 @@ chess-app/
 
 ## Current limitations
 
-This is a development-stage portfolio project. Full public deployment and some production hardening are future work. PGN import saves one standard-chess main line at a time; comments and variations are discarded, and size/work limits apply. Matchmaking currently prioritizes correctness over high-throughput queue scaling. Avatars are limited to 2 MB and 2048 x 2048 pixel uploads and 10 changes per hour. Read [`docs/PHASE13.md`](docs/PHASE13.md), [`docs/PHASE13_1_REVIEW.md`](docs/PHASE13_1_REVIEW.md) and [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md) for the current boundaries.
+This is a development-stage portfolio project. Full public deployment and some production hardening are future work. PGN import saves one standard-chess main line at a time; comments and variations are discarded, and size/work limits apply. Matchmaking currently prioritizes correctness over high-throughput queue scaling. Avatars are limited to 2 MB and 2048 x 2048 pixel uploads and 10 uploads per hour. Per-address rate limits act as site-wide budgets until a deployment sets `TRUSTED_PROXY_IPS`. Read [`SECURITY.md`](SECURITY.md), [`docs/PHASE14.md`](docs/PHASE14.md) and [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md) for the current boundaries.
 
 ## How it was built
 
@@ -173,6 +173,8 @@ Built with AI coding assistants. I designed the phase plan, set the requirements
 ## Project documentation
 
 - [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md) — goals, milestones, and remaining phases
+- [`docs/PHASE14.md`](docs/PHASE14.md) — security review: findings, fixes and new limits
+- [`SECURITY.md`](SECURITY.md) — reporting a vulnerability and the protections in place
 - [`docs/PHASE13_1_REVIEW.md`](docs/PHASE13_1_REVIEW.md) — Phase 13.1 stabilization review: findings, fixes and current verification
 - [`docs/PHASE13.md`](docs/PHASE13.md) — browser tests in CI, coverage, and the every-phase review
 - [`docs/PHASE12.md`](docs/PHASE12.md) — leaderboard, public profiles, and avatars

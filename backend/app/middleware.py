@@ -6,6 +6,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 AUTH_BODY_LIMIT = 16_384
 AUTH_BODY_TIMEOUT = 10
+NO_CONTENT_POLICY = "default-src 'none'; frame-ancestors 'none'"
 
 
 AVATAR_UPLOAD_PATH = "/api/v1/users/me/avatar"
@@ -38,6 +39,11 @@ class SecurityHeadersMiddleware:
                 headers = MutableHeaders(scope=message)
                 headers["X-Content-Type-Options"] = "nosniff"
                 headers["Referrer-Policy"] = "same-origin"
+                headers["X-Frame-Options"] = "DENY"
+                if is_api:
+                    # JSON needs no content sources (development /docs does, so it
+                    # is left out); the avatar route sets its own policy.
+                    headers.setdefault("Content-Security-Policy", NO_CONTENT_POLICY)
                 # API responses are private by default; a route such as the public
                 # avatar download may choose its own caching instead.
                 if is_api and "cache-control" not in headers:
