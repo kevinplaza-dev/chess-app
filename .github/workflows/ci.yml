@@ -13,7 +13,11 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # Only a PR's older runs are superseded. Push, schedule and dispatch runs get a
+  # group of their own (the run id), so a merge never cancels the weekly run (the
+  # only deep perft check) or leaves an earlier commit on main without a result.
+  # A shared group would not do: GitHub also cancels a *pending* run in a group.
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
@@ -68,6 +72,10 @@ jobs:
         run: mypy --cache-dir=/tmp/chess-mypy
       - name: Tests
         run: pytest -q --cov
+      # Hard rule: perft start d5 = 4,865,609 gates every PR (~40 s); the other deep
+      # trees stay in the weekly perft-slow job.
+      - name: Perft start d5
+        run: pytest -q --runslow "engine_tests/test_perft.py::test_reference_tree[start-d5]"
       - name: Environment helper tests
         working-directory: .
         run: python -m unittest discover -s scripts -p 'test_*.py'

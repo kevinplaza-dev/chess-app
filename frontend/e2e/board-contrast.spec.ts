@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { BoardAudit, summarise, type Sample } from "./support/board-contrast";
 import { appearanceKey, appearances } from "./support/contrast";
 import { expect, test } from "./support/fixtures";
-import { button, square } from "./support/game";
+import { load, practiceAfterNf3, square } from "./support/game";
 
 // Board indicators in every theme, light and dark: coordinates 4.5:1 on both square colours
 // (also on last-move, selected and checked squares), and selection, legal-move dots, capture rings,
@@ -15,14 +15,6 @@ const layouts = [
   { where: "practice", viewport: { width: 1440, height: 900 } },
   { where: "phone", viewport: { width: 390, height: 844 } },
 ];
-
-async function load(page: Page, fen: string) {
-  await page.locator("details").evaluate(node => { (node as HTMLDetailsElement).open = true; });
-  await page.getByLabel("FEN position").fill(fen);
-  await button(page, "Load position").click();
-  await page.waitForFunction(() =>
-    !document.querySelector('[aria-label="Chessboard"]')?.getAttribute("aria-busy")?.includes("true"));
-}
 
 async function select(page: Page, from: string, destination: string) {
   await square(page, from).click();
@@ -54,14 +46,18 @@ async function coordinatesWith(page: Page, audit: BoardAudit, kind: string, clas
   await labelled.evaluateAll((els, b) => els.forEach((el, i) => el.setAttribute("class", b[i]!)), before);
 }
 
-/** Selection, focus on it, and legal-move dots (also on last-move squares) on both square colours (after 1. Nf3: e7 is dark, d7 light). */
-async function selections(page: Page, audit: BoardAudit) {
+/**
+ * Selection, focus on it, and legal-move dots (also on last-move squares unless `lastMove` is false)
+ * on both square colours (after 1. Nf3: e7 is dark, d7 light).
+ */
+async function selections(page: Page, audit: BoardAudit, lastMove = true) {
   for (const [from, dots] of [["e7", ["e6", "e5"]], ["d7", ["d6", "d5"]]] as const) {
     await select(page, from, dots[0]);
     await audit.indicator("selected", from, "edge", audit.cls(from, "selected"));
     await focusRing(page, audit, "focus ring on selected", from);
     for (const dot of dots) {
       await audit.indicator("move dot", dot, "dot", audit.marker(dot, ".move-dot"));
+      if (!lastMove) continue;
       await audit.cls(dot, "last")(true);
       await audit.indicator("move dot on last move", dot, "dot", audit.marker(dot, ".move-dot"));
       await audit.cls(dot, "last")(false);
@@ -72,13 +68,8 @@ async function selections(page: Page, audit: BoardAudit) {
 
 async function auditBoard(page: Page, where: string) {
   const audit = new BoardAudit(page, where);
-  await page.goto("/practice");
-  await page.getByRole("heading", { name: "White to move", exact: true }).waitFor();
+  await practiceAfterNf3(page);
   await page.evaluate(() => document.fonts.ready.then(() => {}));
-
-  await square(page, "g1").click();
-  await square(page, "f3").click();
-  await page.getByRole("heading", { name: "Black to move", exact: true }).waitFor();
   await audit.coordinates("coordinates");
   for (const name of ["g1", "f3"]) await audit.indicator("last move", name, "edge", audit.cls(name, "last"));
   await coordinatesWith(page, audit, "coordinates on last move", ["last"]);
@@ -115,23 +106,26 @@ async function auditBoard(page: Page, where: string) {
   return audit.samples;
 }
 
-/** With motion allowed, Nitro's dots pulse: measure them frozen at the pulse's peak (50%). */
-async function auditMotion(page: Page) {
+/**
+ * With motion allowed, Nitro's dots pulse: measure them frozen at the pulse's peak (50%).
+ * `pulses`: the appearance animates the dots, so a peak must really be found.
+ */
+async function auditMotion(page: Page, pulses: boolean) {
   const audit = new BoardAudit(page, "motion");
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.goto("/practice");
-  await square(page, "g1").click();
-  await square(page, "f3").click();
-  await page.getByRole("heading", { name: "Black to move", exact: true }).waitFor();
-  const freeze = () => page.evaluate(() => document.getAnimations().forEach(animation => {
+  await practiceAfterNf3(page);
+  /** Pauses every animation, `fx-pulse` at its peak and the rest at 0; returns how many pulse. */
+  const freeze = () => page.evaluate(() => document.getAnimations().filter(animation => {
     animation.pause();
     const name = (animation as CSSAnimation).animationName;
     const period = Number((animation.effect?.getTiming().duration ?? 0));
     animation.currentTime = name === "fx-pulse" ? period / 2 : 0;
-  }));
+    return name === "fx-pulse";
+  }).length);
   for (const [from, dots] of [["e7", ["e6", "e5"]], ["d7", ["d6", "d5"]]] as const) {
     await select(page, from, dots[0]);
-    await freeze();
+    const pulsing = await freeze();
+    if (pulses) expect(pulsing, "no fx-pulse animation to freeze at its peak").toBeGreaterThan(0);
     for (const dot of dots) await audit.indicator("move dot at pulse peak", dot, "dot", audit.marker(dot, ".move-dot"));
     await square(page, from).click();
   }
@@ -147,19 +141,10 @@ async function auditMotion(page: Page) {
 async function auditForcedColors(page: Page) {
   const audit = new BoardAudit(page, "forced colours");
   await page.emulateMedia({ forcedColors: "active" });
-  await page.goto("/practice");
-  await square(page, "g1").click();
-  await square(page, "f3").click();
-  await page.getByRole("heading", { name: "Black to move", exact: true }).waitFor();
+  await practiceAfterNf3(page);
   for (const name of ["g1", "f3"]) await audit.indicator("last move", name, "edge", audit.cls(name, "last"));
   for (const name of ["d1", "e1"]) await focusRing(page, audit, "focus ring", name);
-  for (const [from, dots] of [["e7", ["e6", "e5"]], ["d7", ["d6", "d5"]]] as const) {
-    await select(page, from, dots[0]);
-    await audit.indicator("selected", from, "edge", audit.cls(from, "selected"));
-    await focusRing(page, audit, "focus ring on selected", from);
-    for (const dot of dots) await audit.indicator("move dot", dot, "dot", audit.marker(dot, ".move-dot"));
-    await square(page, from).click();
-  }
+  await selections(page, audit, false);
   await load(page, "4k3/8/8/3pp3/3Q4/8/8/4K3 w - - 0 1");
   await select(page, "d4", "d5");
   for (const ring of ["d5", "e5"]) await audit.indicator("capture ring", ring, "ring", audit.marker(ring, ".capture-ring"));
@@ -176,7 +161,7 @@ async function auditForcedColors(page: Page) {
 }
 
 for (const appearance of appearances) {
-  const theme = JSON.parse(appearance).theme as string;
+  const { theme, effects } = JSON.parse(appearance) as { theme: string; effects: boolean };
   test(`board indicator contrast: ${theme}`, async ({ page }, testInfo) => {
     await page.addInitScript(([key, value]) => localStorage.setItem(key!, value!), [appearanceKey, appearance]);
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -186,7 +171,7 @@ for (const appearance of appearances) {
       samples.push(...await auditBoard(page, where));
     }
     await page.setViewportSize(layouts[0]!.viewport);
-    samples.push(...await auditMotion(page));
+    samples.push(...await auditMotion(page, theme === "nitro" && effects));
     samples.push(...await auditForcedColors(page));
 
     // Every indicator was sampled on both square colours, in both schemes.

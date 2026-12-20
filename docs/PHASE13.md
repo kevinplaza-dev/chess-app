@@ -148,3 +148,9 @@ container uses its preinstalled Chromium).
   suite is now 14 tests in 9 files.
 - The Phase 13.1 stabilization review and its numbers are in
   `docs/PHASE13_1_REVIEW.md`. The numbers above are the Phase 13 record.
+
+## Later corrections
+
+- Dec 20 2026 plugin re-review (Ponytail, phase13 #8): the loopback guard is
+  not in `fixtures.ts`. `frontend/playwright.config.ts` refuses a non-loopback
+  `E2E_BASE_URL` unless `E2E_ALLOW_REMOTE=1`. The text above is kept as written.

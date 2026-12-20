@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { Page } from "@playwright/test";
-import { activate, checkLayouts, expect, type Player, test } from "./support/fixtures";
+import { activate, checkLayouts, expect, expectImageLoaded, type Player, test } from "./support/fixtures";
 import { button, heading, pairByMatchmaking, playThenResign, text } from "./support/game";
 import { gradientPng, svg } from "./support/images";
 
@@ -97,7 +97,7 @@ test("rated game, leaderboard, profiles and avatars", async ({ base, players }, 
 
   // A generated PNG uploads by keyboard; the nav avatar becomes a WebP picture.
   await fileInput.setInputFiles({ name: "avatar.png", mimeType: "image/png", buffer: gradientPng() });
-  await white.getByRole("img", { name: "Preview of your new avatar" }).waitFor();
+  await expectImageLoaded(white.getByRole("img", { name: "Preview of your new avatar" }), "Avatar preview did not load");
   await expect(white.getByRole("alert").filter({ hasText: typeError })).toHaveCount(0);
   await activate(white, button(white, "Upload"));
   await white.getByRole("status").filter({ hasText: "Avatar updated." }).waitFor();
@@ -106,7 +106,7 @@ test("rated game, leaderboard, profiles and avatars", async ({ base, players }, 
   const picture = await w.context.request.get(new URL((await navImage.getAttribute("src"))!, base).href);
   expect(picture.status()).toBe(200);
   expect(picture.headers()["content-type"]).toBe("image/webp");
-  await white.getByRole("img", { name: `${whiteName}'s avatar` }).waitFor();
+  await expectImageLoaded(white.getByRole("img", { name: `${whiteName}'s avatar` }), "Nav avatar did not load");
   await layout(white, "profile-own-avatar");
 
   // Remove brings the letter avatar back.
