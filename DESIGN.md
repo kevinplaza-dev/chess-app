@@ -247,11 +247,6 @@ components:
     padding: 8px 16px
     height: 48px
     width: 100%
-  account-card:
-    backgroundColor: '{colors.subtle}'
-    textColor: '{colors.text}'
-    rounded: '{rounded.container}'
-    padding: 24px
   error-banner:
     backgroundColor: '{colors.error-surface}'
     textColor: '{colors.error}'
@@ -274,9 +269,6 @@ components:
     backgroundColor: '{colors.dark-subtle}'
   text-field-dark:
     backgroundColor: '{colors.dark-surface}'
-    textColor: '{colors.dark-text}'
-  account-card-dark:
-    backgroundColor: '{colors.dark-subtle}'
     textColor: '{colors.dark-text}'
   error-banner-dark:
     backgroundColor: '{colors.dark-error-surface}'
@@ -321,7 +313,7 @@ The default Classic palette uses forest green in light mode and pale green in da
 | --- | --- | --- |
 | `page` | `dark-page` | Full-page background |
 | `surface` | `dark-surface` | Input fill |
-| `subtle` | `dark-subtle` | Account card, skeleton blocks, quiet hover fills |
+| `subtle` | `dark-subtle` | Skeleton blocks, quiet hover fills, current Appearance icon |
 | `text` | `dark-text` | Primary text |
 | `muted` | `dark-muted` | Explanations, hints, metadata, footer |
 | `line` | `dark-line` | Header and rating dividers, quiet-button borders, link underlines |
@@ -461,21 +453,23 @@ The type scale has eight steps and nothing below 13px: `--text-xs` 13px (metadat
 
 ## Layout
 
-The shell is a vertical flex layout with a minimum viewport height (`100dvh`), a growing main region and a footer. The shared content width is capped (1200px) with 40px gutters per side; compact screens use 20px. At 1100px and wider the header is one row, **64px high on every page** (board pages no longer differ). Narrower, it has two rows: the brand with the account links on its right, then the main links. It is a wrapping flex row, not positioned boxes, so enlarged text (125–150%) wraps onto further rows instead of overlapping. The footer is one muted line (`© year Chess Room`) on the same width, 64px high.
+The shell is a vertical flex layout with a minimum viewport height (`100dvh`), a growing main region and a footer. The shared content width is capped (1200px) with 40px gutters per side; compact screens use 20px. At 1100px and wider the header is one row, **64px high on every page** (board pages no longer differ). In the one-row header the main links follow the brand (24px after the row's 32px gap), so brand and destinations read as one group, and the account group is pushed to the right edge. Narrower, it has two rows: the brand with the account links on its right, then the main links. It is a wrapping flex row, not positioned boxes, so enlarged text (125–150%) wraps onto further rows instead of overlapping. The footer is one muted line (`© year Chess Room`) on the same width, 64px high.
 
 **Page frame.** Every app page starts its content `--page-top` (32px; 24px at 767px and narrower) below the header and ends `--page-bottom` (48px) above the footer; board pages (practice, play, game, watch, replay) use `--page-top-board` (16px) so the board stays high. The session check, page-loading, page-failed and not-found states use the same frame and left edge as the page they stand in for, with copy capped at 40rem.
 
 **Spacing scale.** A 4px base: `--space-1` 4, `--space-2` 8, `--space-3` 12, `--space-4` 16, `--space-5` 24, `--space-6` 32, `--space-7` 48, `--space-8` 64, `--space-9` 96. Groups are tight (label to field 8px, form rows 24px) and sections are separated generously (48–64px); a heading always has more space above it than below. The only off-scale values are 1px borders, the board-coordinate insets and the password toggle's 4px inset.
 
-Authentication puts the form (320–400px) on the page's left edge, aligned with the brand and footer, and the photograph in the remaining column with a fluid gap (56–120px). Below the compact breakpoint the layout is one column and the photograph is hidden. The public home uses a slightly wider text column (1.1fr / 1fr); its image becomes a shorter block below the copy on compact screens.
+**Photograph height.** On the public home and the sign-in pages the photograph fills the first screen below the header: `--hero-h`, the viewport minus header, footer and page frame, clamped to 560–760px. The copy beside it is placed against that height rather than floating at the top.
 
-The signed-in home leads with the task: the heading, a "Member since" line, then one primary action (Find a rated game), one quiet action (Play the computer) and a text link (Practice board). Below it, a flexible ratings column and a fixed account column (320px; 280px at the wide breakpoint) separated by 64px, stacking at the compact breakpoint. Rating rows are a three-column grid (32px / flexible / auto) at least 80px high.
+Authentication puts the form (320–400px) on the page's left edge, aligned with the brand and footer, vertically centred on the photograph in the remaining column, with a fluid gap (56–120px). Below the compact breakpoint the layout is one column and the photograph is hidden. The public home uses a slightly wider text column (1.1fr / 1fr): the heading, lead, actions and a note on what works without an account sit centred in the upper part, and the time-controls list sits on the photograph's bottom edge, so the column ends on the same line as the image. On compact screens the order is copy, photograph (a 320px block), time controls.
+
+The signed-in home leads with the task: the heading, a "Member since" line, then one primary action (Find a rated game), one quiet action (Play the computer) and a text link (Practice board). Below it, the ratings (3fr) and the account (2fr, at least 280px) are two ruled lists separated by 64px (32px at the wide breakpoint): same heading step, same top rule, same 80px rows, three rows each, so both columns start and end on the same lines. They stack at the compact breakpoint. Rating rows are a four-column grid (32px icon / label and games / record / rating).
 
 Responsive thresholds are inclusive `max-width` queries: wide (1100px), compact (767px) and phone (479px). At compact width the navigation username is visually hidden (the avatar link keeps it as its accessible name) and navigation drops to `--text-sm`. At phone width the header's Create account button is hidden (the public home and sign-in page still offer it) and the signed-in home's primary action spans the row. Navigation is text at every width; Appearance is the only icon-only link, in the account group, with a 44px target and an accessible name. Two extra queries keep slack for a wider fallback font: at 359px and narrower the header gutters shrink to 12px, and from 1100px to 1279px a long username ends in an ellipsis after 140px.
 
 ## Elevation & Depth
 
-Classic has no box shadows. Page, input, and subtle surfaces provide tonal separation; thin dividers organize the header and rating rows. The account card is distinguished by its fill, while the photograph gains depth from the image itself. Focus is an outline, not a shadow or glow, in every theme.
+Classic has no box shadows. Page, input, and subtle surfaces provide tonal separation; thin dividers organize the header, rating, account and time-control rows, while the photograph gains depth from the image itself. Focus is an outline, not a shadow or glow, in every theme.
 
 Gilded and Nitro add a framed board: the 1px border becomes a 6px gradient frame (`--fx-gold` or `--fx-neon`) with 14px outer and 8px inner corners, and a soft drop shadow (Gilded) or violet halo (Nitro) beneath it. The brand mark takes the same gradient. These frames are static and show whether or not effects are on. The `/appearance` page uses an inset ring to mark the chosen theme card.
 
@@ -493,7 +487,7 @@ Motion animates only `transform`, `opacity`, `filter`, background position, or t
 
 ## Shapes
 
-Three radii: `--radius-sm` (8px) for inner pieces (move buttons, swatches, the file-picker button, the password toggle), `--radius` (12px) for controls, banners, skeleton blocks and option groups, and `--radius-lg` (16px) for containers (account card, dialog, photograph). The brand mark (10px), the Gilded and Nitro board frame (14px outer, 8px inner) and the circular avatar are documented exceptions. Borders are thin (1px), with a stronger semantic color for fields, quiet buttons and errors rather than a thicker stroke.
+Three radii: `--radius-sm` (8px) for inner pieces (move buttons, swatches, the file-picker button, the password toggle), `--radius` (12px) for controls, banners, skeleton blocks and option groups, and `--radius-lg` (16px) for containers (dialog, photograph). The brand mark (10px), the Gilded and Nitro board frame (14px outer, 8px inner) and the circular avatar are documented exceptions. Borders are thin (1px), with a stronger semantic color for fields, quiet buttons and errors rather than a thicker stroke.
 
 The photograph is clipped to its container, covers the available area and has a 1px inset edge in the line color so its corners stay visible on dark pages. It is a decorative, locally bundled WebP with explicit intrinsic dimensions, hidden from assistive technology, with no caption. It is not a gameplay preview.
 
@@ -521,21 +515,25 @@ The summary combines the error surface, border, text and an inline Phosphor warn
 
 ### Navigation
 
-The header combines the brand mark (the app's own knight from the board piece set, drawn in the on-accent ink on an accent tile) and the "Chess Room" wordmark with no trailing period. Main navigation is Practice, Play, Leaderboard and, signed in, History: text links in the muted ink at weight 500 that turn to the text ink on hover. **Every main link marks the current page** with `aria-current="page"` (React Router `NavLink`; History stays current on imports and replays) shown as the text ink with a 2px accent underline 8px below. The account group ("Account" landmark, after the main navigation) holds the Appearance icon link, then either the avatar and username plus a text-style Sign out, or Sign in and a quiet Create account. Below 1100px it sits at the right of the brand row and comes last in tab order. There are no dead menu items.
+The header combines the brand mark (a knight drawn for the mark on a 24px grid, with an eye cut out and a plinth, in the on-accent ink on an accent tile; it fills 72% of the 36px tile, 32px on phones; the board's knight is drawn to be stroked and turns to a blob when filled at this size) and the "Chess Room" wordmark with no trailing period. Main navigation is Practice, Play, Leaderboard and, signed in, History: text links in the muted ink at weight 500 that turn to the text ink on hover. **Every main link marks the current page** with `aria-current="page"` (React Router `NavLink`; History stays current on imports and replays) shown as the text ink with a 2px accent underline 8px below. The account group ("Account" landmark, after the main navigation) holds the Appearance icon link, then either the avatar and username plus a text-style Sign out, or Sign in and a quiet Create account. Below 1100px it sits at the right of the brand row and comes last in tab order. There are no dead menu items.
 
 A skip link becomes visible when focused. The main region is programmatically focusable, while heading and main focus do not add a decorative outline; ordinary interactive elements retain visible keyboard focus.
 
-### Cards / Containers
+### Account list
 
-The account card is a flat subtle surface with the container radius and 24px padding. It holds the avatar, a short heading ("Account"), the email address and a link to the public profile; the username already appears in the header and page heading, so the card does not repeat it. It has neither a border nor a shadow. Values wrap instead of widening the page.
+The signed-in home's account section is a ruled list like the ratings, not a card: email address, public profile (small avatar plus link) and appearance (the current theme's name, linking to `/appearance`). Each row is a muted 14px label over a 16px value. The username already appears in the header and page heading, so the list does not repeat it. Values wrap instead of widening the page.
+
+### Time controls (public home)
+
+A ruled definition list: pace icon and label in a 9rem column, then the clock settings in chess notation (`1+0`, `3+2`, `5+0`, `10+0`, `15+10`; each has its spelled-out label as a tooltip) in tabular figures. The heading carries the key on its right ("Minutes + seconds added per move"). Rows are 52px. The values come from the same `timeControls` table the Play page uses.
 
 ### Rating rows
 
-Ratings use a divided list, not separate cards. Each row pairs a Phosphor pace icon, the pace label and a right-aligned tabular rating (24px) with 13px metadata that distinguishes a starting rating from completed rated games. There is no status chip or badge.
+Ratings use a divided list, not separate cards. Each row pairs a Phosphor pace icon, the pace label over 14px metadata (a starting rating, or the number of rated games), the score in chess notation (`+2 −0 =1`, muted, tabular; screen readers get "2 wins, 0 losses, 1 draw"; only after a rated game) and a right-aligned tabular rating (24px). On phones the score moves under the label. There is no status chip or badge.
 
 ### Session feedback
 
-Session restoration uses a short status line ("Loading your account…") and three static skeleton bars at the control height; the final bar is shorter (65%). The loading region is busy and the skeleton is hidden from assistive technology. Session failure supplies an alert and a real retry action. The not-found page names the missing address and offers the home page, the practice board and the leaderboard. These states introduce no new visual vocabulary or animated shimmer.
+Session restoration uses a short status line ("Loading your account…") and three static skeleton bars at the control height; the final bar is shorter (65%). The loading region is busy and the skeleton is hidden from assistive technology. Session failure supplies an alert and a real retry action. The not-found page names the missing address, offers the home page as its one button, and the practice board and the leaderboard as inline links in a note below (the same pattern as the public home's note). These states introduce no new visual vocabulary or animated shimmer.
 
 ### Copy
 

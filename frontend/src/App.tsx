@@ -62,12 +62,12 @@ function NotFound() {
   const { pathname } = useLocation();
   return <div className="not-found page-width">
     <h1 tabIndex={-1}>Page not found</h1>
-    <p>Nothing is at <code>{pathname}</code>. Check the address, or pick up from one of these.</p>
+    <p>Nothing is at <code>{pathname}</code>. Check the address for a typo.</p>
     <div className="hero-actions">
       <Link className="button-primary" to="/">Go to the home page</Link>
-      <Link className="text-link" to="/practice">Practice board</Link>
-      <Link className="text-link" to="/leaderboard">Leaderboard</Link>
     </div>
+    <p className="not-found-more">Or open the <Link className="text-link" to="/practice">practice board</Link> or
+      the <Link className="text-link" to="/leaderboard">leaderboard</Link>.</p>
   </div>;
 }
 

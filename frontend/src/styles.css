@@ -124,15 +124,17 @@
 .app-shell { display: flex; min-height: 100dvh; flex-direction: column; }
 .page-width { width: min(1200px, calc(100% - 80px)); margin-inline: auto; }
 .site-header { border-bottom: 1px solid var(--line); }
-.header-inner { display: flex; min-height: 64px; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--space-6); }
-.brand { display: inline-flex; margin-inline-end: auto; align-items: center; gap: var(--space-3); font-size: var(--text-lg); font-weight: 700; letter-spacing: var(--tracking-title); white-space: nowrap; }
+/* Brand and main links read as one group on the left, the account group sits on the right. */
+.header-inner { display: flex; min-height: 64px; flex-wrap: wrap; align-items: center; gap: 0 var(--space-6); }
+.brand { display: inline-flex; align-items: center; gap: var(--space-3); font-size: var(--text-lg); font-weight: 700; letter-spacing: var(--tracking-title); white-space: nowrap; }
 .brand-mark { display: flex; width: 36px; height: 36px; flex: none; align-items: center; justify-content: center; border-radius: 10px; color: var(--on-accent); background: var(--accent); }
-.main-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-5); font-size: var(--text-md); }
+.brand-mark svg { width: 72%; height: 72%; }
+.main-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-5); margin-inline-start: var(--space-5); font-size: var(--text-md); }
 .nav-link { padding: var(--space-3) 0; color: var(--muted); font-weight: var(--weight-medium); }
 .nav-link:hover, .nav-link[aria-current="page"] { color: var(--text); }
 .nav-link[aria-current="page"] { text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 2px; text-underline-offset: 8px; }
 .nav-link:hover:not([aria-current="page"]), .text-link:hover { text-decoration: underline; text-decoration-color: currentColor; text-underline-offset: 4px; }
-.nav-account { display: flex; min-width: 0; align-items: center; gap: 0 var(--space-5); font-size: var(--text-md); }
+.nav-account { display: flex; min-width: 0; align-items: center; gap: 0 var(--space-5); margin-inline-start: auto; font-size: var(--text-md); }
 .nav-icon { display: inline-flex; width: 44px; height: 44px; align-items: center; justify-content: center; border-radius: var(--radius); color: var(--muted); }
 .nav-icon:hover { background: var(--subtle); color: var(--text); }
 .nav-icon[aria-current="page"] { background: var(--subtle); color: var(--accent); }
@@ -180,8 +182,11 @@ select.field { appearance: none; padding-inline-end: 44px; background-image: lin
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* Sign in and register: the form sits on the page's left edge, the photo fills the rest. */
-.auth-layout { display: grid; grid-template-columns: minmax(320px, 400px) minmax(0, 1fr); gap: clamp(56px, 8vw, 120px); align-items: start; padding-block: var(--page-top) var(--page-bottom); }
-.auth-panel { width: 100%; max-width: 400px; padding-top: var(--space-7); }
+/* The photo fills the first screen below the header (same height as on the public home); the form centres on it. */
+.auth-layout, .home-hero { --hero-h: clamp(560px, calc(100dvh - 128px - var(--page-top) - var(--page-bottom)), 760px); }
+.auth-layout { display: grid; grid-template-columns: minmax(320px, 400px) minmax(0, 1fr); gap: clamp(56px, 8vw, 120px); align-items: center; padding-block: var(--page-top) var(--page-bottom); }
+.auth-panel { width: 100%; max-width: 400px; padding-bottom: var(--space-6); }
+.auth-layout .chess-artwork { min-height: var(--hero-h); }
 .auth-panel h1 { font-size: var(--text-3xl); }
 .auth-intro p { margin-top: var(--space-3); color: var(--muted); font-size: var(--text-md); line-height: var(--leading-body); }
 .auth-form { display: flex; flex-direction: column; gap: var(--space-5); margin-top: var(--space-6); }
@@ -191,45 +196,56 @@ select.field { appearance: none; padding-inline-end: 44px; background-image: lin
 .chess-artwork { position: relative; align-self: stretch; min-height: 600px; overflow: hidden; border-radius: var(--radius-lg); outline: 1px solid var(--line); outline-offset: -1px; background: #25362b; }
 .chess-artwork img { display: block; width: 100%; height: 100%; object-fit: cover; position: absolute; inset: 0; }
 
-/* Public home. */
-.home-hero { display: grid; grid-template-columns: 1.1fr 1fr; gap: var(--space-8); align-items: center; padding-block: var(--page-top) var(--page-bottom); }
+/* Public home: the copy and the time controls share the photo's height; the controls sit on its bottom edge. */
+.home-hero { display: grid; grid-template-columns: 1.1fr 1fr; grid-template-rows: 1fr auto; grid-template-areas: "intro art" "clocks art"; column-gap: var(--space-8); padding-block: var(--page-top) var(--page-bottom); }
+.home-intro { grid-area: intro; align-self: center; padding-bottom: var(--space-7); }
 .home-intro h1 { max-width: 13ch; font-size: var(--text-display); letter-spacing: -.04em; }
 .home-intro > p { max-width: 44ch; margin-top: var(--space-5); color: var(--muted); font-size: var(--text-md); line-height: var(--leading-body); }
 .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-5); margin-top: var(--space-6); }
-.home-intro > .home-note { margin-top: var(--space-7); font-size: var(--text-sm); line-height: var(--leading-ui); }
+.home-intro > .home-note { max-width: none; margin-top: var(--space-6); font-size: var(--text-sm); line-height: var(--leading-ui); }
 .home-note .text-link { color: var(--text); }
-.chess-artwork-compact { min-height: 600px; }
+.home-hero .chess-artwork { grid-area: art; min-height: var(--hero-h); }
+.home-clocks { grid-area: clocks; max-width: 520px; }
+.home-clocks-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-4); padding-bottom: var(--space-3); border-bottom: 1px solid var(--line); }
+.home-clocks h2 { font-size: var(--text-md); }
+.home-clocks-heading p { color: var(--muted); font-size: var(--text-xs); }
+.home-clocks dl > div { display: grid; grid-template-columns: 9rem minmax(0, 1fr); align-items: center; gap: var(--space-4); min-height: 52px; border-bottom: 1px solid var(--line); }
+.home-clocks dt { display: flex; align-items: center; gap: var(--space-3); font-size: var(--text-sm); font-weight: var(--weight-strong); }
+.home-clocks dt svg { color: var(--accent); }
+.home-clocks dd span { min-width: 4.5rem; }
+.home-clocks dd { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); font-size: var(--text-md); font-weight: var(--weight-medium); font-variant-numeric: tabular-nums; }
 
-/* Signed-in home. */
+/* Signed-in home: ratings and account are two ruled lists that start and end on the same lines. */
 .account-page { padding-block: var(--page-top) var(--page-bottom); }
 .account-heading h1 { overflow-wrap: anywhere; }
 .account-heading p { margin-top: var(--space-2); color: var(--muted); font-size: var(--text-md); }
 .account-actions { margin-top: var(--space-5); }
-.account-content { display: grid; grid-template-columns: minmax(0, 1fr) 320px; align-items: start; gap: var(--space-8); margin-top: var(--space-8); }
-.rating-list { margin-top: var(--space-3); border-top: 1px solid var(--line); }
-.rating-row { display: grid; grid-template-columns: 32px 1fr auto; align-items: center; gap: var(--space-4); min-height: 80px; border-bottom: 1px solid var(--line); }
+.account-content { display: grid; grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr); align-items: start; gap: var(--space-8); margin-top: var(--space-8); }
+.rating-list, .account-details dl { margin-top: var(--space-3); border-top: 1px solid var(--line); }
+.rating-row { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-4); min-height: 80px; border-bottom: 1px solid var(--line); }
 .rating-icon { color: var(--accent); }
-.rating-row h3 { font-size: var(--text-md); }
-.rating-value { display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-1); }
-.rating-value strong { font-size: var(--text-xl); font-weight: var(--weight-strong); line-height: var(--leading-tight); letter-spacing: var(--tracking-title); font-variant-numeric: tabular-nums; }
-.rating-value span { color: var(--muted); font-size: var(--text-xs); }
-.account-details { padding: var(--space-5); border-radius: var(--radius-lg); background: var(--subtle); }
+.rating-name { display: flex; flex-direction: column; gap: 2px; }
+.rating-name h3 { font-size: var(--text-md); }
+.rating-name span, .rating-record { color: var(--muted); font-size: var(--text-sm); }
+.rating-record { grid-column: 3; padding-inline-end: var(--space-5); font-variant-numeric: tabular-nums; word-spacing: .3em; white-space: nowrap; }
+.rating-value { grid-column: 4; min-width: 4ch; text-align: end; font-size: var(--text-xl); font-weight: var(--weight-strong); line-height: var(--leading-tight); letter-spacing: var(--tracking-title); font-variant-numeric: tabular-nums; }
 .avatar { display: flex; flex-shrink: 0; width: 52px; height: 52px; justify-content: center; align-items: center; overflow: hidden; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: var(--text-xl); font-weight: var(--weight-strong); line-height: 1; }
 .avatar img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
 .avatar-sm { width: 24px; height: 24px; font-size: var(--text-xs); }
 .avatar-md { width: 32px; height: 32px; font-size: var(--text-sm); }
 .avatar-lg { width: 52px; height: 52px; font-size: var(--text-xl); }
 .avatar-xl { width: 112px; height: 112px; font-size: 3rem; }
-.account-details h2 { margin-top: var(--space-4); font-size: var(--text-md); }
-.account-details dl { display: flex; flex-direction: column; gap: var(--space-4); margin-top: var(--space-4); font-size: var(--text-sm); }
-.account-details dt { margin-bottom: var(--space-1); color: var(--muted); font-size: var(--text-xs); }
-.account-details dd { overflow-wrap: anywhere; line-height: var(--leading-ui); }
-.account-profile-link { margin-top: var(--space-5); font-size: var(--text-sm); }
+.account-details dl > div { display: flex; min-height: 80px; flex-direction: column; justify-content: center; gap: 2px; border-bottom: 1px solid var(--line); }
+.account-details dt { color: var(--muted); font-size: var(--text-sm); }
+.account-details dd { overflow-wrap: anywhere; font-size: var(--text-md); line-height: var(--leading-ui); }
+.account-profile { display: flex; align-items: center; gap: var(--space-2); }
 
 /* Session check, page loading, page failed and 404: same frame as every app page. */
 .session-status, .not-found { padding-block: var(--page-top) var(--page-bottom); }
 .session-status > *, .not-found > * { max-width: 40rem; }
 .session-status p, .not-found p { margin-top: var(--space-3); color: var(--muted); font-size: var(--text-md); line-height: var(--leading-body); }
+.not-found .not-found-more { margin-top: var(--space-6); font-size: var(--text-sm); line-height: var(--leading-ui); }
+.not-found-more .text-link { color: var(--text); }
 .not-found code { font: inherit; color: var(--text); font-weight: var(--weight-medium); overflow-wrap: anywhere; }
 .session-status button { margin-top: var(--space-5); }
 .session-skeleton { display: flex; flex-direction: column; gap: var(--space-4); margin-top: var(--space-6); }
@@ -239,14 +255,15 @@ select.field { appearance: none; padding-inline-end: 44px; background-image: lin
 @media (max-width: 1100px) {
   .home-intro h1 { font-size: 3rem; }
   .home-hero { gap: var(--space-6); }
-  .account-content { gap: var(--space-6); grid-template-columns: minmax(0, 1fr) 280px; }
+  .account-content { gap: var(--space-6); }
+  .rating-record { padding-inline-end: 0; }
 }
 
 /* Below 1100px the header has two rows: the brand with the account links on the right, then the main
    links (flex order; DOM and tab order stay brand, main, account). Above it, everything shares one row. */
 @media (max-width: 1099px) {
   .header-inner { min-height: 0; padding-top: var(--space-2); gap: 0 var(--space-1); }
-  .brand { min-height: 48px; }
+  .brand { min-height: 48px; margin-inline-end: auto; }
   .main-nav { order: 1; flex-basis: 100%; gap: 0 var(--space-3); margin-inline-start: -8px; font-size: var(--text-sm); }
   .main-nav .nav-link { padding: var(--space-3) var(--space-2); white-space: nowrap; }
   .nav-account { margin-inline-start: auto; gap: 0 var(--space-2); font-size: var(--text-sm); }
@@ -258,11 +275,12 @@ select.field { appearance: none; padding-inline-end: 44px; background-image: lin
   :root { --page-top: var(--space-5); }
   .nav-username { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .auth-layout { grid-template-columns: 1fr; }
-  .auth-panel { max-width: 440px; padding-top: var(--space-4); }
+  .auth-panel { max-width: 440px; padding-block: var(--space-4) 0; }
   .auth-layout .chess-artwork { display: none; }
-  .home-hero { grid-template-columns: 1fr; gap: var(--space-6); }
-  .home-intro > .home-note { margin-top: var(--space-6); }
-  .chess-artwork-compact { min-height: 320px; height: 320px; }
+  .home-hero { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "intro" "art" "clocks"; gap: var(--space-6); }
+  .home-intro { padding-bottom: 0; }
+  .home-hero .chess-artwork { min-height: 320px; height: 320px; }
+  .home-clocks { max-width: none; }
   .chess-artwork-compact img { object-position: center 66%; }
   .account-content { grid-template-columns: 1fr; gap: var(--space-6); margin-top: var(--space-7); }
 }
@@ -275,6 +293,11 @@ select.field { appearance: none; padding-inline-end: 44px; background-image: lin
   .home-intro h1 { font-size: var(--text-3xl); }
   .rating-row { gap: var(--space-3); }
   .account-actions .button-primary { flex: 1 1 100%; }
+  .rating-row { grid-template-columns: 24px minmax(0, 1fr) auto; padding-block: var(--space-3); }
+  .home-clocks dl > div { grid-template-columns: 7rem minmax(0, 1fr); gap: var(--space-3); }
+  .home-clocks dd span { min-width: 3.75rem; }
+  .rating-record { grid-column: 2; grid-row: 2; margin-top: calc(-1 * var(--space-3)); }
+  .rating-value { grid-column: 3; grid-row: 1 / span 2; }
 }
 
 /* Just above the two-row breakpoint a long username shortens (it ends in an ellipsis and its full

@@ -5,7 +5,11 @@ import { useAuth } from "../auth/AuthProvider";
 import { errorMessage } from "../auth/session";
 import { isReturnPath } from "./AuthForm";
 import { Avatar } from "./Avatar";
-import { piecePaths } from "./Piece";
+
+/** The brand knight, drawn for a 24px grid so it stays crisp at tile size (the board pieces are drawn to be stroked). */
+const BRAND_KNIGHT = "M7.2 17.8C7.2 15.4 8.4 13.7 10.5 12.5L6.4 14C5.3 14.4 4.2 13.7 4.1 12.6C4 11.8 4.3 11 4.9 10.4L9.4 5.2L10.2 2.6C10.4 2 11.2 1.9 11.6 2.4L12.8 3.9C16.6 4.7 19 8.4 18.7 12.8L18.4 17.8Z"
+  + "M8.9 8.1a.95 .95 0 1 0 1.9 0a.95 .95 0 1 0-1.9 0Z"
+  + "M6.2 18.9h12a1 1 0 0 1 1 .8l.3 1.4a.8 .8 0 0 1-.8 1H5.7a.8 .8 0 0 1-.8-1l.3-1.4a1 1 0 0 1 1-.8Z";
 
 export function Layout() {
   const { user, status, session } = useAuth();
@@ -43,8 +47,8 @@ export function Layout() {
       <div className="page-width header-inner">
         <Link to="/" className="brand" aria-label="Chess Room home">
           <span className="brand-mark">
-            <svg viewBox="11 3 26 39" width="18" height="27" aria-hidden="true" fill="currentColor">
-              <path d={piecePaths.n} /><path d="M16 35h16l3 6H13z" />
+            <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="currentColor" fillRule="evenodd">
+              <path d={BRAND_KNIGHT} />
             </svg>
           </span>
           <span>Chess Room</span>

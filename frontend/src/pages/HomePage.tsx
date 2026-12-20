@@ -1,16 +1,25 @@
 import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import { SPEEDS, speedLabel } from "../api/players";
+import { useAppearance } from "../appearance/AppearanceProvider";
+import { themes } from "../appearance/appearance";
 import { useAuth } from "../auth/AuthProvider";
 import { Avatar } from "../components/Avatar";
 import { ChessArtwork } from "../components/ChessArtwork";
 import { monthYear, SPEED_ICONS } from "../components/ratings";
 import { SessionStatus } from "../components/SessionStatus";
+import { timeControlSchema, timeControls } from "../types/api";
 
-const speeds = SPEEDS.map((name) => ({ name, label: speedLabel(name), icon: SPEED_ICONS[name] }));
+const speeds = SPEEDS.map((name) => ({
+  name, label: speedLabel(name), icon: SPEED_ICONS[name],
+  clocks: timeControlSchema.options.filter((clock) => timeControls[clock].speed === name),
+}));
+
+const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
 export function HomePage() {
   const { status, user, session } = useAuth();
+  const { appearance } = useAppearance();
   useEffect(() => {
     if (user) void session.reloadUser().catch(() => { /* Keep the last loaded account details. */ });
   }, [session, user?.id]);
@@ -27,8 +36,21 @@ export function HomePage() {
         the <Link className="text-link" to="/leaderboard">leaderboard</Link> are open without an account.</p>
     </div>
     <ChessArtwork compact />
+    <section className="home-clocks" aria-labelledby="home-clocks-heading">
+      <div className="home-clocks-heading">
+        <h2 id="home-clocks-heading">Time controls</h2>
+        <p>Minutes + seconds added per move</p>
+      </div>
+      <dl>
+        {speeds.map(({ name, label, icon: Icon, clocks }) => <div key={name}>
+          <dt><Icon size={20} aria-hidden="true" />{label}</dt>
+          <dd>{clocks.map((clock) => <span key={clock} title={timeControls[clock].label}>{clock}</span>)}</dd>
+        </div>)}
+      </dl>
+    </section>
   </section>;
 
+  const theme = themes.find((entry) => entry.id === appearance.theme) ?? themes[0];
   return <section className="account-page page-width">
     <header className="account-heading">
       <h1 tabIndex={-1}>Welcome, {user.username}</h1>
@@ -48,22 +70,30 @@ export function HomePage() {
             const games = rating ? rating.wins + rating.losses + rating.draws : 0;
             return <article className="rating-row" key={name} aria-label={`${label} rating`}>
               <Icon className="rating-icon" size={24} aria-hidden="true" />
-              <h3>{label}</h3>
-              <div className="rating-value"><strong>{rating?.rating ?? "No rating"}</strong>
-                <span>{games === 0 ? "Starting rating" : `${games} rated game${games === 1 ? "" : "s"}`}</span>
+              <div className="rating-name">
+                <h3>{label}</h3>
+                <span>{games === 0 ? "Starting rating" : plural(games, "rated game")}</span>
               </div>
+              {rating && games > 0 && <p className="rating-record">
+                <span aria-hidden="true">+{rating.wins} −{rating.losses} ={rating.draws}</span>
+                <span className="visually-hidden">{plural(rating.wins, "win")}, {plural(rating.losses, "loss", "losses")}, {plural(rating.draws, "draw")}</span>
+              </p>}
+              <strong className="rating-value">{rating?.rating ?? "No rating"}</strong>
             </article>;
           })}
         </div>
       </section>
-      <aside className="account-details" aria-labelledby="account-details-heading">
-        <Avatar username={user.username} avatarKey={user.avatar_key} size="lg" decorative />
+      <section className="account-details" aria-labelledby="account-details-heading">
         <h2 id="account-details-heading">Account</h2>
         <dl>
           <div><dt>Email address</dt><dd>{user.email}</dd></div>
+          <div><dt>Public profile</dt><dd className="account-profile">
+            <Avatar username={user.username} avatarKey={user.avatar_key} size="md" decorative />
+            <Link className="text-link" to={`/players/${user.username}`}>View public profile</Link>
+          </dd></div>
+          <div><dt>Appearance</dt><dd><Link className="text-link" to="/appearance">{theme.name} theme</Link></dd></div>
         </dl>
-        <p className="account-profile-link"><Link className="text-link" to={`/players/${user.username}`}>View public profile</Link></p>
-      </aside>
+      </section>
     </div>
   </section>;
 }

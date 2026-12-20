@@ -15,6 +15,9 @@ it("shows a focused not-found page for unknown addresses with a way back", async
   const heading = await screen.findByRole("heading", { name: "Page not found" });
   await waitFor(() => expect(heading).toHaveFocus());
   expect(document.title).toBe("Page not found | Chess Room");
+  expect(screen.getByText("/no/such/page")).toBeVisible();
+  expect(screen.getByRole("link", { name: "practice board" })).toHaveAttribute("href", "/practice");
+  expect(screen.getByRole("link", { name: "leaderboard" })).toHaveAttribute("href", "/leaderboard");
   await userEvent.click(screen.getByRole("link", { name: "Go to the home page" }));
   expect(await screen.findByRole("heading", { name: "Find a game at your rating" })).toBeVisible();
   expect(document.title).toBe("Chess Room");
