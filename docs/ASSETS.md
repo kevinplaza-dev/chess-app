@@ -1,6 +1,6 @@
 # Assets and notices
 
-## Chess photograph
+## Chess knight image
 
 `frontend/src/assets/chess-knight.webp` is a decorative asset generated with the
 built-in ImageGen tool for this remake. It is not a photograph of a real game,
@@ -21,11 +21,25 @@ come from `@phosphor-icons/react`. Their upstream notices are included in
 `frontend/public/licenses/manrope.txt` and `frontend/public/licenses/phosphor.txt`
 and copied into production frontend output by Vite.
 
-Other dependencies remain declared and locked rather than vendored into the
-source archive. Preserve upstream notices when distributing a compiled build.
-# Phase 5 chess pieces
+Other npm dependencies are declared and locked rather than vendored into the
+source archive. `npm run build` writes the licence text of every production npm
+package, plus the piece-set notices, to `dist/licenses/THIRD_PARTY_LICENSES.txt`
+(see `THIRD_PARTY_NOTICES.md`).
 
-`frontend/src/components/Piece.tsx` contains original SVG paths created for
-this project. The same geometry is used in the editable Figma reference.
-These pieces do not depend on downloaded artwork or system chess glyphs.
+## Chess pieces
+
+The Classic set is original: `frontend/src/components/Piece.tsx` holds SVG
+paths created for this project (the same geometry is used in the editable Figma
+reference, see `docs/PHASE5.md`). It uses no downloaded artwork or system chess
+glyphs. The Staunton, Outline, Bold and Warm sets are third-party SVGs copied
+unmodified from Lichess `lila`; their authors and licences are in
+`THIRD_PARTY_NOTICES.md` and `frontend/public/licenses/pieces-<set>.txt`.
+
+## Other files
+
+- `frontend/public/favicon.svg`: original knight mark drawn for this project.
+- `frontend/public/audio/placeholder/outcome-*.mp3`: short original placeholder
+  tones made for this project (see `docs/OUTCOME_MUSIC.md`). Real songs stay
+  out of git: `.gitignore` excludes everything else under `frontend/public/audio/`.
+- `docs/images/`: screenshots of Chess Room itself.
 
