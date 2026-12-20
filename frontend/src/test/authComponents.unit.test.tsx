@@ -249,6 +249,16 @@ describe("Layout", () => {
     expect(layout("/leaderboard").view.container.firstElementChild).not.toHaveClass("board-shell");
   });
 
+  it.each([
+    ["/practice", "Practice"], ["/play", "Play"], ["/history", "History"], ["/history/import", "History"],
+  ])("marks %s as the current page on its nav link (A-auth-home #3)", (path, name) => {
+    auth.value.status = "authenticated";
+    auth.value.user = authResult.user;
+    const { nav } = layout(path);
+    expect(nav.getByRole("link", { name })).toHaveAttribute("aria-current", "page");
+    expect(nav.getAllByRole("link").filter((link) => link.hasAttribute("aria-current"))).toHaveLength(1);
+  });
+
   it("hides the link to the auth page you are already on", () => {
     const { nav } = layout("/login");
     expect(nav.queryByRole("link", { name: "Sign in" })).toBeNull();
