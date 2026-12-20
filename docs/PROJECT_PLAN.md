@@ -2,8 +2,8 @@
 
 ## Goal and stack
 
-Build a complete, production-quality multiplayer chess application. This is the target for the finished project, not a claim
-that the current snapshot is ready for production deployment.
+Build a complete, production-quality multiplayer chess application. All phases below are done and the Render deployment
+is prepared but not applied; [DEPLOY.md](DEPLOY.md) lists what can only be confirmed by a real deploy.
 
 - Frontend: React, TypeScript in strict mode, Vite, hand-written CSS (no Tailwind).
 - Backend: Python FastAPI with WebSockets.
@@ -35,27 +35,37 @@ that the current snapshot is ready for production deployment.
 | Phase | Scope | Status |
 | --- | --- | --- |
 | 1 | Project structure, Docker Compose, database models, Alembic setup | Done |
-| 2 | Authentication backend and frontend login/register pages | Done — PHASE2.md |
-| 3 | Chess engine: board representation, move generation, all rules | Done — PHASE3.md |
-| 4 | Full engine pytest suite, including perft tests | Done — PHASE4.md |
-| 5 | Chessboard UI, drag-and-drop, legal move highlights | Done — PHASE5.md |
-| 6 | WebSocket game server, state synchronization, reconnect | Done — PHASE6.md |
-| 7 | Time controls and server-side clocks | Done — PHASE7.md |
-| 8 | Matchmaking queue and ELO system | Done — PHASE8.md |
-| 9 | Game history, replay viewer, PGN import/export | Done — PHASE9.md |
-| 10 | Minimax AI with alpha-beta pruning | Done — PHASE10.md |
-| 11 | Spectators, chat, draw/resign/rematch | Done — PHASE11.md |
-| — | Themes, piece sets and animated effects (after Phase 11) | Done — THEMES.md |
-| 12 | Leaderboard and profile pages | Done — PHASE12.md |
-| 13 | Frontend tests, backend integration tests, Playwright in CI, every-phase review | Done — PHASE13.md |
-| 13.1 | Stabilization review of Phase 13 and fixes | Done — PHASE13_1_REVIEW.md |
-| 14 | Security review and fixes | Done — PHASE14.md |
-| 15 | Performance review and refactoring | Pending |
-| 16 | README, Mermaid architecture diagram, setup and Render deployment guides | Pending |
+| 2 | Authentication backend and frontend login/register pages | Done — [PHASE2.md](PHASE2.md) |
+| 3 | Chess engine: board representation, move generation, all rules | Done — [PHASE3.md](PHASE3.md) |
+| 4 | Full engine pytest suite, including perft tests | Done — [PHASE4.md](PHASE4.md) |
+| 5 | Chessboard UI, drag-and-drop, legal move highlights | Done — [PHASE5.md](PHASE5.md) |
+| 6 | WebSocket game server, state synchronization, reconnect | Done — [PHASE6.md](PHASE6.md) |
+| 7 | Time controls and server-side clocks | Done — [PHASE7.md](PHASE7.md) |
+| 8 | Matchmaking queue and ELO system | Done — [PHASE8.md](PHASE8.md) |
+| 9 | Game history, replay viewer, PGN import/export | Done — [PHASE9.md](PHASE9.md) |
+| 10 | Minimax AI with alpha-beta pruning | Done — [PHASE10.md](PHASE10.md) |
+| 11 | Spectators, chat, draw/resign/rematch | Done — [PHASE11.md](PHASE11.md) |
+| — | Themes, piece sets and animated effects (after Phase 11) | Done — [THEMES.md](THEMES.md) |
+| 12 | Leaderboard and profile pages | Done — [PHASE12.md](PHASE12.md) |
+| 13 | Frontend tests, backend integration tests, Playwright in CI, every-phase review | Done — [PHASE13.md](PHASE13.md) |
+| 13.1 | Stabilization review of Phase 13 and fixes | Done — [PHASE13_1_REVIEW.md](PHASE13_1_REVIEW.md) |
+| 14 | Security review and fixes | Done — [PHASE14.md](PHASE14.md) |
+| 15 | Performance review and refactoring | Done — [PHASE15.md](PHASE15.md) |
+| 16 | README, Mermaid architecture diagram, setup and Render deployment guides | Done — [PHASE16.md](PHASE16.md) |
+| — | Final engineering review: profiling, mobile header, accessibility, deployment fixes, documentation | Done — [FINAL_REVIEW.md](FINAL_REVIEW.md) |
 
 Earlier phases may include necessary focused tests; Phase 4 adds the
 comprehensive engine/perft suite, and Phase 13 adds broader frontend and
 integration coverage.
+
+The final review's measurements are in [perf/ENGINE_AI.md](perf/ENGINE_AI.md),
+[perf/DATABASE_WEBSOCKET.md](perf/DATABASE_WEBSOCKET.md) and
+[perf/FRONTEND_RENDERS.md](perf/FRONTEND_RENDERS.md).
+
+`AGENTS.md` and `docs/CODEX_HANDOFF.md` (working notes for AI coding assistants)
+are kept out of the public repository on purpose (see `.gitignore`). Everything
+a contributor needs from them is in this plan, [ARCHITECTURE.md](ARCHITECTURE.md),
+[ENVIRONMENT.md](ENVIRONMENT.md), [DOCKER_MAC.md](DOCKER_MAC.md) and the README.
 
 ## Original Phase 3 implementation brief (completed)
 
@@ -113,6 +123,8 @@ results when the game changes. The independent reviewer measured roughly 85k
 perft leaves/sec and about 40% of runtime in Position.__post_init__. Reprofile
 on the target environment and consider a private trusted constructor for
 internal _apply transitions while preserving external input validation.
+(Done in Phase 10; the final review re-profiled search time, nodes and
+responsiveness per level in [perf/ENGINE_AI.md](perf/ENGINE_AI.md).)
 
 ## Follow-ups from the independent Phase 8 review
 
