@@ -106,14 +106,16 @@ Open each service's **Logs**.
    (for example a CORS origin that is not `https://`) stops it here with a
    message naming the field.
 3. `chess-web`: nginx starts; the health check (`/`) turns the service
-   live. If `/etc/resolv.conf` has a search domain and the nameserver does
-   not answer the bare API name, the first lines include
-   `16-api-upstream-fqdn.envsh: API_UPSTREAM=chess-api-xxxx.<domain>:8000`
+   live. If `/etc/resolv.conf` has a search domain, the first lines include
+   `16-api-upstream-fqdn.envsh: backup upstream chess-api-xxxx.<domain>:8000`
    (see "After a `chess-api` deploy" below). nginx starts even if
    `chess-api` is not up yet (all three resources are created at once): it
-   logs `... could not be resolved` and answers `502` on `/api/` until the
-   name resolves, then recovers by itself within about 10 s (locally
-   verified in Docker; on Render **UNCONFIRMED**).
+   logs `... could not be resolved` and answers `502` on `/api/` until a
+   name resolves, then recovers by itself within about 10 s, with or
+   without a search domain (locally verified in Docker with the API started
+   20 s after nginx; on Render **UNCONFIRMED**). While one of the two names
+   never resolves, nginx keeps logging `<name> could not be resolved` about
+   every 10 s; that line is expected and harmless.
 
 The health check only proves nginx is up. It cannot see the API (private
 services take no HTTP health check), so a live `chess-web` with a broken
@@ -161,9 +163,16 @@ What nginx does with that, by environment:
   API answers only to its full name):** nginx's own resolver ignores
   search domains, so the bare name Render's `hostport` gives
   (`chess-api-xxxx:8000`) answered `502` on every `/api/` request.
-  `frontend/docker-entrypoint.d/16-api-upstream-fqdn.envsh` now appends
-  the first search domain when the nameserver does not answer the bare
-  name as it is, and the same check answers `200`. A Render community
+  The upstream now has two servers: `API_UPSTREAM` as given, and a
+  `backup` with the first search domain added
+  (`frontend/docker-entrypoint.d/16-api-upstream-fqdn.envsh` writes it at
+  start without looking anything up; with no search domain, or a dotted
+  name or an IP, the backup is `API_UPSTREAM` again). nginx re-resolves
+  both every 10 s and uses the backup only while `API_UPSTREAM` has no
+  working address, so whichever name the nameserver answers is used, also
+  when the API comes up after nginx; the same check answers `200`. Names
+  only in `/etc/hosts` (`--add-host`, `extra_hosts`) never work, because
+  nginx's resolver uses DNS only. A Render community
   thread reports this nginx failure on Render and the full-name fix
   (<https://community.render.com/t/unable-to-resolve-private-service/2637>).
 - **UNCONFIRMED on Render:** whether `chess-web`'s `/etc/resolv.conf` has
@@ -174,7 +183,7 @@ What nginx does with that, by environment:
   as Docker can model them.
 
 If `/api/` answers `502` while `chess-api`'s logs look healthy, read the
-first lines of `chess-web`'s log for the `API_UPSTREAM` it used, then
+first lines of `chess-web`'s log for the backup name it added, then
 restart `chess-web` (**Manual Deploy** > **Deploy latest commit**) and
 report it.
 
@@ -448,7 +457,7 @@ minute passes (the client keeps retrying with backoff).
 | `TRUSTED_PROXY_IPS` set from a wrong header shape | Clients could forge their address and dodge per-address limits | Step 7 says to stop if the log shape differs |
 | Cloudflare ranges change | A new edge range is keyed as the client | Recheck <https://www.cloudflare.com/ips/> when you change the setting |
 | `JWT_SECRET` leaked | Anyone can sign tokens | Rotate it (runbook below) |
-| Render's private DNS behaves differently from Docker's | `/api/` answers `502` (bare name not resolved, or an old address kept) | The entrypoint expands a bare name with the search domain; check `curl $SITE/api/v1/leaderboard` right after the first apply and after each API deploy (section 3) |
+| Render's private DNS behaves differently from Docker's | `/api/` answers `502` (bare name not resolved, or an old address kept) | nginx also tries the bare name with the search domain (backup server); check `curl $SITE/api/v1/leaderboard` right after the first apply and after each API deploy (section 3) |
 | `0.5c-512mb` is half a CPU, shared by the event loop and the two engine workers | While a computer game searches at Hard, live moves of other games slow down: locally with `docker update --cpus 0.5` on the API, 25 to 248 ms per live move (first search after start the slowest), above the 100 ms target; unthrottled, 35 to 40 ms | A 1-CPU plan measured 31 to 77 ms in the same test. Render's real CPU behaviour needs a live check (final review, engine evidence) |
 
 ## Runbook

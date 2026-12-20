@@ -18,7 +18,7 @@ FROM nginxinc/nginx-unprivileged:stable-alpine AS production
 ENV PORT=8080 \
     API_UPSTREAM=api:8000 \
     NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1 \
-    NGINX_ENVSUBST_FILTER="^(PORT|API_UPSTREAM|NGINX_LOCAL_RESOLVERS)$"
+    NGINX_ENVSUBST_FILTER="^(PORT|API_UPSTREAM|API_UPSTREAM_FQDN|NGINX_LOCAL_RESOLVERS)$"
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY --chmod=755 docker-entrypoint.d/16-api-upstream-fqdn.envsh /docker-entrypoint.d/

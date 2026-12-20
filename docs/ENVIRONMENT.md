@@ -74,10 +74,11 @@ this table lists every field there. Deployment steps are in
 | Variable | Default | Where | What it does |
 | --- | --- | --- | --- |
 | `API_PROXY_TARGET` | `http://127.0.0.1:8000` | compose `frontend` (`http://api:8000`), e2e (`http://api_e2e:8000`) | Vite dev server only: where `/api` (HTTP and WebSocket) is proxied. Not used by the production image |
-| `API_UPSTREAM` | `api:8000` (`frontend/Dockerfile`) | render (`fromService ... hostport`) | nginx production image: `host:port` of the API, no scheme (the template adds `http://`). nginx's resolver ignores `/etc/resolv.conf` search domains, so at start `frontend/docker-entrypoint.d/16-api-upstream-fqdn.envsh` appends the first search domain to a bare host (no dot) that the nameserver does not answer as it is (`chess-api:8000` becomes `chess-api.<domain>:8000`); dotted names, IPs and Docker names are kept |
+| `API_UPSTREAM` | `api:8000` (`frontend/Dockerfile`) | render (`fromService ... hostport`) | nginx production image: `host:port` of the API, no scheme (the template adds `http://`). nginx's resolver ignores `/etc/resolv.conf` search domains, so at start `frontend/docker-entrypoint.d/16-api-upstream-fqdn.envsh` sets `API_UPSTREAM_FQDN` (below); `API_UPSTREAM` itself is used unchanged |
+| `API_UPSTREAM_FQDN` | set by `16-api-upstream-fqdn.envsh`, not by you | image | `backup` server of the nginx upstream, used only while `API_UPSTREAM` has no working address: a bare host (no dot) with the first search domain added (`chess-api:8000` gives `chess-api.<domain>:8000`), otherwise `API_UPSTREAM` again. Nothing is looked up at start, so it works when the API starts after nginx |
 | `PORT` | `8080` (`frontend/Dockerfile`) | Render web services set `10000` | Port nginx listens on |
 | `NGINX_ENTRYPOINT_LOCAL_RESOLVERS` | `1` (`frontend/Dockerfile`) | image | The nginx image's entrypoint copies the `nameserver` lines of `/etc/resolv.conf` into `NGINX_LOCAL_RESOLVERS`, which the template uses as `resolver`, so nginx re-resolves `API_UPSTREAM` every 10 s (an API redeploy can change its address) |
-| `NGINX_ENVSUBST_FILTER` | `^(PORT\|API_UPSTREAM\|NGINX_LOCAL_RESOLVERS)$` | `frontend/Dockerfile` | Only these three names are substituted into `nginx.conf.template`; any other `${...}` stays literal |
+| `NGINX_ENVSUBST_FILTER` | `^(PORT\|API_UPSTREAM\|API_UPSTREAM_FQDN\|NGINX_LOCAL_RESOLVERS)$` | `frontend/Dockerfile` | Only these four names are substituted into `nginx.conf.template`; any other `${...}` stays literal |
 
 The built frontend reads no environment variables: it calls relative
 `/api/v1/...` URLs and opens `wss://<same host>/api/v1/...`.

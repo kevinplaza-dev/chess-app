@@ -5,6 +5,11 @@ resolver ${NGINX_LOCAL_RESOLVERS} valid=10s;
 upstream api {
     zone api 64k;
     server ${API_UPSTREAM} resolve;
+    # Used only while API_UPSTREAM has no working address. The resolver ignores
+    # search domains, so for a bare name (Render's hostport) this is the name with
+    # the first search domain (16-api-upstream-fqdn.envsh), else API_UPSTREAM again.
+    # A `resolve` server whose name does not resolve just has no addresses.
+    server ${API_UPSTREAM_FQDN} resolve backup;
 }
 
 server {

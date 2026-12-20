@@ -12,6 +12,10 @@
 #   nrc-web-render API_UPSTREAM=chess-api:8000, a bare name that resolves only through
 #                  the resolv.conf search domain, as Render's private `hostport` may.
 #                  nginx's resolver ignores search domains; this catches that.
+# Three more start BEFORE the API exists (an API that is still building or migrating):
+#   nrc-early        api:8000, no search domain.
+#   nrc-early-search api:8000 with a search domain (a host whose resolv.conf has one).
+#   nrc-early-render chess-api:8000 with the search domain, as nrc-web-render.
 # Prints the status of /api/v1/leaderboard through each nginx before and after; exits 1
 # if any request fails.
 set -eu
@@ -19,12 +23,14 @@ WEB=$1
 API=$2
 OVERLAP=${OVERLAP:-15}
 NET=nrc-net
+WEBS="nrc-web nrc-web-render nrc-early nrc-early-search nrc-early-render"
 ENV="-e APP_ENV=production -e CORS_ORIGINS=[\"https://example.test\"] \
  -e DATABASE_URL=postgresql://chess:nrc_password@nrc-db:5432/chess \
  -e JWT_SECRET=nrc-local-check-key-0123456789abcdef0123456789"
 
 cleanup() {
-    docker rm -f nrc-web nrc-web-render nrc-api-1 nrc-api-2 nrc-db >/dev/null 2>&1 || true
+    # shellcheck disable=SC2086
+    docker rm -f $WEBS nrc-api-1 nrc-api-2 nrc-db >/dev/null 2>&1 || true
     docker network rm "$NET" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
@@ -43,7 +49,19 @@ api() {
         --network-alias chess-api.svc.rv.internal $ENV "$API" >/dev/null
 }
 
+web() {
+    name=$1
+    shift
+    docker run -d --name "$name" --network "$NET" "$@" "$WEB" >/dev/null
+}
+SEARCH="--dns-search svc.rv.internal --dns-opt ndots:1"
+
 docker network create "$NET" >/dev/null
+web nrc-early -e API_UPSTREAM=api:8000
+# shellcheck disable=SC2086
+web nrc-early-search $SEARCH -e API_UPSTREAM=api:8000
+# shellcheck disable=SC2086
+web nrc-early-render $SEARCH -e API_UPSTREAM=chess-api:8000
 docker run -d --name nrc-db --network "$NET" -e POSTGRES_USER=chess \
     -e POSTGRES_PASSWORD=nrc_password -e POSTGRES_DB=chess postgres:17-bookworm >/dev/null
 until docker exec nrc-db pg_isready -U chess -d chess >/dev/null 2>&1; do sleep 1; done
@@ -52,13 +70,14 @@ sleep 2
 docker run --rm --network "$NET" $ENV "$API" alembic upgrade head >/dev/null 2>&1
 api nrc-api-1
 sleep 4
-docker run -d --name nrc-web --network "$NET" -e API_UPSTREAM=api:8000 "$WEB" >/dev/null
-docker run -d --name nrc-web-render --network "$NET" --dns-search svc.rv.internal \
-    --dns-opt ndots:1 -e API_UPSTREAM=chess-api:8000 "$WEB" >/dev/null
-sleep 2
+web nrc-web -e API_UPSTREAM=api:8000
+# shellcheck disable=SC2086
+web nrc-web-render $SEARCH -e API_UPSTREAM=chess-api:8000
+# The early ones cached "not found" for up to 10 s (resolver valid=10s).
+sleep 8
 failed=0
 check() {
-    for web in nrc-web nrc-web-render; do
+    for web in $WEBS; do
         status=$(probe "$web")
         echo "$1 $web: $status"
         [ "$status" = 200 ] || failed=1
@@ -69,5 +88,7 @@ api nrc-api-2
 sleep "$OVERLAP"
 docker rm -f nrc-api-1 >/dev/null
 for i in 1 2 3; do check "after redeploy #$i"; done
-[ "$failed" = 0 ] || docker logs --tail 5 nrc-web-render 2>&1
+if [ "$failed" != 0 ]; then
+    for web in $WEBS; do echo "== $web" && docker logs --tail 3 "$web" 2>&1; done
+fi
 exit "$failed"

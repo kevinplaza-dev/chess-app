@@ -13,8 +13,8 @@ services:
     dockerContext: ./frontend
     dockerfilePath: ./frontend/Dockerfile # last stage = production (nginx); Render builds the last stage
     # nginx serves index.html here; this check cannot see the API (see DEPLOY.md).
-    # nginx re-resolves API_UPSTREAM every 10 s; a bare hostport gets the resolv.conf
-    # search domain at start (nginx's resolver ignores it). Docker-verified only.
+    # nginx re-resolves API_UPSTREAM every 10 s, and the bare hostport with the
+    # resolv.conf search domain as a backup (its resolver ignores it). Docker-verified only.
     healthCheckPath: /
     envVars:
       - key: API_UPSTREAM # host:port, no scheme (nginx.conf.template adds http://)
