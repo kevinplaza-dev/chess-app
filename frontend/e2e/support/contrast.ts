@@ -88,8 +88,12 @@ async function measure({ png, rules }: { png: string; rules: Rules }): Promise<C
       continue;
     }
     if (chart) {
-      // The rating line against the chart's own fill (the line itself is hidden for the capture).
-      check("chart line", getComputedStyle(el.querySelector(".rating-chart-line")!).stroke, 3);
+      // The rating line (or, after one game, the latest-rating marker alone) against the chart's own fill;
+      // both are hidden for the capture.
+      const line = el.querySelector(".rating-chart-line");
+      const marker = el.parentElement?.querySelector(".rating-chart-now");
+      if (line) check("chart mark", getComputedStyle(line).stroke, 3);
+      if (marker) check("chart mark", getComputedStyle(marker).backgroundColor, 3);
       continue;
     }
     if (square) check("coordinate", s.color, 4.5);
@@ -186,7 +190,7 @@ export class ContrastAudit {
   async run(page: Page, state: string, { hover, position, inspect }: AuditOptions = {}) {
     const { theme, rules } = this;
     const ink = rules.roots.map(root => `${root} *, ${root} ::file-selector-button`).join(", ");
-    const art = rules.roots.map(root => `${root} svg *`).join(", ");
+    const art = rules.roots.map(root => `${root} svg *, ${root} .rating-chart-now`).join(", ");
     for (const [width, height] of [[320, 720], [1440, 900]] as const) {
       await page.setViewportSize({ width, height });
       for (const colorScheme of ["light", "dark"] as const) {

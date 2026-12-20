@@ -155,5 +155,5 @@ test("leaderboard and profile contrast in every theme", async ({ base, players }
   }
 
   // Every non-text indicator and the focus ring were actually sampled.
-  await audit.report(["focus", "chart line", "tab underline", "avatar letter", "file text"]);
+  await audit.report(["focus", "chart mark", "tab underline", "avatar letter", "file text"]);
 });
