@@ -6,7 +6,7 @@
 .practice-label { color: var(--muted); font-size: .8rem; white-space: nowrap; }
 /* Reserve room for navigation, toolbar, player strips, selection text and clocks. */
 .practice-layout { display: grid; grid-template-columns: minmax(0, clamp(240px, calc(100dvh - 340px), 640px)) minmax(240px, 1fr); gap: 40px; }
-.computer-game .board-sidebar h2 { margin-block: 16px 8px; }
+.board-sidebar > h2 { margin-block: 16px 8px; }
 .board-column { min-width: 0; }
 .room-options { display: grid; grid-template-columns: repeat(2, minmax(0, 440px)); align-items: start; gap: 56px; margin-top: 24px; }
 .room-options .room-form { grid-template-columns: minmax(0, 1fr); border-top: 1px solid var(--line); padding-top: 24px; }
