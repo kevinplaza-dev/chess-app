@@ -100,9 +100,10 @@ Per-address limits use `client_address()` in
   (`backend/tests/integration/test_render_proxy_chain.py`). Trusting
   `10.0.0.0/8` alone is a trap: the key becomes the Cloudflare edge, which
   many visitors share. Trusting the Cloudflare ranges has its own limit
-  (see Known limits). The [deploy guide](docs/DEPLOY.md#7-confirm-the-proxy-chain-then-set-trusted_proxy_ips) must
-  confirm the chain with a forged `X-Forwarded-For` before setting the
-  value.
+  (see Known limits). The [deploy guide](docs/DEPLOY.md#7-confirm-the-proxy-chain-then-set-trusted_proxy_ips)
+  checks the chain with a forged `X-Forwarded-For` before the value is set;
+  until someone runs that check on a real deploy, the layout stays
+  unconfirmed.
 - **IPv6.** An IPv6 client counts as its /64, so rotating addresses inside
   one allocation does not reset a limit. An IPv4-mapped IPv6 address counts
   as the IPv4 address.

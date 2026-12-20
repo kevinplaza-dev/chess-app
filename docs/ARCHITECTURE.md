@@ -6,8 +6,10 @@ relative to the repository root. For the security reasoning behind each piece, s
 
 ## Runtime components
 
-One FastAPI process does everything server-side: REST routers, the two WebSocket endpoints, and
-three background jobs started in its lifespan (`backend/app/main.py`). PostgreSQL holds all
+One FastAPI process does everything server-side: REST routers, the two WebSocket endpoints, two
+background tasks started in its lifespan (the `LISTEN` connection and the clock worker,
+`backend/app/main.py`), and a computer-player process pool that starts on the first computer
+move. PostgreSQL holds all
 state, including rate-limit counters, and carries the wakeups between processes. There is no
 Redis, queue or separate worker service.
 
@@ -23,7 +25,7 @@ flowchart LR
         gameWs["Game socket /api/v1/games/{id}/ws"]
         watchWs["Watch socket /api/v1/games/{id}/watch"]
         clock["Clock worker, every 0.5 s (services/clocks.py)"]
-        computer["Computer player: 2-process search pool (services/computer.py)"]
+        computer["Computer player: 2-process search pool, started on first use (services/computer.py)"]
         listener["Notification listener: LISTEN chess_games (services/notifications.py)"]
     end
     pg[("PostgreSQL 17: tables, auth_throttles rate limits, clock_timestamp()")]
@@ -69,7 +71,7 @@ flowchart LR
   (`sweep_forfeits`), and deletes stale presence rows. Rows are taken with `SKIP LOCKED`, so
   several API processes can sweep without double results.
 - **Computer player** (`backend/app/services/computer.py`) runs the search in a
-  `ProcessPoolExecutor` (2 spawned processes, 15 s timeout, at most 8 pending games and 2 per
+  `ProcessPoolExecutor` (2 spawned processes, created on the first submitted search, 15 s timeout, at most 8 pending games and 2 per
   user) and commits the reply through the same `play()` as a human move.
 - **Notifications** (`backend/app/services/notifications.py`): every state change runs
   `pg_notify('chess_games', <game id>)` inside its transaction, so it fires only on commit. A
@@ -88,15 +90,17 @@ flowchart LR
 ### Intended Render production layout (not deployed)
 
 The deploy target chosen for the docs is a free nginx web service in front of a paid
-(starter) private API service. Nothing below has been deployed; the proxy header layout on
-Render is unconfirmed (see [SECURITY.md](../SECURITY.md), "Client addresses and proxies").
+private API service (plan `0.5c-512mb`, formerly called "starter"; see
+[`render.yaml`](../render.yaml)). Nothing below has been deployed. Cloudflare in front of
+Render comes from Render's [DDoS protection](https://render.com/docs/ddos-protection) page;
+where TLS ends and the proxy header layout are unconfirmed (see [SECURITY.md](../SECURITY.md), "Client addresses and proxies").
 
 ```mermaid
 flowchart LR
-    visitor["Visitor browser"] -->|"HTTPS / WSS"| cf["Cloudflare (Render's edge)"]
-    cf --> lb["Render load balancer (TLS ends)"]
+    visitor["Visitor browser"] -->|"HTTPS / WSS"| cf["Cloudflare (per Render docs)"]
+    cf --> lb["Render load balancer (TLS ends here: unconfirmed)"]
     lb --> web["nginx web service, free plan (frontend/Dockerfile target production)"]
-    web -->|"private network, API_UPSTREAM"| api["API private service, paid starter (backend/Dockerfile target production)"]
+    web -->|"private network, API_UPSTREAM"| api["API private service, paid 0.5c-512mb (backend/Dockerfile target production)"]
     api -->|"DATABASE_URL"| db[("Render Postgres")]
 ```
 
@@ -108,7 +112,10 @@ flowchart LR
   modelled in `backend/tests/integration/test_render_proxy_chain.py` and
   `backend/tests/test_render_proxy_sockets.py`.
 - Migrations: locally the one-shot `migrate` service runs `alembic upgrade head` before the API
-  starts (`compose.yaml`). Render has no such step defined in this repository yet.
+  starts (`compose.yaml`). On Render, `render.yaml` runs the same command as `chess-api`'s
+  `preDeployCommand` (paid services only); not yet run on a real deploy.
+- nginx resolves `API_UPSTREAM` once, when it starts. After a `chess-api` deploy it can keep a
+  stale private address until `chess-web` restarts; see [DEPLOY.md](DEPLOY.md).
 
 [Editable version (FigJam)](https://www.figma.com/board/SPM8gr42p5aKbGfrpqAILK) of the
 production layout, generated from the same components.
@@ -161,9 +168,11 @@ sequenceDiagram
 - **The 100 ms check.** `backend/scripts/delivery_smoke.py` plays 30 random moves between two
   real sockets (optionally on two workers via `SMOKE_PEER_URL`) and asserts the slowest
   send-to-opponent-state time is under 100 ms. It is a local gate, not a CI step (shared runners
-  are too noisy, per `.github/workflows/ci.yml`). In the Phase 15 verification, in a 4-vCPU cloud
-  container, 7 runs gave a maximum of 32.9 to 51.3 ms: e2e stack one worker 32.9, 34.1, 36.5 ms;
-  two workers 33.4, 40.6 ms; development stack 51.3, 49.5 ms.
+  are too noisy, per `.github/workflows/ci.yml`); it is run by hand. Its moves come from a fixed
+  seed (`random.Random(17)`), so every run plays the same game. Recorded in the Phase 15
+  verification run (in a 4-vCPU cloud container; `/mnt/project-files/phase15/VERIFICATION.md`
+  rows 7b to 7d, outside the repository), 7 runs gave a maximum of 32.9 to 51.3 ms: e2e stack
+  one worker 32.9, 34.1, 36.5 ms; two workers 33.4, 40.6 ms; development stack 51.3, 49.5 ms.
 
 ## Authentication
 
@@ -212,7 +221,7 @@ Tables from `backend/app/db/models.py`; schema history in `backend/alembic/versi
 | --- | --- | --- |
 | Backend unit tests | `backend/tests/*.py` | `pytest` (testpaths in `backend/pyproject.toml`) |
 | Backend integration tests (real PostgreSQL) | `backend/tests/integration` | same `pytest` run |
-| Engine tests, perft | `backend/engine_tests` (`test_perft.py`: start position depth 5 = 4,865,609) | same `pytest` run; deeper trees with `--runslow` |
+| Engine tests, perft | `backend/engine_tests` (`test_perft.py`) | depths 0 to 3 in the same `pytest` run; depth 4 and up, including start position depth 5 = 4,865,609, only with `--runslow` (weekly `perft-slow` job) |
 | Frontend unit and component tests | `frontend/src/test` | Vitest (`npm test`) |
 | Browser tests | `frontend/e2e` | Playwright against `compose.e2e.yaml` |
 | Network smokes | `backend/scripts/*_smoke.py` | run inside the e2e API container |

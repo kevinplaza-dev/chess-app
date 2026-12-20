@@ -141,6 +141,8 @@ Type and status follow the Phase 15 table.
 | P16-07 | Deps | Runtime npm licence text was not in the build (P14-36, P15-38) | Defect | Low | Fixed (`97732fd`) | `frontend/scripts/collect-licenses.mjs` |
 | P16-08 | Docs | The README screenshot predated themes, profiles and the leaderboard (P15-37) | Review finding | Low | Fixed (`b314c0e`, this commit) | `docs/images/` |
 | P16-09 | Deps | If the API image is ever distributed, psycopg's GPLv3 text and psycopg-binary's bundled native-library licences are missing from it | Limitation | Info | Known limitation; no obligation while hosted | `backend/Dockerfile` |
+| P16-10 | Deploy | nginx resolves `API_UPSTREAM` (a fixed `proxy_pass` host) only when it starts. After a `chess-api` deploy the private address can change, and `chess-web` would answer 502 on every `/api/` request while the API logs look healthy. On the first Blueprint apply nginx can also start before the API's name exists and stop with "host not found in upstream" | Risk (not reproduced on Render; follows from nginx's documented resolve-at-start behaviour) | Medium | Documented: `DEPLOY.md` section 3 says to restart `chess-web` after every API deploy. Proposal needs Kevin: a `resolver` line plus a variable in `proxy_pass` so nginx looks the name up at run time (changes `frontend/nginx.conf.template`) | `frontend/nginx.conf.template` |
+| P16-11 | Deploy | `render.yaml` uses the plan names `0.5c-512mb` and (as the paid database option) `0.1c-256mb` from the Blueprint spec; older names are `starter` and `basic-256mb`. Which ones Render accepts was not checked | Uncertainty | Low | Documented: `DEPLOY.md` "Cost" gives the fallback names | `render.yaml` |
 
 ## UNCONFIRMED until a real deploy
 
@@ -158,9 +160,30 @@ From [`DEPLOY.md`](DEPLOY.md#still-unconfirmed-until-a-real-deploy):
   with normal TLS (in this environment it was built from a copy that adds
   the sandbox's CA).
 
+- That nginx keeps a stale API address after a `chess-api` deploy
+  (P16-10), and that the plan names are accepted (P16-11).
+
 Still open from Phase 15: lowering `public-read` (600 per minute) once
 production trusts the proxy, and the proposals listed in
 [`PHASE15.md`](PHASE15.md#proposals-that-need-kevin).
+
+## Proposals for Kevin
+
+Not applied; each needs Kevin's approval.
+
+- **nginx run-time lookup of the API (P16-10).** Add a `resolver` and put
+  the upstream in a variable so a `chess-api` deploy does not need a
+  `chess-web` restart. Changes the nginx config.
+- **One free web service instead of a paid private API.** Run nginx and the
+  API in one container on a single free web service, and pay only for the
+  database (`0.1c-256mb`, $6/month as of 2026-12-20). That gives durable
+  data with backups for less than the current $7/month plan, which keeps a
+  free database that expires after 30 days. It also removes the private
+  network hop and with it the stale-upstream risk (P16-10). Costs: it reverses Kevin's recorded choice (paid private API), the
+  free instance still spins down after 15 idle minutes, needs a new
+  Dockerfile stage and a process supervisor, and whether nginx, uvicorn
+  and the two computer-search processes fit in the free instance's RAM is
+  **unmeasured**.
 
 ## Verification (final gate)
 
