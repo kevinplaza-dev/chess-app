@@ -1,10 +1,11 @@
 import ipaddress
+import json
 from functools import lru_cache
-from typing import Literal
+from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr, field_validator, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError
 
@@ -47,8 +48,9 @@ class Settings(BaseSettings):
         default=DEFAULT_REGISTER_RATE_LIMIT_PER_HOUR, ge=1, le=10_000
     )
     # Proxies (IPs or CIDR networks) whose X-Forwarded-For is honoured. Empty: the
-    # client address is the TCP peer and forwarding headers are ignored.
-    trusted_proxy_ips: list[str] = Field(default_factory=list)
+    # client address is the TCP peer and forwarding headers are ignored. A JSON list;
+    # an empty value means [] (a blank Render `sync: false` prompt sets "").
+    trusted_proxy_ips: Annotated[list[str], NoDecode] = Field(default_factory=list)
 
     @property
     def secure_cookies(self) -> bool:
@@ -103,6 +105,13 @@ class Settings(BaseSettings):
             ):
                 raise ValueError("CORS entries must be exact HTTP origins without a path")
         return list(dict.fromkeys(origins))
+
+    @field_validator("trusted_proxy_ips", mode="before")
+    @classmethod
+    def decode_trusted_proxies(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return json.loads(value) if value.strip() else []
+        return value
 
     @field_validator("trusted_proxy_ips")
     @classmethod
