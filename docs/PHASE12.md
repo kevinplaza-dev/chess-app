@@ -157,7 +157,7 @@ oldest first. An empty `points` list means no rated games yet.
 
 ### `GET /users/{username}/avatar?v={avatar_key}`
 
-Public, no sign-in, no rate limit. The name is matched exactly as stored
+Public, no sign-in. Rate limited per client IP (`avatar-read`, Phase 14). The name is matched exactly as stored
 (lowercase). 404 `"Avatar not found"` for an unknown or inactive user, or a
 user with no avatar. The 404 and the 304 are answered from
 `users.avatar_key` alone; the picture's bytes are read from `user_avatars`
@@ -214,7 +214,7 @@ upload and a delete, from the same account run one after the other and
 
 Bearer token required. Removes the stored picture and sets `avatar_key` to
 `null`, under the same row lock as an upload. Returns 200 with the user
-object. Repeating it is harmless. It has no rate limit of its own.
+object. Repeating it is harmless. Rate limited per user (`avatar-remove`, Phase 14).
 
 ### Rate limits
 
@@ -222,6 +222,8 @@ object. Repeating it is harmless. It has no rate limit of its own.
 | --- | --- | --- |
 | `public-read` | 600 per 60 s per client IP | Leaderboard, profile and rating history. The IP is the ASGI peer address, never a forwarding header. |
 | `avatar-user` | 10 per 3600 s per user | Avatar upload. |
+| `avatar-remove` | 30 per 3600 s per user | Avatar removal (Phase 14). Separate from uploads, so removing is never blocked by a spent upload budget. |
+| `avatar-read` | 600 per 60 s per client IP | Avatar download, including 304 and 404 answers (Phase 14). |
 
 uvicorn runs with `--no-proxy-headers`, so behind nginx (or Render's proxy)
 every visitor has the proxy's address and `public-read` acts as one
