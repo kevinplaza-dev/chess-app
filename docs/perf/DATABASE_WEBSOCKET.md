@@ -3,15 +3,18 @@
 Base commit e1d8402 (Phases 1-16). Everything below was measured locally on the
 Docker Compose dev stack (PostgreSQL 17, one shared 4-vCPU cloud container that
 other jobs were also using; the load average is printed next to every timing run).
-Nothing here was measured on Render. Raw outputs and the throwaway measurement
-tools are kept with the review evidence, not in the repository; the commands are
-repeated here so the runs can be redone.
+Nothing here was measured on Render. The seed (`backend/scripts/seed_perf.py`), the
+delivery check (`delivery_smoke.py`) and the spectator fan-out probe
+(`backend/scripts/fanout_smoke.py`) are in the repository. The one-off in-process
+capture scripts (per-action SQL capture, loads-per-move count, reload profile) and the
+raw outputs are archived with the final-review evidence, outside the repository; each
+step below describes them precisely enough to rewrite and redo.
 
 ## Method
 
 1. **Volume.** `backend/scripts/seed_perf.py` (dev databases only; refuses
    `APP_ENV=production` and refuses to run twice) adds 300 players, 6,040 games built
-   from 60 real engine-played move lists (432,722 moves), 8,164 rating changes, 2,815
+   from 60 random legal games generated with the app's engine (432,722 moves), 8,164 rating changes, 2,815
    chat messages and 40 active games. `perf_0000` plays 1,514 of the games, so the
    per-player queries see one very heavy account; `perf_0150` (28 games) is typical.
 
@@ -21,18 +24,25 @@ repeated here so the runs can be redone.
    ```
 
 2. **Real SQL per action.** The app runs in-process (FastAPI `TestClient`, clock
-   sweep disabled) against the seeded dev database. SQLAlchemy
-   `before/after_cursor_execute` events record each statement and its parameters.
-   Every distinct statement is then re-run as `EXPLAIN (ANALYZE, BUFFERS)` inside a
-   rolled-back transaction. HTTP calls, then two player sockets and one spectator
-   socket in one room: connect, moves, chat, a draw offer, idle time and disconnect.
+   sweep disabled by replacing `app.main.clock_worker` with a coroutine that waits
+   forever, `auth_throttles` emptied first) against the seeded dev database, run with
+   `python -` inside the dev `api` container. SQLAlchemy `before/after_cursor_execute`
+   listeners on `app.state.database.engine.sync_engine` record each statement, its
+   parameters and its client-side time, grouped by action. Every distinct statement is
+   then re-run as `EXPLAIN (ANALYZE, BUFFERS)` inside a rolled-back transaction. Actions:
+   login, refresh, history pages 1 and 50, replay, PGN download, leaderboard (anonymous
+   and signed in), profile and rating chart as `perf_0000`; queue join, heartbeat,
+   status and pairing as two other seeded players; then two seeded players' sockets and
+   one spectator socket in one room: connect, three moves, chat, a draw offer, 6 s and
+   11 s idle, and disconnect.
 3. **Plans by hand** for the clock sweep, light versus heavy players, and the index
    questions below, run with `psql` on the dev database.
 4. **Delivery.** `backend/scripts/delivery_smoke.py` (30 moves, limit 100 ms) runs
    against one worker and against two workers (the peer is a second uvicorn process
    on port 8001). For production-style numbers, both workers also run without
-   `--reload`. A spectator fan-out probe measures the same move-to-opponent time,
-   plus the time until the last of K spectators has the new state.
+   `--reload`. `backend/scripts/fanout_smoke.py` measures the same move-to-opponent
+   time with K spectators in the room, plus the time until the last of them has the new
+   state (command in "Spectator fan-out" below).
 
 ## Statements per action (seeded data, heavy player)
 
@@ -56,7 +66,7 @@ indicative only. The server-side execution times are in the next section.
 | Idle, 3 sockets, 6 s | 9 (5 s poll: session + game row per socket; 10 s presence refresh) | 12-13 |
 
 **No N+1 pattern was found.** Every action issues a constant number of statements,
-whatever the number of moves, games or players. Lists (history, leaderboard, recent
+whatever the length of the game or the size of the tables. Lists (history, leaderboard, recent
 games, replay moves) are single joined queries. The per-move cost grows with the number
 of sockets in the room, because each one reloads committed state; that is by design
 (`services/notifications.py`). `tests/integration/test_query_counts.py` now fails if a
@@ -76,7 +86,7 @@ charged to the player.
 | History page, heavy player (1,514 games, 25 % of the table) | Seq scan on games (correct at this selectivity) + top-N sort | 8.5 ms |
 | History page, typical player (28 games) | BitmapOr of `ix_games_white/black_history` | 0.79 ms |
 | Profile recent games, heavy / typical | Seq scan + hash join / BitmapOr | 12.4 / 0.15 ms |
-| Peak rating per speed, heavy | Bitmap on rating_changes user_id | 0.47 ms |
+| Peak rating per speed, heavy (before 0009) | Bitmap on `ix_rating_changes_user_id` (after 0009: `ix_rating_changes_user_speed_created`, see below) | 0.47 ms |
 | Rating-history chart, heavy (420 points) | Bitmap on `ix_rating_changes_user_speed_created` + top-N | 1.2 ms |
 | Leaderboard rows, counts, viewer rank | Index walk / small scans of user_ratings (900 rows) | 0.02-0.16 ms |
 | Replay moves (78 plies) | `pk_moves` range | 0.08 ms |
@@ -165,7 +175,24 @@ deployment** before anyone claims it there.
 Each spectator socket reloads after every commit, on the same event loop as the
 players' sockets. Measured with K spectators in one room, 20 moves per run, a
 production-style worker, base versus after, interleaved (`spectators=K`: opponent
-mean/max; last spectator mean/max, in ms; load 3.3-4.3):
+mean/max; last spectator mean/max, in ms; load 3.3-4.3). The probe is
+`backend/scripts/fanout_smoke.py` (needs the seeded `perf_` players; spectators sign in
+four sockets per player, the per-user cap). From the repository root, with the dev
+stack up and seeded:
+
+```
+docker compose exec -d -e UVICORN_RELOAD=false api sh -c "exec uvicorn app.main:create_app --factory \
+  --host 127.0.0.1 --port 8002 --ws-max-size 8192 --ws-max-queue 8 \
+  --no-proxy-headers --no-server-header > /tmp/w8002.log 2>&1"
+docker compose exec -T db sh -c \
+  'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -qc "DELETE FROM auth_throttles"'
+docker compose exec -T -e SPECTATORS=16 -e SMOKE_API_URL=http://127.0.0.1:8002 \
+  api python scripts/fanout_smoke.py
+```
+
+Repeat the last two commands for each K (0, 4, 16, 48). The `DELETE` resets the
+per-address throttles between runs; the base column ran the same probe with the five
+changed files of e1d8402 copied back into the mounted `backend/`.
 
 | K | Base, run 1 | After, run 1 | Base, run 2 | After, run 2 |
 |---|---|---|---|---|
@@ -178,21 +205,26 @@ In-process, one spectator reload took 8.8 ms (78-ply game, sequential), and 48
 concurrent reloads took 559 ms in total. Building the public state is about 60 % of a
 reload (cProfile), and the loop processes the reloads one after another.
 
-**Change:** `api/watch.py` `shared_public_state()`. Spectators that read the same
+**Change (a large-room mitigation, not a general speed-up):** `api/watch.py`
+`shared_public_state()`. Spectators that read the same
 counters while a load is in flight share that one load. A load runs in its own
 REPEATABLE READ session and is shielded, so a spectator that leaves does not cancel it
 for the others. Each spectator still revalidates its session, reads the game row and
 compares the watch-link hash (again against the shared snapshot) before sending.
 Finished loads are never reused, so no spectator gets a state older than the counters
-it read. Statements per move (in-process probe, 6 moves): K=8 went from 72-100 to 45-65,
+it read. Statements per move (in-process probe like step 2 with K spectator sockets and
+6 moves; a load is counted per `SET TRANSACTION ISOLATION LEVEL REPEATABLE READ`): K=8 went from 72-100 to 45-65,
 and K=16 from 120-170 to 61-102. The counts show 1-2 loads per move instead of K. Cost:
 with exactly one spectator a move costs one statement more (30 to 31), and an idle
-spectator poll one fewer. Covered by `tests/test_spectator_loads.py` and the existing
+spectator poll one fewer. At K=4 the timing difference is within noise (one "after" run
+was worse); the gain shows from K=16. Most rooms have 0-1 spectators and gain nothing.
+Covered by `tests/test_spectator_loads.py` and the existing
 `tests/integration/test_watch.py`.
 
 **Remaining limitation:** each spectator still costs a session check, a game-row read and
-a JSON send per commit: about 4-6 ms of event-loop time each, estimated from the
-"after" rows as (opponent mean at K minus at K=0) / K. Rooms with more than a few
+a JSON send per commit: about 3 to 9.5 ms of event-loop time each, estimated from the
+"after" rows as (opponent mean at K minus at K=0) / K (K=4: 9.5 / 7.8, K=16: 5.9 / 6.0,
+K=48: 3.3 / 4.2 ms). Rooms with more than a few
 spectators push the opponent's delivery past 100 ms on this host. A further step would
 be one database poller per game and process that broadcasts the frame to its
 spectators, which is a redesign and was not done. The cap of 64 spectators per process
