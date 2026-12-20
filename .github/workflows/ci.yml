@@ -171,6 +171,22 @@ jobs:
         if: always()
         run: docker compose -p chess-e2e -f compose.e2e.yaml down -v
 
+  nginx-image:
+    name: Production nginx image (search-domain and redeploy check)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      # The e2e stack uses the Vite dev server, so only this job builds and runs the nginx image.
+      - name: Build the production images
+        run: |
+          docker build --target production -t chess-web:ci frontend
+          docker build --target production -t chess-api:ci backend
+      - name: nginx follows the API through a search domain and a redeploy
+        run: sh scripts/nginx_redeploy_check.sh chess-web:ci chess-api:ci
+
   perft-slow:
     name: Deep perft trees (weekly)
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
