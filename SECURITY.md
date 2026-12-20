@@ -100,7 +100,7 @@ Per-address limits use `client_address()` in
   (`backend/tests/integration/test_render_proxy_chain.py`). Trusting
   `10.0.0.0/8` alone is a trap: the key becomes the Cloudflare edge, which
   many visitors share. Trusting the Cloudflare ranges has its own limit
-  (see Known limits). The deploy guide (docs/DEPLOY.md, Phase 16) must
+  (see Known limits). The [deploy guide](docs/DEPLOY.md#7-confirm-the-proxy-chain-then-set-trusted_proxy_ips) must
   confirm the chain with a forged `X-Forwarded-For` before setting the
   value.
 - **IPv6.** An IPv6 client counts as its /64, so rotating addresses inside
@@ -234,7 +234,7 @@ otherwise. The production stage of `backend/Dockerfile` sets
 forgets the variable; an explicit `APP_ENV` still overrides it. Outside
 that image (`uvicorn` run by hand, compose's development target) the
 default is `development`, which skips the checks, serves `/docs` and sends
-the refresh cookie without `Secure`. The deploy guide sets `APP_ENV`
+the refresh cookie without `Secure`. The [deploy guide](docs/DEPLOY.md) sets `APP_ENV`
 explicitly anyway.
 
 The API refuses to start when any of these holds:
