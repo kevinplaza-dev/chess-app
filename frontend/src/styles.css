@@ -254,6 +254,22 @@ main { flex: 1; }
   .site-footer { gap: 10px; flex-wrap: wrap; align-content: center; }
 }
 
+/* Just above the two-row breakpoint a long username shortens (it ends in an ellipsis and its full
+   text stays in the link) so the one-row header keeps its slack with a wider fallback font. */
+@media (min-width: 1100px) and (max-width: 1279px) {
+  .nav-username { max-width: 140px; }
+}
+
+/* The narrowest phones: give the two header rows some slack, so a wider fallback font (before or
+   instead of Manrope) does not wrap them into four. */
+@media (max-width: 359px) {
+  .site-header .header-inner { width: calc(100% - 24px); }
+  .brand { gap: 6px; font-size: .95rem; }
+  .nav-account .button-quiet { padding-inline: 10px; }
+  .main-nav { gap: 0 2px; }
+  .main-nav .nav-link { padding-inline: 6px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }
