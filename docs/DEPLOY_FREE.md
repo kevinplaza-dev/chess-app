@@ -41,14 +41,25 @@ With the Blueprint: **New > Blueprint**, path `deploy/render-free/render.yaml`
    | `DATABASE_URL` | the Internal Database URL |
    | `JWT_SECRET` | `openssl rand -base64 32` |
    | `CORS_ORIGINS` | `["https://<service>.onrender.com"]` |
-   | `TRUSTED_PROXY_IPS` | `[]` until the check below |
+   | `TRUSTED_PROXY_IPS` | the list in `deploy/render-free/render.yaml` (see below) |
 
 ## Trusted proxies
 
-The API's peer is nginx on `127.0.0.1`; nginx's peer is Render's proxy. Run
-DEPLOY.md step 7 against this one service's logs. If the nginx line shows a
-`10.x` peer and the `X-Forwarded-For` shape described there, set
-`TRUSTED_PROXY_IPS` to the list from step 7 with `"127.0.0.1"` added first.
+Checked on the live service (Dec 20 2026) with a forged `X-Forwarded-For:
+192.0.2.1`. nginx's own peer is `127.0.0.1` (Render's proxy reaches the
+container over loopback), and the header nginx received was:
+
+```
+192.0.2.1,<client IP>, <Cloudflare address>, 10.x.x.x
+```
+
+nginx appends `127.0.0.1`, and the API's peer is `127.0.0.1`. So the
+Blueprint sets `TRUSTED_PROXY_IPS` to `"127.0.0.1"`, `"10.0.0.0/8"` and
+Cloudflare's ranges (as in DEPLOY.md step 7): the API keys limits on the
+right-most untrusted hop, the real client, and ignores the forged value.
+Recheck Cloudflare's list (<https://www.cloudflare.com/ips/>) now and then.
+If the shape ever changes, set the variable back to `[]` (one shared budget,
+safe) and check again.
 
 ## Free-tier limits
 
