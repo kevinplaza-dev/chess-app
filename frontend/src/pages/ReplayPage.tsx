@@ -1,3 +1,4 @@
+import { WarningCircle } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { z } from "zod";
@@ -34,8 +35,8 @@ export function ReplayPage() {
   if (!user) return <section className="history-page page-width"><h1 tabIndex={-1}>Game replay</h1><Link className="text-link" to="/login">Sign in to view this game</Link></section>;
   return <div className="history-page replay-page page-width">
     <Link className="history-back" to={`/history${search}`}>Back to your games</Link>
-    {!valid ? <><h1 tabIndex={-1}>Game replay</h1><p role="alert" className="error-banner">Invalid replay link.</p></> : error ?
-      <><h1 tabIndex={-1}>Game replay</h1><p role="alert" className="error-banner">{error}</p><button className="button-quiet" onClick={() => setRetry(value => value + 1)}>Retry</button></> :
+    {!valid ? <><h1 tabIndex={-1}>Game replay</h1><p role="alert" className="error-banner"><WarningCircle size={20} aria-hidden="true" /><span>Invalid replay link.</span></p></> : error ?
+      <><h1 tabIndex={-1}>Game replay</h1><p role="alert" className="error-banner"><WarningCircle size={20} aria-hidden="true" /><span>{error}</span></p><button className="button-quiet" onClick={() => setRetry(value => value + 1)}>Retry</button></> :
       game ? <ReplayBoard key={`${user.id}-${source}-${id}`} game={game} /> : <><h1 tabIndex={-1}>Game replay</h1><p role="status">Loading game…</p></>}
   </div>;
 }

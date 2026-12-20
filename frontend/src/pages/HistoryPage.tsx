@@ -1,3 +1,4 @@
+import { WarningCircle } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { z } from "zod";
@@ -46,7 +47,7 @@ export function HistoryPage() {
         <option value="all">All games</option><option value="online">Played online</option><option value="import">PGN imports</option>
       </select><p>Only you can see your imports. Online history includes your completed and aborted games.</p>
     </div>
-    {error ? <div className="history-feedback"><p className="error-banner" role="alert">{error}</p>
+    {error ? <div className="history-feedback"><p className="error-banner" role="alert"><WarningCircle size={20} aria-hidden="true" /><span>{error}</span></p>
       <button className="button-quiet" onClick={() => setRetry(value => value + 1)}>Retry</button></div> : !data ?
       <p role="status">Loading your games…</p> : data.items.length === 0 ? <div className="history-empty">
         <h2>{page > 1 ? "No games on this page" : "No games here yet"}</h2>

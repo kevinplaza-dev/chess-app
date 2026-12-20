@@ -429,3 +429,17 @@ it("lists game details with the Seven Tag Roster first, in PGN order", async () 
   expect([...document.querySelectorAll(".replay-details dt")].map(term => term.textContent))
     .toEqual(["Event", "Site", "Date", "Round", "White", "Black", "Result", "ECO"]);
 });
+
+it("shows the warning icon in history, import and replay error banners", async () => {
+  authorized.mockRejectedValueOnce(new ApiError(503, "History is temporarily unavailable."));
+  const view = page("/history");
+  expect((await screen.findByRole("alert")).querySelector("svg[aria-hidden='true']")).not.toBeNull();
+  view.unmount();
+  const replay = page("/history/online/not-a-uuid");
+  expect(screen.getByRole("alert").querySelector("svg[aria-hidden='true']")).not.toBeNull();
+  replay.unmount();
+  page("/history/import");
+  await userEvent.click(screen.getByRole("button", { name: "Import and replay" }));
+  expect(screen.getByRole("alert")).toHaveTextContent("Paste a PGN or choose a PGN file.");
+  expect(screen.getByRole("alert").querySelector("svg[aria-hidden='true']")).not.toBeNull();
+});

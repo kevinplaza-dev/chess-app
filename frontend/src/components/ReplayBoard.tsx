@@ -1,3 +1,4 @@
+import { WarningCircle } from "@phosphor-icons/react";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { replayPosition, resultLabel, type Replay } from "../api/history";
 import { Chessboard } from "./Chessboard";
@@ -78,7 +79,7 @@ export function ReplayBoard({ game }: { game: Replay }) {
     </div><aside className="replay-sidebar">
       <div className="board-actions"><button className="button-quiet" onClick={() => setFlipped(value => !value)}>Flip board</button>
         <button className="button-quiet" onClick={download}>Download PGN</button></div>
-      {downloadError && <p role="alert" className="error-banner">{downloadError}</p>}
+      {downloadError && <p role="alert" className="error-banner"><WarningCircle size={20} aria-hidden="true" /><span>{downloadError}</span></p>}
       <h2>Moves</h2>
       {game.moves.length === 0 && <p>No moves were recorded.</p>}
       <ol ref={moveList} className="replay-moves" aria-label="Recorded moves">{game.moves.map((move, index) => {
