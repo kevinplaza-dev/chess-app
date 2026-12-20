@@ -18,3 +18,5 @@ RUN pip install --no-deps -r requirements-dev.lock
 USER chess
 
 FROM base AS production
+# Production checks (HTTPS origins, no /docs, Secure cookie) must not depend on the deploy setting it.
+ENV APP_ENV=production
