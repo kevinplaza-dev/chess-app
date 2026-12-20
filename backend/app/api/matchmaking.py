@@ -93,7 +93,7 @@ async def join(
         ticket = state or await start_search(
             session, claims.sub, claims.sid, data.time_control, now
         )
-        return response(await renew_and_pair(session, ticket, claims.sid, now))
+        return response(await renew_and_pair(session, ticket, claims.sid, now, security.settings))
 
 
 @router.put("/{ticket_id}")
@@ -102,7 +102,7 @@ async def heartbeat(
 ) -> QueueResponse:
     async with queue_transaction(session, security, claims) as (now, state):
         if isinstance(state, MatchmakingTicket) and state.ticket_id == ticket_id:
-            state = await renew_and_pair(session, state, claims.sid, now)
+            state = await renew_and_pair(session, state, claims.sid, now, security.settings)
         return response(state)
 
 

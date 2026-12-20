@@ -118,7 +118,11 @@ async def start_search(
 
 
 async def renew_and_pair(
-    session: AsyncSession, ticket: MatchmakingTicket, session_id: UUID, now: datetime
+    session: AsyncSession,
+    ticket: MatchmakingTicket,
+    session_id: UUID,
+    now: datetime,
+    settings: Settings,
 ) -> SearchState:
     ticket.session_id = session_id
     ticket.expires_at = now + LEASE
@@ -138,6 +142,19 @@ async def renew_and_pair(
         MAX_RANGE, INITIAL_RANGE + func.floor(other_wait / STEP_SECONDS) * RANGE_STEP
     )
     gap = func.abs(UserRating.rating - rating)
+    me, them = ticket.user_id, MatchmakingTicket.user_id
+    recent_games = (
+        select(func.count())
+        .where(
+            Game.rated.is_(True),
+            or_(
+                and_(Game.white_user_id == me, Game.black_user_id == them),
+                and_(Game.white_user_id == them, Game.black_user_id == me),
+            ),
+            Game.created_at > now - timedelta(hours=settings.repeat_pair_window_hours),
+        )
+        .scalar_subquery()
+    )
     opponent = await session.scalar(
         live_tickets(now)
         .join(UserRating, UserRating.user_id == MatchmakingTicket.user_id)
@@ -147,6 +164,7 @@ async def renew_and_pair(
             UserRating.speed == speed,
             gap <= own_range,
             gap <= other_range,
+            recent_games < settings.repeat_pair_limit,
         )
         .order_by(MatchmakingTicket.joined_at, MatchmakingTicket.user_id)
         .limit(1)

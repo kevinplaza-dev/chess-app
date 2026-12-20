@@ -1,4 +1,4 @@
-"""Phase 14: repeated first-move aborts."""
+"""Phase 14: repeat pairings between two accounts and repeated first-move aborts."""
 
 import time
 
@@ -25,7 +25,7 @@ PATH = "/api/v1/matchmaking"
 
 
 def seed_game(white: str, black: str, *, aborted_by: str | None = None, age: str = "0") -> None:
-    """A queue game that `aborted_by` aborted."""
+    """A finished rated game, or with `aborted_by` a queue game that seat aborted."""
     finished = aborted_by is None
     execute(
         "INSERT INTO games (id, kind, status, white_user_id, black_user_id, rated, speed, "
@@ -44,6 +44,54 @@ def seed_game(white: str, black: str, *, aborted_by: str | None = None, age: str
         age=age,
         aborted_by=aborted_by,
     )
+
+
+def test_repeat_pair_limit_counts_recent_rated_games_in_either_colour(
+    auth_client: TestClient,
+) -> None:
+    alice, bob, carol = (player(auth_client, name) for name in ("alice", "bobby", "carol"))
+    seed_game("alice", "bobby")
+    seed_game("bobby", "alice")
+    # Aborted queue games and old rated games do not count toward the limit.
+    seed_game("alice", "bobby", aborted_by="w")
+    seed_game("alice", "bobby", age="24 hours 1 second")
+    assert queue(auth_client, alice)["state"] == "queued"
+    match = queue(auth_client, bob)
+    assert match["state"] == "matched"
+    execute(
+        "UPDATE games SET status='finished', result='1-0', termination='resignation', "
+        "ended_at=clock_timestamp() WHERE id=:id",
+        id=match["game_id"],
+    )
+    # Three rated games today: the queue keeps them apart, but pairs each with someone else.
+    first = queue(auth_client, alice)
+    assert queue(auth_client, bob)["state"] == "queued"
+    assert queue(auth_client, alice, method="PUT", ticket=first["ticket_id"])["state"] == "queued"
+    match = queue(auth_client, carol)
+    assert match["state"] == "matched"
+    assert queue(auth_client, alice, method="GET") == match
+    assert queue(auth_client, bob, method="GET")["state"] == "queued"
+
+
+def test_repeat_pair_window_reopens(auth_client: TestClient) -> None:
+    alice, bob = (player(auth_client, name) for name in ("alice", "bobby"))
+    for _ in range(3):
+        seed_game("alice", "bobby")
+    assert queue(auth_client, alice)["state"] == "queued"
+    assert queue(auth_client, bob)["state"] == "queued"
+    execute("UPDATE games SET created_at=created_at - interval '24 hours'")
+    assert queue(auth_client, alice)["state"] == "matched"
+
+
+def test_private_rooms_stay_unlimited(auth_client: TestClient) -> None:
+    # Only queue games are rated, so the limit never blocks an invite between the pair.
+    _, white, _ = room(auth_client)
+    for _ in range(3):
+        seed_game("whiteplayer", "blackplayer")
+    response = auth_client.post(
+        "/api/v1/games", json={"opponent": "blackplayer"}, headers=bearer(white)
+    )
+    assert response.status_code == 201, response.text
 
 
 @pytest.mark.parametrize(("plies", "resigner", "seat"), [(0, 0, "w"), (0, 1, "b"), (1, 0, "w")])
