@@ -117,7 +117,8 @@
   .game-actions .button-primary, .game-actions .button-quiet { padding-inline: 12px; }
   .practice-heading { flex-wrap: wrap; gap: 8px; }
   .board-shell .header-inner { flex-wrap: wrap; gap: 12px; padding-block: 8px; }
-  .board-shell .main-nav { gap: 12px; }
+  /* 8px keeps the signed-in nav on one row at 390px, so a phone sees the actions and a draw offer without scrolling. */
+  .board-shell .main-nav { gap: 8px; }
 }
 .action-error { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .action-error .field-error { margin: 0; }
