@@ -88,7 +88,7 @@
 .app-shell { display: flex; min-height: 100dvh; flex-direction: column; }
 .page-width { width: min(1200px, calc(100% - 80px)); margin-inline: auto; }
 .site-header { border-bottom: 1px solid var(--line); }
-.header-inner { display: flex; min-height: 80px; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 24px; }
+.header-inner { display: flex; min-height: 80px; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 24px; padding-block: 12px; }
 .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 750; font-size: 1.1rem; letter-spacing: -.035em; white-space: nowrap; }
 .brand-mark { display: flex; width: 37px; height: 37px; align-items: center; justify-content: center; border-radius: 10px; color: var(--on-accent); background: var(--accent); }
 .brand-period { color: var(--accent); }
@@ -195,6 +195,7 @@ main { flex: 1; }
   .auth-layout { gap: 40px; }
   .auth-panel { max-width: 350px; }
   .chess-artwork { min-height: 620px; }
+  .nav-username { max-width: 160px; }
   .chess-artwork figcaption { padding: 32px; }
   .artwork-title { font-size: 2.3rem; }
   .home-intro h1 { font-size: 3.1rem; }
@@ -205,7 +206,8 @@ main { flex: 1; }
 @media (max-width: 767px) {
   .page-width { width: calc(100% - 40px); }
   .header-inner { min-height: 72px; gap: 0 16px; }
-  .main-nav { gap: 0 18px; }
+  /* The nav takes its own row on compact screens, so the header keeps one height whichever links it shows. */
+  .main-nav { width: 100%; gap: 0 18px; }
   .auth-layout { grid-template-columns: 1fr; padding-block: 32px; }
   .auth-panel { max-width: 420px; padding-block: 20px; }
   .auth-layout .chess-artwork { display: none; }
