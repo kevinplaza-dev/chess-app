@@ -17,6 +17,6 @@ export function GameClock({ milliseconds, running, receivedAt, color, label }: {
   const left = Math.max(0, milliseconds - (running ? Math.max(0, now - receivedAt) : 0));
   return <span className={`game-clock${running ? " running" : ""}`} role="timer"
     aria-label={label ?? `${color} time remaining`} aria-live="off">
-    {running && <span className="clock-active" aria-hidden="true">▶ </span>}{formatClock(left)}
+    {running && <span className="clock-active" aria-hidden="true">{"\u25B6\uFE0E "}</span>}{formatClock(left)}
   </span>;
 }
