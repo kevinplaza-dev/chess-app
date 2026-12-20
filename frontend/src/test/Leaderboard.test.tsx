@@ -54,6 +54,14 @@ it("renders ranked rows with shared ranks for ties, provisional marks and profil
   expect(authorized).toHaveBeenCalledExactlyOnceWith("/leaderboard?speed=blitz&page=1", leaderboardSchema);
 });
 
+it("marks a tie that starts on the previous page", async () => {
+  // Positions 25 and 26 share rank 25, so page 2 opens with the second half of the tie.
+  authorized.mockResolvedValueOnce(board({ page: 2, total: 27, items: [row(25, "ada", 1400), row(27, "grace", 1300)] }));
+  page("/leaderboard?speed=blitz&page=2");
+  await screen.findByRole("table", { name: "Blitz leaderboard, page 2" });
+  expect(bodyRows().map((tr) => within(tr).getAllByRole("cell")[0]?.textContent)).toEqual(["25 (tied)", "27"]);
+});
+
 it("marks the signed-in player's row and summarises their rank", async () => {
   authorized.mockResolvedValueOnce(board({ me: { rank: 2, page: 1, rating: 1450, games: 3, provisional: true } }));
   page("/leaderboard?speed=blitz");
