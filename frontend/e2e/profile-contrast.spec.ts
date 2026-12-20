@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { expect, reviewScreenshots, tabTo, test } from "./support/fixtures";
+import { expect, expectImageLoaded, reviewScreenshots, tabTo, test } from "./support/fixtures";
 import { appearanceKey, appearances, ContrastAudit } from "./support/contrast";
 import { button, heading, pairByMatchmaking, playThenResign } from "./support/game";
 import { rainbowPng, svg } from "./support/images";
@@ -149,7 +149,7 @@ test("leaderboard and profile contrast in every theme", async ({ base, players }
     await keyFocus(first, fileInput);
     await audit.run(first, "avatar-error");
     await fileInput.setInputFiles({ name: "avatar.png", mimeType: "image/png", buffer: rainbowPng() });
-    await first.getByRole("img", { name: "Preview of your new avatar" }).waitFor();
+    await expectImageLoaded(first.getByRole("img", { name: "Preview of your new avatar" }), "Avatar preview did not load");
     await keyFocus(first, button(first, "Upload"));
     await audit.run(first, "avatar-preview");
   }
