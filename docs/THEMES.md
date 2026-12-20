@@ -50,7 +50,8 @@ every token and each theme's values.
 2. Put the twelve SVGs in `frontend/src/assets/pieces/<id>/` named `wK wQ wR wB wN wP bK bQ bR bB bN bP`.
    Check them for `<script>`, event handlers, `foreignObject` and external links first.
 3. Add its licence or attribution file to the folder, an entry to `pieceSets` in `appearance.ts`,
-   and a section to `THIRD_PARTY_NOTICES.md`.
+   and a section to `THIRD_PARTY_NOTICES.md`. Then copy that file to `frontend/public/licenses/pieces.txt`,
+   which the site serves and the Appearance page links (a test checks the two match).
 
 `Piece.tsx` finds the files with `import.meta.glob`. Vite inlines small SVGs as data URLs and
 fingerprints the rest, so there is nothing else to register.
@@ -61,6 +62,8 @@ Effects run only when **both** `data-effects="on"` and `prefers-reduced-motion: 
 Under `reduce`, a global rule sets `animation: none`, and the piece slide in `Chessboard.tsx` checks
 `motionAllowed()` before calling `element.animate`. Pieces the player dragged do not slide again, and
 read-only replays never slide. Animate only `transform`, `opacity`, `filter` or `--fx-angle`.
+One exception: the Nitro username gradient (`fx-name`) animates `background-position`, which repaints
+the header name every frame; don't copy it into new effects.
 
 ## Checking contrast
 

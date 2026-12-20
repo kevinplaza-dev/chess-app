@@ -147,4 +147,13 @@ describe("Piece and artwork", () => {
     expect(container.querySelector("figure")).toHaveClass("chess-artwork-compact");
     expect(container.querySelector("figcaption")).toBeNull();
   });
+
+  it("loads the auth artwork lazily (phones hide it) and the home artwork eagerly", () => {
+    const { container, rerender } = render(<ChessArtwork />);
+    expect(container.querySelector("img")).toHaveAttribute("loading", "lazy");
+    expect(container.querySelector("img")).not.toHaveAttribute("fetchpriority", "high");
+    rerender(<ChessArtwork compact />);
+    expect(container.querySelector("img")).toHaveAttribute("loading", "eager");
+    expect(container.querySelector("img")).toHaveAttribute("fetchpriority", "high");
+  });
 });

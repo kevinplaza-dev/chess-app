@@ -6,3 +6,5 @@ coverage
 test-results
 playwright-report
 blob-report
+public/audio/*
+!public/audio/placeholder/

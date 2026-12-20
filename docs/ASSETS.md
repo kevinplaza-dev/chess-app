@@ -23,9 +23,16 @@ and copied into production frontend output by Vite.
 
 Other dependencies remain declared and locked rather than vendored into the
 source archive. Preserve upstream notices when distributing a compiled build.
-# Phase 5 chess pieces
+## Chess pieces
 
-`frontend/src/components/Piece.tsx` contains original SVG paths created for
-this project. The same geometry is used in the editable Figma reference.
-These pieces do not depend on downloaded artwork or system chess glyphs.
+The Classic set in `frontend/src/components/Piece.tsx` is original SVG paths
+created for this project. The same geometry is used in the editable Figma reference.
+It does not depend on downloaded artwork or system chess glyphs.
+
+Staunton, Outline, Bold and Warm are third-party SVGs in `frontend/src/assets/pieces/`;
+see `THIRD_PARTY_NOTICES.md` (served at `/licenses/pieces.txt`).
+
+## Outcome music
+
+The tones in `frontend/public/audio/placeholder/` are original to this project.
 
