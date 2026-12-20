@@ -1,0 +1,191 @@
+# Phase 16 — documentation, screenshots and deployment preparation
+
+Phase 16 finishes the fifth area of the independent review of Phase 14,
+documentation and presentation, and prepares a deployment without making
+one. It adds current screenshots, an architecture document, a Render
+Blueprint with a deployment guide, an environment-variable reference and a
+licence audit, and rewrites the README around them.
+
+No screen or API behaviour changed. The one build change is that
+`npm run build` now also writes a licence file into `dist/` (P14-36).
+**Nothing was deployed and no paid resource was created.**
+
+Evidence files are outside the repository, under
+`/mnt/project-files/phase16/`; paths are given in full where they are
+cited.
+
+## What changed
+
+### Screenshots
+
+Eight new images in `docs/images/` replace `docs/images/game.png`, which
+predated themes, profiles and the leaderboard (P15-37):
+
+| File | Shows |
+| --- | --- |
+| `game-classic.png` | A live rated 10+0 game between two players, Classic theme (README hero) |
+| `themes.png` | One position in Classic, Gilded and Nitro side by side |
+| `computer.png` | A game against the Easy computer, dark colour scheme |
+| `profile.png` | A public profile with ratings and the rating history chart |
+| `leaderboard.png` | The Rapid leaderboard with the signed-in player's row highlighted |
+| `replay.png` | Replay of a finished game |
+| `home.png` | The signed-out home page |
+| `phone-game.png` | The live game at 390 x 844 |
+
+How they were made:
+
+- The e2e stack (`compose.e2e.yaml`, its own in-memory database) was seeded
+  through the real API: 15 fictional players (`<name>@example.com`) played
+  59 rated 10+0 games move by move through matchmaking and the game
+  WebSocket, with seeded random results. Six players got abstract avatars
+  (circles, stripes, checks; no faces) uploaded through the avatar
+  endpoint. No database rows were written by hand.
+- Playwright drove the bundled Chromium at 1280 x 800, device scale factor
+  2 (one 390 x 844 phone capture), with reduced motion. The capture script
+  fails on page errors and logs console errors, warnings and 5xx
+  responses; that log was empty for the published set.
+- Images were cropped, the theme triptych composed, and each file reduced
+  to at most 256 colours and under 400 KB.
+- The seeding, avatar, capture and compose scripts are kept outside the
+  repository, with steps to regenerate the set:
+  `/mnt/project-files/phase16/screens/README.md`.
+
+`docs/images/game.png` was deleted once nothing referenced it.
+
+### Architecture document
+
+[`ARCHITECTURE.md`](ARCHITECTURE.md) describes the runtime components (one
+FastAPI process with REST, two WebSocket endpoints, the clock sweep, the
+computer worker pool and a `LISTEN` connection; PostgreSQL for all state),
+a move from one browser to the other, authentication, and the intended
+Render layout. Each statement names the file it was checked against. The
+production layout also has an
+[editable FigJam version](https://www.figma.com/board/SPM8gr42p5aKbGfrpqAILK).
+The README carries a short summary diagram and links to it.
+
+### Deployment guide, Blueprint and settings reference
+
+- [`render.yaml`](../render.yaml): a free nginx web service (`chess-web`),
+  a free PostgreSQL 17 database (`chess-db`) and one paid private API
+  service (`chess-api`, `0.5c-512mb`). Kevin chose this shape (docs only,
+  paid private API) after Phase 15 showed that Render's free web services
+  cannot receive private-network traffic and private services have no free
+  plan. The API sets `APP_ENV=production`, gets a generated `JWT_SECRET`,
+  and runs `alembic upgrade head` as its pre-deploy command.
+  `scripts/test_render_blueprint.py` parses it with PyYAML; Render's own
+  validator was not run.
+- [`DEPLOY.md`](DEPLOY.md): step-by-step guide for a Mac user. Cost as
+  written is $7/month, from [render.com/pricing](https://render.com/pricing)
+  accessed 2026-12-20 ($13/month with a paid database). It covers the two
+  values Render asks for at creation, checking `APP_ENV=production` from
+  the API's shell, confirming the proxy chain with a forged
+  `X-Forwarded-For` before setting `TRUSTED_PROXY_IPS`, per-visitor rate
+  limits, WebSockets, rollback, stopping the paid service, and that the
+  free database expires 30 days after creation with no backups. It states
+  that the health check (`/`) only proves nginx is up (P15-23). Every step
+  that needs a real deploy is marked UNCONFIRMED.
+- [`ENVIRONMENT.md`](ENVIRONMENT.md): every setting with its default,
+  allowed values, production checks, effect, and where it is set (`.env`,
+  compose, e2e, Render).
+
+### Licence audit and P14-36
+
+Audit: `/mnt/project-files/phase16/licenses/LICENSE_AUDIT.md`.
+
+- All 48 third-party piece SVGs are byte-identical to the upstream files
+  (sha256 compared), and each set's licence and attribution in
+  [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md) matches upstream.
+  The CC BY 4.0 set has creator, licence link, source and modification
+  note.
+- **P14-36 fixed.** The minifier strips licence comments, so React, React
+  DOM, React Router, scheduler, zod, cookie and set-cookie-parser shipped
+  without their MIT notices. `frontend/scripts/collect-licenses.mjs` now
+  runs at the end of `npm run build` and writes
+  `dist/licenses/THIRD_PARTY_LICENSES.txt` (10 npm packages and 4 piece
+  notices). It fails the build if a production package has no licence file.
+  The production nginx image serves it at `/licenses/THIRD_PARTY_LICENSES.txt`.
+  The entry chunk is byte-identical before and after (same hash).
+- Python runtime dependencies are all permissive except psycopg and
+  psycopg-binary 3.3.6 (LGPL-3.0-only), used unmodified as a separately
+  installed library. Running the API as a hosted service creates no
+  obligation. If the image is ever distributed, the GPLv3 text that the
+  LGPL incorporates and the licences of psycopg-binary's bundled native
+  libraries are not in the image.
+- Not checked: base-image OS packages. This is an engineering audit, not
+  legal advice.
+
+### README
+
+Rewritten for a reader who has not seen the project: status (not
+deployed), the screenshots with alt text written from each image, features,
+a "Measured results" table whose every number links to its record, a short
+architecture summary, the quick start through `scripts/configure_env.py`
+(copying `.env.example` by hand leaves `JWT_SECRET` empty and the API
+refuses to start), deployment, tests, and a documentation index. The
+computer-player line no longer says the search "never blocks the server";
+it says what is true: it runs in two separate worker processes with a
+15-second timeout. `SECURITY.md` now links to the deploy guide.
+
+## Findings
+
+Type and status follow the Phase 15 table.
+
+| ID | Area | Finding | Type | Severity | Status | File |
+| --- | --- | --- | --- | --- | --- | --- |
+| P16-01 | Deploy | `TRUSTED_PROXY_IPS=` (empty) is not an empty list: the API refuses to start ("error parsing value for field trusted_proxy_ips") | Defect (reproduced: `Settings()` in the test image with `TRUSTED_PROXY_IPS=` raises `SettingsError`) | Low | Documented in `DEPLOY.md` step 2 and `ENVIRONMENT.md`. Treating an empty value as `[]` changes config parsing: proposal needs Kevin | `backend/app/config.py` |
+| P16-02 | Deploy | `/docs` through nginx returns the React app with 200 in every environment, so the public URL cannot prove production mode | Limitation | Info | Documented: `DEPLOY.md` step 6 checks `APP_ENV` from the API's shell instead | `frontend/nginx.conf.template` |
+| P16-03 | Docs | `.env.example` omits six optional settings (`JWT_ISSUER`, `JWT_AUDIENCE`, `ACCESS_TOKEN_SECONDS`, `REFRESH_TOKEN_DAYS`, `BCRYPT_ROUNDS`, `FORFEIT_GRACE_SECONDS`); they keep their defaults | Suggestion | Info | Listed in `ENVIRONMENT.md`; `.env.example` unchanged | `.env.example` |
+| P16-04 | UI | The replay page's player strips show a letter avatar for players who have an uploaded avatar (`replay.png`: marco_d and ravi_n) | Observed in screenshots | Low | Not investigated | `frontend/src/pages/ReplayPage.tsx` |
+| P16-05 | UI | The rating-history summary starts from the first charted game's rating, not the rating before it ("from 1216 to 1216 over 1 game" with one game; P15-35, Unslop review D2) | Defect (Phase 15) | Low | Proposal needs Kevin (copy or API change) | `frontend/src/components/RatingChart.tsx` |
+| P16-06 | UI | At 390 px the header wraps onto three rows (logo, links, Sign out) before the page content (`phone-game.png`) | Observed in screenshots | Low | Not changed; would be a layout change | `frontend/src/components/Layout.tsx` |
+| P16-07 | Deps | Runtime npm licence text was not in the build (P14-36, P15-38) | Defect | Low | Fixed (`97732fd`) | `frontend/scripts/collect-licenses.mjs` |
+| P16-08 | Docs | The README screenshot predated themes, profiles and the leaderboard (P15-37) | Review finding | Low | Fixed (`b314c0e`, this commit) | `docs/images/` |
+| P16-09 | Deps | If the API image is ever distributed, psycopg's GPLv3 text and psycopg-binary's bundled native-library licences are missing from it | Limitation | Info | Known limitation; no obligation while hosted | `backend/Dockerfile` |
+
+## UNCONFIRMED until a real deploy
+
+From [`DEPLOY.md`](DEPLOY.md#still-unconfirmed-until-a-real-deploy):
+
+- The `X-Forwarded-For` layout and the balancer and private address ranges
+  on Render, and so the right `TRUSTED_PROXY_IPS` value.
+- Whether a client can reach Render's balancer without Cloudflare.
+- Whether a custom domain adds a hop.
+- That `PORT=8000` matches the port `fromService ... hostport` reports.
+- That Render accepts `render.yaml` as written.
+- That a free database keeps its data when upgraded.
+- WebSocket delivery time on Render and the free web service's cold start.
+- The production backend image built from the real `backend/Dockerfile`
+  with normal TLS (in this environment it was built from a copy that adds
+  the sandbox's CA).
+
+Still open from Phase 15: lowering `public-read` (600 per minute) once
+production trusts the proxy, and the proposals listed in
+[`PHASE15.md`](PHASE15.md#proposals-that-need-kevin).
+
+## Verification (final gate)
+
+> TODO (lead): fill every row from the final run on the merged head. Do not
+> copy numbers from earlier runs.
+
+| Check | Result |
+| --- | --- |
+| Backend pytest (`alembic upgrade head && alembic check && pytest -q --cov`) | TODO |
+| `ruff check`, `mypy` | TODO |
+| Script tests (`python3 -m unittest discover -s scripts -p 'test_*.py'`, includes `test_render_blueprint.py`) | TODO |
+| Migration round trip | TODO |
+| Engine perft (`pytest engine_tests --runslow`) | TODO |
+| Frontend (`tsc --noEmit`, `npm run test:coverage`) | TODO |
+| `npm run build` (writes `dist/licenses/THIRD_PARTY_LICENSES.txt`), `npm run size`, `npm run docs:links` | TODO |
+| Playwright on the e2e stack | TODO |
+| Network smokes and `delivery_smoke.py` (100 ms limit) | TODO |
+| Production images built and started (licence file served, `APP_ENV`, gzip, headers) | TODO |
+| `npm audit`, `pip-audit` (both locks), gitleaks | TODO |
+
+Not run: TODO (lead). Not run in this phase by design: a Render deploy.
+
+## Plugin use
+
+> TODO (lead): add the Phase 16 plugin table (Ponytail, Superpowers,
+> Impeccable, Unslop and others) with evidence paths. The README and this
+> file were written with Unslop's copy rules (no hype words, no unsupported
+> claims, every number linked to its record) and Ponytail's rules.
