@@ -107,7 +107,8 @@
 @media (max-width: 900px) { .practice-layout { gap: 24px; } }
 /* The narrowest phones let the board use 10px of the page margin on each side: 37px squares at 320px. */
 @media (max-width: 359px) { .practice-layout .chessboard { width: calc(100% + 20px); margin-inline: -10px; } }
-/* Phones: tighter spacing around the board keeps both clocks on a 375x667 screen during play. */
+/* Phones: tighter spacing around the board keeps both clocks inside a 375x667 CSS viewport during play
+   (with 5px to spare; mobile browser bars make the visible area shorter, so a real phone may still scroll). */
 @media (max-width: 479px) {
   .practice-heading { margin-bottom: 8px; }
   .board-toolbar { margin-bottom: 4px; }
