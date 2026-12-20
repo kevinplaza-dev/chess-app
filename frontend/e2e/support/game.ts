@@ -12,6 +12,24 @@ export const connected = (page: Page) => page.getByText("Connected", { exact: tr
 export const square = (page: Page, name: string) =>
   page.getByRole("group", { name: "Chessboard" }).locator(`[data-square="${name}"]`);
 
+/** Practice board: loads `fen` from the FEN field and waits until the board is ready. */
+export async function load(page: Page, fen: string) {
+  await page.locator("details").evaluate(node => { (node as HTMLDetailsElement).open = true; });
+  await page.getByLabel("FEN position").fill(fen);
+  await button(page, "Load position").click();
+  await page.waitForFunction(() =>
+    !document.querySelector('[aria-label="Chessboard"]')?.getAttribute("aria-busy")?.includes("true"));
+}
+
+/** Opens /practice and plays 1. Nf3, leaving Black to move. */
+export async function practiceAfterNf3(page: Page) {
+  await page.goto("/practice");
+  await page.getByRole("heading", { name: "White to move", exact: true }).waitFor();
+  await square(page, "g1").click();
+  await square(page, "f3").click();
+  await page.getByRole("heading", { name: "Black to move", exact: true }).waitFor();
+}
+
 /** Plays from→to on `page`, then waits until both pages show `side` to move. */
 export async function move(page: Page, other: Page, from: string, to: string, side: "White" | "Black") {
   await square(page, from).click();
