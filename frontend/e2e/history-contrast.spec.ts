@@ -32,15 +32,18 @@ test("history, import and replay contrast", async ({ base, newContext }, testInf
     };
     await register(context.request, base, "contrast");
 
-    // Hold one real request open to measure the otherwise fleeting loading state.
-    let release!: (route: Route) => void;
-    const pending = new Promise<Route>(resolve => { release = resolve; });
-    await page.route(/\/api\/v1\/history\?/, route => release(route), { times: 1 });
+    // Hold the real history requests open to measure the otherwise fleeting loading state.
+    // React StrictMode (dev server) runs the page's effect twice once the page mounts
+    // signed in, so there can be two requests; the page ignores the first one's answer.
+    const history = /\/api\/v1\/history\?/;
+    const held: Route[] = [];
+    await page.route(history, route => { held.push(route); });
     await page.goto("/history");
     await page.getByRole("status").filter({ hasText: /Loading your games/ }).waitFor();
     await expect(page.locator("html")).toHaveAttribute("data-theme", audit.theme);
     await audit.run(page, "loading");
-    await (await pending).continue();
+    for (const route of held) await route.continue();
+    await page.unroute(history);
     await page.getByRole("heading", { name: "No games here yet" }).waitFor();
     const open = page.getByRole("link", { name: "Import PGN", exact: true });
     await open.focus();
