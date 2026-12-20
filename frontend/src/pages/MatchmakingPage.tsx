@@ -4,17 +4,8 @@ import { z } from "zod";
 import { useAuth } from "../auth/AuthProvider";
 import { errorMessage, type AuthSession } from "../auth/session";
 import { SessionStatus } from "../components/SessionStatus";
-import type { User } from "../types/api";
+import { timeControlSchema, timeControls, type TimeControl, type User } from "../types/api";
 
-const timeControlSchema = z.enum(["1+0", "3+2", "5+0", "10+0", "15+10"]);
-type TimeControl = z.infer<typeof timeControlSchema>;
-export const timeControls: Record<TimeControl, { label: string; speed: User["ratings"][number]["speed"] }> = {
-  "1+0": { label: "Bullet · 1 minute", speed: "bullet" },
-  "3+2": { label: "Blitz · 3 minutes + 2 seconds per move", speed: "blitz" },
-  "5+0": { label: "Blitz · 5 minutes", speed: "blitz" },
-  "10+0": { label: "Rapid · 10 minutes", speed: "rapid" },
-  "15+10": { label: "Rapid · 15 minutes + 10 seconds per move", speed: "rapid" },
-};
 const queueSchema = z.discriminatedUnion("state", [
   z.object({ state: z.literal("idle") }),
   z.object({ state: z.literal("queued"), ticket_id: z.uuid(), time_control: timeControlSchema }),

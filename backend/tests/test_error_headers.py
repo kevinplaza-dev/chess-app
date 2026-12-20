@@ -1,5 +1,6 @@
 """Security headers on error responses when the API is reached directly, without nginx."""
 
+from collections.abc import Mapping
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
@@ -52,9 +53,9 @@ def failing_app(**settings: Any) -> FastAPI:
     return application
 
 
-def assert_headers(response_headers: dict[str, str] | object, expected: dict[str, str]) -> None:
+def assert_headers(response_headers: Mapping[str, str], expected: dict[str, str]) -> None:
     for name, value in expected.items():
-        assert response_headers[name] == value, name  # type: ignore[index]
+        assert response_headers[name] == value, name
 
 
 @pytest.mark.parametrize(("settings", "origin"), [({}, ORIGIN), (PRODUCTION, PRODUCTION_ORIGIN)])

@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { z } from "zod";
-import { useAuth } from "../../auth/AuthProvider";
-import { errorMessage } from "../../auth/session";
-import { timeControls } from "../MatchmakingPage";
-import { levelSchema } from "../../types/api";
+import { useAuth } from "../auth/AuthProvider";
+import { errorMessage } from "../auth/session";
+import { levelSchema, timeControls } from "../types/api";
 
 export const difficulties = { 1: "Easy", 2: "Medium", 3: "Hard" };
 const colorSchema = z.enum(["w", "b"]);
