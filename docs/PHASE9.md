@@ -68,9 +68,11 @@ comments, percent escape lines, numeric annotation glyphs, and nested
 variations are accepted. Only the main line and headers are saved. Comments,
 annotation glyphs and variations are discarded, as the import form explains.
 This is a game replay feature, not a lossless analysis-tree editor.
+A paste with no headers, moves or result (for example only a comment) is
+rejected. Tag values may not contain tabs.
 
 Custom starts use FEN/SetUp tags, including Black to move and non-one move
-numbers. Exports supply the seven standard roster headers and SetUp/FEN when
+numbers. Lichess's `[Variant "From Position"]` tag is accepted as standard chess. Exports supply the seven standard roster headers and SetUp/FEN when
 needed. Header and movetext results must agree; a stated final result cannot
 contradict an automatic engine ending. `*` represents an unknown/unfinished
 result. Results such as resignation or agreement need not be a board checkmate.

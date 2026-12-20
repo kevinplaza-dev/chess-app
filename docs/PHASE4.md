@@ -159,5 +159,6 @@ UI with drag-and-drop and legal-move highlighting, is next.
 
 Counts above are the Phase 4 snapshot. Later phases added `test_notation.py`,
 `test_pgn.py`, `test_copy.py` and `test_search.py`; in Phase 13 the routine run
-is `406 passed, 9 skipped` and `--runslow` runs 415 cases. The perft references
+is `406 passed, 9 skipped` and `--runslow` runs 415 cases. After the Phase 9
+PGN review fixes (Dec 2026) it is `410 passed, 9 skipped` and 419 cases. The perft references
 and the nine slow cases are unchanged. Strict mypy now also checks `engine_tests`.
