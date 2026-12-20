@@ -69,7 +69,7 @@ it("requests a fresh ticket after a dropped connection", async () => {
   renderGame();
   await act(async () => { await Promise.resolve(); });
   expect(sockets).toHaveLength(1);
-  sockets[0]?.close();
+  sockets[0]?.drop();
   await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
   expect(sockets).toHaveLength(2);
   expect(authorized).toHaveBeenCalledTimes(2);

@@ -112,7 +112,7 @@ it("keeps retrying after a server error on the ticket request", async () => {
 it("stops reconnecting and explains when the server rejects the connection (1008)", async () => {
   const ws = await renderGame();
   vi.useFakeTimers();
-  ws.close(1008);
+  ws.drop(1008);
   expect(screen.getByRole("alert")).toHaveTextContent("Connection rejected. Reload to retry.");
   expect(screen.getByText("Disconnected")).toBeVisible();
   expect(within(screen.getByRole("group", { name: "Game actions" })).getByText("Disconnected. Actions are unavailable.")).toBeVisible();
@@ -292,7 +292,7 @@ it("omits the return path on the sign-in link for an invalid room id", async () 
 it("explains too many open tabs when the server refuses the socket with 1013", async () => {
   const ws = await renderGame();
   vi.useFakeTimers();
-  ws.close(1013);
+  ws.drop(1013);
   expect(screen.getByRole("alert")).toHaveTextContent("Too many game tabs are open, or the server is busy. Close another game tab; retrying…");
   await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
   expect(sockets).toHaveLength(2);
@@ -413,7 +413,7 @@ it("acks a pending message found in the reconnect history", async () => {
   await userEvent.type(input, "still there?{Enter}");
   const requestId = chatFrames(ws)[0]!.request_id;
   vi.useFakeTimers();
-  ws.close();
+  ws.drop();
   await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
   const next = sockets[1]!;
   next.open();
