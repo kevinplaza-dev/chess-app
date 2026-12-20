@@ -286,7 +286,7 @@ it("shows a loading status, hides pagination until data arrives, and links to im
 it.each([
   [new ApiError(0, "Could not reach the server. Check your connection and try again."), "Could not reach the server."],
   [new ApiError(503, "History is temporarily unavailable."), "History is temporarily unavailable."],
-  ["not an error object", "Something went wrong. Please try again."],
+  ["not an error object", "Something went wrong. Try again."],
 ])("shows history API failures (%s) as an alert without pagination", async (failure, message) => {
   authorized.mockRejectedValueOnce(failure);
   page("/history");

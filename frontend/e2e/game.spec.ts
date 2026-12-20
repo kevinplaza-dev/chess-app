@@ -38,7 +38,7 @@ test("timed room between two accounts", async ({ players }) => {
 async function signInFromRoom(page: Page, room: string, email: string, password: string) {
   await page.goto(room);
   await page.getByRole("link", { name: "Sign in to play" }).click();
-  await heading(page, "Welcome back.").waitFor();
+  await heading(page, "Sign in").waitFor();
   await page.getByLabel("Email address").fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
   await button(page, "Sign in").click();
@@ -66,7 +66,7 @@ test("registering from a room link returns to that room", async ({ players, newC
   await page.goto(room);
   await page.getByRole("link", { name: "Sign in to play" }).click();
   await page.getByRole("main").getByRole("link", { name: "Create account" }).click();
-  await heading(page, "Take your seat.").waitFor();
+  await heading(page, "Create account").waitFor();
   const username = `new_${randomBytes(6).toString("hex")}`;
   await page.getByLabel("Username").fill(username);
   await page.getByLabel("Email address").fill(`${username}@example.com`);

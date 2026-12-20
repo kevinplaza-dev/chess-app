@@ -1,4 +1,4 @@
-import { ArrowRight, Eye, EyeSlash, WarningCircle } from "@phosphor-icons/react";
+import { Eye, EyeSlash, WarningCircle } from "@phosphor-icons/react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { ApiError, type AuthField, type FieldErrors } from "../api/client";
@@ -53,7 +53,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
     const fields: FieldErrors = {};
     const emailInput = form.current?.querySelector<HTMLInputElement>("#email");
     if (registering && !/^[a-z0-9_]{3,24}$/.test(username.trim().toLowerCase())) {
-      fields.username = "Use 3-24 letters, numbers, or underscores.";
+      fields.username = "Use 3–24 letters, numbers or underscores.";
     }
     if (!email.trim() || email.trim().length > 254 || emailInput?.validity.typeMismatch) {
       fields.email = "Enter a valid email address.";
@@ -101,8 +101,8 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
   return <div className="auth-layout page-width">
     <section className="auth-panel" aria-labelledby="auth-heading">
       <div className="auth-intro">
-        <h1 id="auth-heading" tabIndex={-1}>{registering ? "Take your seat." : "Welcome back."}</h1>
-        <p>{registering ? "Create your Chess Room account." : "Sign in to your Chess Room account."}</p>
+        <h1 id="auth-heading" tabIndex={-1}>{registering ? "Create account" : "Sign in"}</h1>
+        {registering && <p>Your username is public: it shows on the leaderboard, your profile and in games.</p>}
       </div>
       <form ref={form} className="auth-form" noValidate aria-busy={busy}
         onSubmit={(event) => { void submit(event); }}>
@@ -117,7 +117,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
             aria-describedby={describedBy("username", "username-hint")}
             aria-invalid={Boolean(error?.fields.username)} disabled={busy} spellCheck={false}
             autoCapitalize="none" />
-          <p id="username-hint" className="field-hint">3-24 letters, numbers, or underscores.</p>
+          <p id="username-hint" className="field-hint">3–24 letters, numbers or underscores.</p>
           {error?.fields.username && <p id="username-error" className="field-error">{error.fields.username}</p>}
         </div>}
         <div className="field-group">
@@ -148,12 +148,11 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           {error?.fields.password && <p id="password-error" className="field-error">{error.fields.password}</p>}
         </div>
         <button className="button-primary submit-button" type="submit" disabled={busy}>
-          {busy ? registering ? "Creating account..." : "Signing in..." : registering ? "Create account" : "Sign in"}
-          {!busy && <ArrowRight size={18} aria-hidden="true" />}
+          {busy ? registering ? "Creating account…" : "Signing in…" : registering ? "Create account" : "Sign in"}
         </button>
       </form>
       <p className="auth-switch">
-        {registering ? "Already have an account? " : "New to Chess Room? "}
+        {registering ? "Already registered? " : "No account yet? "}
         <Link className="text-link" to={registering ? "/login" : "/register"} state={locationState}>
           {registering ? "Sign in" : "Create account"}
         </Link>

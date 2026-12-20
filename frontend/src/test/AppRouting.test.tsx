@@ -12,19 +12,19 @@ beforeEach(() => { vi.stubGlobal("BroadcastChannel", undefined); });
 it("shows a focused not-found page for unknown addresses with a way back", async () => {
   mockServer({ signedIn: false });
   renderApp("/no/such/page");
-  const heading = await screen.findByRole("heading", { name: "That page isn't on the board." });
+  const heading = await screen.findByRole("heading", { name: "Page not found" });
   await waitFor(() => expect(heading).toHaveFocus());
   expect(document.title).toBe("Page not found | Chess Room");
-  await userEvent.click(screen.getByRole("link", { name: "Back to the room" }));
-  expect(await screen.findByRole("heading", { name: /Your next move/ })).toBeVisible();
-  expect(document.title).toBe("Welcome | Chess Room");
+  await userEvent.click(screen.getByRole("link", { name: "Go to the home page" }));
+  expect(await screen.findByRole("heading", { name: "Find a game at your rating" })).toBeVisible();
+  expect(document.title).toBe("Chess Room");
 });
 
 it("restores a signed-in session on load and shows the member navigation", async () => {
   mockServer({ signedIn: true });
   renderApp("/");
-  expect(await screen.findByRole("heading", { name: "Welcome, kevin." })).toBeVisible();
-  expect(document.title).toBe("Your account | Chess Room");
+  expect(await screen.findByRole("heading", { name: "Welcome, kevin" })).toBeVisible();
+  expect(document.title).toBe("Home | Chess Room");
   expect(nav().getByRole("link", { name: "History" })).toHaveAttribute("href", "/history");
   expect(account().getByRole("link", { name: "@kevin" })).toHaveAttribute("href", "/players/kevin");
   expect(account().getByRole("button", { name: "Sign out" })).toBeEnabled();
@@ -36,13 +36,13 @@ it("restores a signed-in session on load and shows the member navigation", async
 it("shows guest navigation and hides the link to the page you are already on", async () => {
   mockServer({ signedIn: false });
   renderApp("/login");
-  expect(await screen.findByRole("heading", { name: "Welcome back." })).toBeVisible();
+  expect(await screen.findByRole("heading", { level: 1, name: "Sign in" })).toBeVisible();
   expect(account().queryByRole("link", { name: "Sign in" })).toBeNull();
   expect(account().getByRole("link", { name: "Create account" })).toHaveAttribute("href", "/register");
   expect(nav().queryByRole("link", { name: "History" })).toBeNull();
   expect(account().queryByRole("button", { name: "Sign out" })).toBeNull();
   await userEvent.click(account().getByRole("link", { name: "Create account" }));
-  await screen.findByRole("heading", { name: "Take your seat." });
+  await screen.findByRole("heading", { level: 1, name: "Create account" });
   expect(account().getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
   expect(account().queryByRole("link", { name: "Create account" })).toBeNull();
 });
@@ -52,12 +52,12 @@ it("renders no account links while the session is still being checked", async ()
   const refresh = deferred<Response>();
   mockServer({ signedIn: false, refresh: () => refresh.promise });
   renderApp("/");
-  expect(screen.getByRole("status")).toHaveTextContent("Checking your session...");
-  expect(screen.queryByRole("navigation", { name: "Account" })).toBeNull();
+  expect(screen.getByRole("status")).toHaveTextContent("Loading your account…");
+  expect(account().getAllByRole("link").map(link => link.getAttribute("href"))).toEqual(["/appearance"]);
   expect(screen.queryByRole("link", { name: "Sign in" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
   await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).endsWith("/refresh"))).toBe(true));
-  refresh.resolve(json({ detail: "Please sign in again." }, 401));
+  refresh.resolve(json({ detail: "Sign in again." }, 401));
   expect(within(await screen.findByRole("navigation", { name: "Account" })).getByRole("link", { name: "Sign in" })).toBeVisible();
 });
 
@@ -80,37 +80,37 @@ it("offers a retry when the server is unreachable during session restore", async
   });
   renderApp("/");
   expect(await screen.findByRole("alert")).toHaveTextContent("Could not reach the server.");
-  expect(document.title).toBe("Welcome | Chess Room");
+  expect(document.title).toBe("Chess Room");
   await userEvent.click(screen.getByRole("button", { name: "Try again" }));
-  expect(await screen.findByRole("heading", { name: "Welcome, kevin." })).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "Welcome, kevin" })).toBeVisible();
 });
 
 it("treats a 5xx refresh failure as a session error rather than signing out", async () => {
   mockServer({ signedIn: true, refresh: () => json({ detail: "Database unavailable" }, 503) });
   renderApp("/");
-  expect(await screen.findByRole("heading", { name: "We couldn't check your session." })).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "We couldn't load your account" })).toBeVisible();
   expect(screen.getByRole("alert")).toHaveTextContent("Database unavailable");
 });
 
 it("keeps the user signed in and explains why when signing out fails", async () => {
   mockServer({ signedIn: true, extra: path => path.endsWith("/logout") ? json({ detail: "Sign-out failed. Try again." }, 500) : undefined });
   renderApp("/");
-  await screen.findByRole("heading", { name: "Welcome, kevin." });
+  await screen.findByRole("heading", { name: "Welcome, kevin" });
   await userEvent.click(account().getByRole("button", { name: "Sign out" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Sign-out failed. Try again.");
   expect(account().getByRole("button", { name: "Sign out" })).toBeEnabled();
-  expect(screen.getByRole("heading", { name: "Welcome, kevin." })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Welcome, kevin" })).toBeVisible();
 });
 
 it("disables the sign-out button while the request is pending", async () => {
   const logout = deferred<Response>();
   mockServer({ signedIn: true, extra: path => path.endsWith("/logout") ? logout.promise : undefined });
   renderApp("/");
-  await screen.findByRole("heading", { name: "Welcome, kevin." });
+  await screen.findByRole("heading", { name: "Welcome, kevin" });
   await userEvent.click(account().getByRole("button", { name: "Sign out" }));
-  expect(account().getByRole("button", { name: "Signing out..." })).toBeDisabled();
+  expect(account().getByRole("button", { name: "Signing out…" })).toBeDisabled();
   logout.resolve(json({ message: "Signed out" }));
-  expect(await screen.findByRole("heading", { name: /Your next move/ })).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "Find a game at your rating" })).toBeVisible();
 });
 
 it.each([
@@ -132,7 +132,7 @@ it.each([
 it("provides a skip link to the main content", async () => {
   mockServer({ signedIn: false });
   renderApp("/");
-  await screen.findByRole("heading", { name: /Your next move/ });
+  await screen.findByRole("heading", { name: "Find a game at your rating" });
   expect(screen.getByRole("link", { name: "Skip to content" })).toHaveAttribute("href", "#main-content");
   expect(screen.getByRole("main")).toHaveAttribute("id", "main-content");
 });
@@ -150,7 +150,7 @@ it.each([
   if (switchLink) {
     await userEvent.click((where === "main" ? within(screen.getByRole("main")) : account()).getByRole("link", { name: switchLink }));
     if (submit === "Sign in") {
-      await screen.findByRole("heading", { name: "Take your seat." });
+      await screen.findByRole("heading", { level: 1, name: "Create account" });
       await userEvent.click(account().getByRole("link", { name: "Sign in" })); // back to /login from /register's header
     } else await userEvent.type(await screen.findByLabelText(/username/i), "kevin");
   }

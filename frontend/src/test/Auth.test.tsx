@@ -14,7 +14,7 @@ it("registers an account and renders the authenticated dashboard", async () => {
   await user.type(screen.getByLabelText("Email address"), "kevin@example.com");
   await user.type(screen.getByLabelText("Password"), "a safe passphrase");
   await user.click(screen.getByRole("button", { name: "Create account" }));
-  expect(await screen.findByRole("heading", { name: "Welcome, kevin." })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Welcome, kevin" })).toBeInTheDocument();
   expect(screen.getAllByText("1200")).toHaveLength(3);
   const registration = fetchMock.mock.calls.find(([path]) => String(path).endsWith("/register"));
   expect(registration?.[1]?.credentials).toBe("same-origin");
@@ -44,7 +44,7 @@ it("shows invalid credentials and keeps the user on the login page", async () =>
   await user.type(screen.getByLabelText("Password"), "incorrect password");
   await user.click(screen.getByRole("button", { name: "Sign in" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Incorrect email or password.");
-  expect(screen.getByRole("heading", { name: "Welcome back." })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { level: 1, name: "Sign in" })).toBeInTheDocument();
 });
 
 it("toggles password visibility without submitting the form", async () => {
@@ -66,8 +66,8 @@ it("signs out through the server and returns to the public homepage", async () =
   await user.type(screen.getByLabelText("Password"), "a safe passphrase");
   await user.click(screen.getByRole("button", { name: "Sign in" }));
   await user.click(await screen.findByRole("button", { name: "Sign out" }));
-  await waitFor(() => expect(screen.queryByText("Welcome, kevin.")).not.toBeInTheDocument());
-  expect(screen.getByRole("heading", { name: /Your next move/ })).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByText("Welcome, kevin")).not.toBeInTheDocument());
+  expect(screen.getByRole("heading", { name: "Find a game at your rating" })).toBeInTheDocument();
 });
 
 it("describes invalid fields and focuses the first one without submitting", async () => {
@@ -108,11 +108,11 @@ it("disables the form while a login is pending", async () => {
   fetchMock.mockImplementation(async (input) => String(input).endsWith("/csrf")
     ? json({ csrf_token: "test-csrf" }) : delayed.promise);
   await user.click(screen.getByRole("button", { name: "Sign in" }));
-  expect(screen.getByRole("button", { name: "Signing in..." })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Signing in…" })).toBeDisabled();
   expect(screen.getByLabelText("Password")).toBeDisabled();
   expect(screen.getByRole("button", { name: "Show password" })).toBeDisabled();
   delayed.resolve(json(authResult));
-  expect(await screen.findByRole("heading", { name: "Welcome, kevin." })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Welcome, kevin" })).toBeInTheDocument();
 });
 
 it("moves focus to the heading after keyboard navigation between auth pages", async () => {
@@ -125,7 +125,7 @@ it("moves focus to the heading after keyboard navigation between auth pages", as
   if (!link) throw new Error("Missing registration link");
   link.focus();
   await user.keyboard("{Enter}");
-  const heading = await screen.findByRole("heading", { name: "Take your seat." });
+  const heading = await screen.findByRole("heading", { level: 1, name: "Create account" });
   expect(heading).toHaveFocus();
   expect(document.title).toBe("Create account | Chess Room");
 });

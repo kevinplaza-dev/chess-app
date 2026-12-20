@@ -318,7 +318,7 @@ describe("Layout", () => {
     render(<MemoryRouter initialEntries={["/appearance"]}><AppearanceProvider><Routes>
       <Route element={<Layout />}><Route path="/appearance" element={<AppearancePage />} /><Route path="/" element={<h1>Home</h1>} /></Route>
     </Routes></AppearanceProvider></MemoryRouter>);
-    const nav = screen.getByRole("navigation", { name: "Main navigation" });
+    const nav = screen.getByRole("navigation", { name: "Account" });
     const link = within(nav).getByRole("link", { name: "Appearance" });
     expect(link).toHaveAttribute("href", "/appearance");
     expect(link).toHaveAttribute("aria-current", "page");

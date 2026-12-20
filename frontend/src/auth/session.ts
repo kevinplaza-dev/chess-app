@@ -132,7 +132,7 @@ export class AuthSession {
 
   /** The token as it stands now. A concurrent request may have cleared it: fail here, never send an empty Bearer. */
   private currentToken(): string {
-    if (!this.accessToken) throw new ApiError(401, "Please sign in again.");
+    if (!this.accessToken) throw new ApiError(401, "Sign in again.");
     return this.accessToken;
   }
 
@@ -190,7 +190,7 @@ export class AuthSession {
 }
 
 export function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : "Something went wrong. Please try again.";
+  return error instanceof Error ? error.message : "Something went wrong. Try again.";
 }
 
 export const defaultSession = new AuthSession();

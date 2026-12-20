@@ -151,7 +151,7 @@ describe("authentication session", () => {
     await expect(session.authorized("/first", userSchema)).rejects.toMatchObject({ status: 401 });
     expect(session.getSnapshot().status).toBe("anonymous");
     delayed.resolve(json({ detail: "Expired" }, 401));
-    await expect(second).rejects.toMatchObject({ status: 401, message: "Please sign in again." });
+    await expect(second).rejects.toMatchObject({ status: 401, message: "Sign in again." });
     const authHeaders = fetchMock.mock.calls.map(([, options]) => new Headers(options?.headers).get("Authorization"));
     expect(authHeaders).not.toContain("Bearer ");
     expect(fetchMock.mock.calls.filter(([path]) => String(path).endsWith("/second"))).toHaveLength(1);

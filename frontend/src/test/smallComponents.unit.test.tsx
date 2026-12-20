@@ -128,10 +128,10 @@ describe("Piece and artwork", () => {
     expect(container.querySelector("svg")).toBeNull();
   });
 
-  it("hides the decorative artwork and drops the caption when compact", () => {
+  it("hides the decorative artwork, has no caption and marks the compact size", () => {
     const { container, rerender } = render(<ChessArtwork />);
     expect(container.querySelector("figure")).toHaveAttribute("aria-hidden", "true");
-    expect(container.querySelector("figcaption")).toHaveTextContent(/A little space\s*to think\./);
+    expect(container.querySelector("figcaption")).toBeNull();
     rerender(<ChessArtwork compact />);
     expect(container.querySelector("figure")).toHaveClass("chess-artwork-compact");
     expect(container.querySelector("figcaption")).toBeNull();

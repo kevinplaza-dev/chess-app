@@ -4,7 +4,7 @@ import { expect, expectNoHorizontalOverflow, register, screenshot, test } from "
 // The site header at phone, tablet and desktop widths (two rows below 1100px, styles.css), signed in (with the longest, widest
 // username the server allows) and signed out: at most two rows on phones and tablets, one on
 // desktop, every destination on screen, no horizontal scrolling and no target under 24x24 CSS px
-// (WCAG 2.5.8). Checked on an ordinary page and on a board page, whose header is shorter, and with
+// (WCAG 2.5.8). Checked on an ordinary page and on a board page (same 64px desktop header), and with
 // enlarged text (a browser or OS text-size setting), where the header must reflow instead of overlapping.
 test.use({ reducedMotion: "reduce" });
 
@@ -70,9 +70,10 @@ test("compact header on phones, tablets and desktop", async ({ page, context, ba
     const nav = page.getByRole("navigation", { name: "Main navigation" });
     const accountNav = page.getByRole("navigation", { name: "Account" });
     await accountNav.getByRole("button", { name: "Sign out" }).waitFor();
-    for (const name of ["Practice", "Play", "Leaderboard", "Appearance", "History"]) {
+    for (const name of ["Practice", "Play", "Leaderboard", "History"]) {
       await expect(nav.getByRole("link", { name, exact: true }), `${name} link`).toBeVisible();
     }
+    await expect(accountNav.getByRole("link", { name: "Appearance", exact: true }), "Appearance link").toBeVisible();
     await expect(accountNav.getByRole("link", { name: `@${account.username}`, exact: true }), "profile link").toBeVisible();
     await check(page, `signed in, ${label}`, [...phones, ...tablets], 2);
     await check(page, `signed in, ${label}`, desktops, 1);
