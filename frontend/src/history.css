@@ -4,6 +4,7 @@
 .history-heading p, .history-intro { color: var(--muted); margin-top: 12px; max-width: 65ch; }
 .history-filter { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 24px; }
 .history-filter .field { width: auto; min-height: 44px; padding: 8px 12px; }
+.history-filter label, .pgn-form label { font-size: .85rem; font-weight: 650; }
 .history-filter p { color: var(--muted); font-size: .8rem; }
 .history-table-wrap { overflow-x: auto; }
 .history-table { width: 100%; border-collapse: collapse; font-size: .85rem; font-variant-numeric: tabular-nums; }
