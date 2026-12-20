@@ -17,7 +17,7 @@ test("rated game, leaderboard, profiles and avatars", async ({ base, players }, 
   const [white, black, viewer] = [w.page, b.page, all.viewer.page];
   const [whiteName, blackName] = [w.account.username, b.account.username];
   const gameId = new URL(white.url()).pathname.split("/").at(-1);
-  const navAvatar = (page: Page) => page.getByRole("navigation", { name: "Main navigation" }).locator(".nav-profile .avatar");
+  const navAvatar = (page: Page) => page.getByRole("navigation", { name: "Account" }).locator(".nav-profile .avatar");
   const layout = (page: Page, stage: string) => checkLayouts(page, testInfo, stage, sizes);
 
   // 2. Both move (so the game counts), then White resigns: a rated result.

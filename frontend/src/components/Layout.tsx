@@ -54,23 +54,21 @@ export function Layout() {
             <Palette size={20} weight="bold" aria-hidden="true" /><span className="nav-appearance-label">Appearance</span>
           </Link>
           {status === "authenticated" && user && <Link className="nav-link" to="/history">History</Link>}
-          {/* Account links share the brand's row on narrow screens (styles.css). */}
-          <div className="nav-account">
-            {status === "authenticated" && user ? <>
-              <Link className="nav-link nav-profile" to={`/players/${user.username}`}
-                aria-current={pathname === `/players/${user.username}` ? "page" : undefined}>
-                <Avatar username={user.username} avatarKey={user.avatar_key} size="sm" decorative />
-                <span className="nav-username">@{user.username}</span>
-              </Link>
-              <button className="button-quiet" onClick={() => { void logout(); }} disabled={busy}>
-                {busy ? "Signing out..." : "Sign out"}
-              </button>
-            </> : status === "anonymous" ? <>
-              {pathname !== "/login" && <Link className="nav-link" to="/login" state={authState}>Sign in</Link>}
-              {pathname !== "/register" && <Link className="button-quiet nav-register" to="/register" state={authState}>Create account</Link>}
-            </> : null}
-          </div>
         </nav>
+        {/* After the main links in DOM and tab order; on narrow screens it sits on the brand's row (styles.css). */}
+        {status === "authenticated" && user ? <nav aria-label="Account" className="nav-account">
+          <Link className="nav-link nav-profile" to={`/players/${user.username}`}
+            aria-current={pathname === `/players/${user.username}` ? "page" : undefined}>
+            <Avatar username={user.username} avatarKey={user.avatar_key} size="sm" decorative />
+            <span className="nav-username">@{user.username}</span>
+          </Link>
+          <button className="button-quiet" onClick={() => { void logout(); }} disabled={busy}>
+            {busy ? "Signing out..." : "Sign out"}
+          </button>
+        </nav> : status === "anonymous" ? <nav aria-label="Account" className="nav-account">
+          {pathname !== "/login" && <Link className="nav-link" to="/login" state={authState}>Sign in</Link>}
+          {pathname !== "/register" && <Link className="button-quiet nav-register" to="/register" state={authState}>Create account</Link>}
+        </nav> : null}
       </div>
     </header>
     {error && <p className="error-banner page-width logout-error" role="alert">{error}</p>}

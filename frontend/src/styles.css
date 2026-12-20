@@ -88,8 +88,8 @@
 .app-shell { display: flex; min-height: 100dvh; flex-direction: column; }
 .page-width { width: min(1200px, calc(100% - 80px)); margin-inline: auto; }
 .site-header { border-bottom: 1px solid var(--line); }
-.header-inner { display: flex; min-height: 80px; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 24px; }
-.brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 750; font-size: 1.1rem; letter-spacing: -.035em; white-space: nowrap; }
+.header-inner { display: flex; min-height: 80px; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 28px; }
+.brand { display: inline-flex; margin-inline-end: auto; align-items: center; gap: 10px; font-weight: 750; font-size: 1.1rem; letter-spacing: -.035em; white-space: nowrap; }
 .brand-mark { display: flex; width: 37px; height: 37px; align-items: center; justify-content: center; border-radius: 10px; color: var(--on-accent); background: var(--accent); }
 .brand-period { color: var(--accent); }
 .main-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0 28px; font-size: .85rem; }
@@ -100,7 +100,7 @@
 .nav-username { max-width: 240px; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
 .nav-profile { display: inline-flex; min-width: 0; align-items: center; gap: 8px; padding-block: 12px; }
 .nav-profile .nav-username { color: inherit; font-weight: 600; }
-.nav-account { display: flex; min-width: 0; align-items: center; gap: 0 28px; }
+.nav-account { display: flex; min-width: 0; align-items: center; gap: 0 28px; font-size: .85rem; }
 .nav-link:hover, .text-link:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 5px; }
 .player-link { text-decoration: underline; text-underline-offset: 4px; }
 .player-link:hover { color: var(--accent); }
@@ -204,14 +204,15 @@ main { flex: 1; }
 }
 
 /* Below 1100px the header has two rows: the brand with the account links (or Sign in) on the right,
-   then the main links. Above it, everything shares one row. */
+   then the main links (flex order; DOM and tab order stay brand, main, account). Large text wraps
+   instead of overlapping. Above it, everything shares one row. */
 @media (max-width: 1099px) {
-  .header-inner { position: relative; display: grid; justify-items: start; min-height: 0; padding-top: 10px; }
+  .header-inner { min-height: 0; padding-top: 10px; gap: 0 4px; }
   .brand { min-height: 44px; }
-  .main-nav { flex-wrap: nowrap; gap: 0 12px; margin-inline-start: -8px; }
+  .main-nav { order: 1; flex-basis: 100%; gap: 0 12px; margin-inline-start: -8px; }
   .nav-link { padding: 12px 8px; white-space: nowrap; }
   .nav-leaderboard, .nav-appearance, .nav-profile { min-width: 44px; justify-content: center; }
-  .nav-account { position: absolute; top: 10px; right: 0; height: 44px; gap: 0 8px; }
+  .nav-account { margin-inline-start: auto; gap: 0 8px; }
   .nav-account .nav-link { padding-block: 0; min-height: 44px; display: inline-flex; align-items: center; }
   .nav-account .button-quiet { padding-inline: 14px; }
 }
