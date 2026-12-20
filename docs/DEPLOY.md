@@ -106,10 +106,14 @@ Open each service's **Logs**.
    (for example a CORS origin that is not `https://`) stops it here with a
    message naming the field.
 3. `chess-web`: nginx starts; the health check (`/`) turns the service
-   live. nginx starts even if `chess-api` is not up yet (all three
-   resources are created at once): it logs `chess-api-xxxx could not be
-   resolved` and answers `502` on `/api/` until the name resolves, then
-   recovers by itself within about 10 s.
+   live. If `/etc/resolv.conf` has a search domain and the nameserver does
+   not answer the bare API name, the first lines include
+   `16-api-upstream-fqdn.envsh: API_UPSTREAM=chess-api-xxxx.<domain>:8000`
+   (see "After a `chess-api` deploy" below). nginx starts even if
+   `chess-api` is not up yet (all three resources are created at once): it
+   logs `... could not be resolved` and answers `502` on `/api/` until the
+   name resolves, then recovers by itself within about 10 s (locally
+   verified in Docker; on Render **UNCONFIRMED**).
 
 The health check only proves nginx is up. It cannot see the API (private
 services take no HTTP health check), so a live `chess-web` with a broken
@@ -134,23 +138,45 @@ curl -s -o /dev/null -w '%{http_code}\n' "$SITE/api/v1/leaderboard"
 ### After a `chess-api` deploy
 
 A `chess-api` deploy (a push, an environment change, a rollback) starts a
-new instance, whose private address "can change between deploys"
-([private network](https://render.com/docs/private-network)). Render keeps
-the old instance serving until the new one is up, and sends it `SIGTERM`
-60 s later ([deploys](https://render.com/docs/deploys)).
+new instance. Render's docs say the private network "uses stable internal
+hostnames and IPs that dynamically map to individual instance addresses
+(which can change between deploys)"
+([private network](https://render.com/docs/private-network)), and ask for
+lookups that apply "necessary DNS configuration (such as rules defined in
+`/etc/resolv.conf`)". Render keeps the old instance serving until the new
+one is up, and sends it `SIGTERM` 60 s later
+([deploys](https://render.com/docs/deploys)).
 
-nginx looks `API_UPSTREAM` up again every 10 s (`resolver` from the
-container's `/etc/resolv.conf`, `server ... resolve` in
-`frontend/nginx.conf.template`), so it moves to the new address while the
-old instance still answers. Before this change it resolved the name once at
-start and kept the old address, answering `502` until `chess-web`
-restarted. Reproduced and fixed locally with
-`scripts/nginx_redeploy_check.sh` (Docker: a new API container under the
-same name, then the old one removed; `502` x3 before, `200` x3 after).
-Whether Render's DNS answers nginx the same way is **UNCONFIRMED**. If
-`/api/` still answers `502` a minute after a `chess-api` deploy while its
-logs look healthy, restart `chess-web` (**Manual Deploy** > **Deploy latest
-commit**) and report it.
+What nginx does with that, by environment:
+
+- **Locally verified (Docker, `scripts/nginx_redeploy_check.sh`, also run
+  in CI):** nginx looks `API_UPSTREAM` up again every 10 s (`resolver`
+  from the container's `/etc/resolv.conf`, `server ... resolve` in
+  `frontend/nginx.conf.template`), so it moves to a new API address. A
+  name resolved once at start (the image before the final review) kept the
+  old address and answered `502` until `chess-web` restarted. In a hard
+  cut-over with no overlap, nginx answered `502` for about 7 s and `200`
+  again within 10 s.
+- **Locally verified (Docker with `--dns-search` and `ndots:1`, where the
+  API answers only to its full name):** nginx's own resolver ignores
+  search domains, so the bare name Render's `hostport` gives
+  (`chess-api-xxxx:8000`) answered `502` on every `/api/` request.
+  `frontend/docker-entrypoint.d/16-api-upstream-fqdn.envsh` now appends
+  the first search domain when the nameserver does not answer the bare
+  name as it is, and the same check answers `200`. A Render community
+  thread reports this nginx failure on Render and the full-name fix
+  (<https://community.render.com/t/unable-to-resolve-private-service/2637>).
+- **UNCONFIRMED on Render:** whether `chess-web`'s `/etc/resolv.conf` has
+  a search domain, whether Render's DNS answers the bare name to nginx,
+  and whether the address behind the name changes on a deploy at all
+  ("stable ... IPs" suggests it may not; the Docker stale-address failure
+  may not happen on Render). Both cases work with the current image as far
+  as Docker can model them.
+
+If `/api/` answers `502` while `chess-api`'s logs look healthy, read the
+first lines of `chess-web`'s log for the `API_UPSTREAM` it used, then
+restart `chess-web` (**Manual Deploy** > **Deploy latest commit**) and
+report it.
 
 Every open game socket closes when the old instance stops (uvicorn sends
 close code `1012`, checked locally); browsers reconnect by themselves.
@@ -376,12 +402,12 @@ data gone.
 
 | Piece | What happens | Source / evidence |
 | --- | --- | --- |
-| `chess-web` health check | HTTP GET `/` (nginx returns `index.html`); must answer 2xx/3xx within 5 s. It does not reach the API on purpose: a failing API would otherwise restart nginx, which cannot fix it | [health checks](https://render.com/docs/health-checks): "Render considers a check successful if the instance accepts the attempted TCP connection within five seconds" |
-| `chess-api` health check | TCP only: "Private services only support default TCP checks." uvicorn opens its port after application startup, so the check passes once the app has started, **even if the database is down** (checked locally: `/health/live` 200, `/health/ready` 503) | [health checks](https://render.com/docs/health-checks); `migrations.txt` in the final-review evidence |
+| `chess-web` health check | HTTP GET `/` (nginx returns `index.html`); must answer 2xx/3xx within 5 s. It does not reach the API on purpose: a failing API would otherwise restart nginx, which cannot fix it | [health checks](https://render.com/docs/health-checks): "Render considers a check successful if the instance responds with a `2xx` or `3xx` status code within five seconds." |
+| `chess-api` health check | TCP only: "Private services only support default TCP checks." A TCP check succeeds "if the instance accepts the attempted TCP connection within five seconds". uvicorn opens its port after application startup, so the check passes once the app has started, **even if the database is down** (checked locally: `/health/live` 200, `/health/ready` 503) | [health checks](https://render.com/docs/health-checks); `migrations.txt` in the final-review evidence |
 | `/health/live`, `/health/ready` | Not used by Render. `/health/ready` runs `SELECT 1` with a 3 s timeout (503 on failure); Compose uses it for the `api` health check | `backend/app/main.py` |
 | Migrations | `preDeployCommand: alembic upgrade head` "executes on a separate instance from your running service", after the build and before the new instance starts. "If any command fails or times out, the entire deploy fails" and the service "continues running its most recent successful deploy". Timeout 30 min | [deploys](https://render.com/docs/deploys) |
 | Migration failure | Each run is one transaction (PostgreSQL DDL is transactional), so a failed migration leaves the schema as it was. Locally: a wrong password or an unreachable host makes `alembic upgrade head` exit 1 (so a bad `DATABASE_URL` stops the deploy before the API starts); a second run on a migrated database exits 0 and changes nothing | local Docker runs |
-| Old code, new schema | Zero-downtime deploys keep the old instance serving for about 60 s after the new one is up, against the already-migrated schema. All eight current migrations only add tables, columns and indexes on upgrade, so this is safe today. Keep future migrations additive (expand, deploy, then contract in a later deploy) | `backend/alembic/versions/` |
+| Old code, new schema | Zero-downtime deploys keep the old instance serving for about 60 s after the new one is up, against the already-migrated schema. Of the nine migrations, most only add tables, columns and indexes. The exceptions: 0003 runs `UPDATE games SET rated=false WHERE status='aborted'` before adding a check constraint, 0006 drops and recreates two check constraints (widened for the new columns and terminations), and 0009 drops `ix_rating_changes_user_id`, a duplicate that `ix_rating_changes_user_speed_created` covers and no code names. 0003 and 0006 are history (any deploy today runs 0008 code against them already applied); for the current release only 0009 runs, and the old code keeps working without that index, so this is safe today. Keep future migrations additive (expand, deploy, then contract in a later deploy) | `backend/alembic/versions/` |
 | Concurrent migrations | One instance and one pre-deploy run per deploy. Alembic takes no lock, so two deploys of `chess-api` running at once could race; do not start a second deploy while one is in progress | |
 
 ## Edge limits and connection handling
@@ -422,7 +448,8 @@ minute passes (the client keeps retrying with backoff).
 | `TRUSTED_PROXY_IPS` set from a wrong header shape | Clients could forge their address and dodge per-address limits | Step 7 says to stop if the log shape differs |
 | Cloudflare ranges change | A new edge range is keyed as the client | Recheck <https://www.cloudflare.com/ips/> when you change the setting |
 | `JWT_SECRET` leaked | Anyone can sign tokens | Rotate it (runbook below) |
-| Render's private DNS behaves differently from Docker's | nginx might keep an old API address | Section 3, "After a `chess-api` deploy" |
+| Render's private DNS behaves differently from Docker's | `/api/` answers `502` (bare name not resolved, or an old address kept) | The entrypoint expands a bare name with the search domain; check `curl $SITE/api/v1/leaderboard` right after the first apply and after each API deploy (section 3) |
+| `0.5c-512mb` is half a CPU, shared by the event loop and the two engine workers | While a computer game searches at Hard, live moves of other games slow down: locally with `docker update --cpus 0.5` on the API, 25 to 248 ms per live move (first search after start the slowest), above the 100 ms target; unthrottled, 35 to 40 ms | A 1-CPU plan measured 31 to 77 ms in the same test. Render's real CPU behaviour needs a live check (final review, engine evidence) |
 
 ## Runbook
 
@@ -463,7 +490,7 @@ TLS, Cloudflare and Render's balancer were not simulated.
 | Migrations run, re-run as a no-op, and exit 1 on a bad database URL | Yes | That `preDeployCommand` fails the deploy and keeps the old version (Render docs say so) |
 | API starts in production mode and serves through nginx | Yes | |
 | Empty `TRUSTED_PROXY_IPS` means `[]` | Yes (test and image) | |
-| nginx follows an API redeploy to a new address; starts before the API exists | Yes (`scripts/nginx_redeploy_check.sh`) | That Render's DNS behaves the same (TTL, `/etc/resolv.conf`) |
+| nginx follows an API redeploy to a new address; starts before the API exists; reaches an API whose bare name resolves only through a search domain | Yes, in Docker (`scripts/nginx_redeploy_check.sh`, a CI job) | **UNCONFIRMED**: Render's `/etc/resolv.conf`, whether its DNS answers a bare name to nginx's resolver, and whether the IP changes on deploy |
 | WebSocket upgrade (101), Origin check, first-frame token auth (bad token closes 4401), 8 KiB frame cap through nginx | Yes | `wss://` through Render's TLS |
 | Idle socket kept open past nginx's 75 s by the 15 s heartbeat | Yes (100 s) | Any idle timeout of Render's balancer (docs name none) |
 | Socket closes with 1012 on `SIGTERM` | Yes | Render's 60 s overlap and 30 s shutdown window |
@@ -478,8 +505,13 @@ TLS, Cloudflare and Render's balancer were not simulated.
 
 ## Still UNCONFIRMED until a real deploy
 
-- That Render's private DNS lets nginx re-resolve `chess-api` the way
-  Docker's does (section 3).
+- That Render's private DNS lets nginx resolve and re-resolve `chess-api`
+  the way the Docker model does: the `search` line of `chess-web`'s
+  `/etc/resolv.conf`, whether a bare name is answered as it is, and
+  whether the address changes on an API deploy (section 3). Simplest
+  check: `curl $SITE/api/v1/leaderboard` right after the first apply.
+- Live-move latency on `0.5c-512mb` while a Hard search runs (25 to
+  248 ms with a local 0.5 CPU limit; see "Operational risks").
 - That Render accepts `render.yaml` as written (spec page and JSON schema
   checked by reading; PyYAML parse in `scripts/test_render_blueprint.py`;
   Render's own validator not run).

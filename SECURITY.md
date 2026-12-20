@@ -330,6 +330,14 @@ as untrusted input (see [`docs/PHASE12.md`](docs/PHASE12.md) for details):
   guesses by anyone lock an email out of new sign-ins for up to 5 minutes,
   and 30 sign-in attempts a minute by anyone block every sign-in on the
   site (both reproduced in Phase 15).
+- **Socket opens are one site-wide budget until then.** While
+  `TRUSTED_PROXY_IPS=[]`, every socket open comes from nginx's address, so
+  the whole site gets 60 game and watch socket opens per minute and 8
+  unauthenticated handshakes at once (checked locally through nginx:
+  opens 1 to 60 accepted, 61 to 65 refused with 403). An API deploy closes
+  every socket at once (code 1012), so with more than about 60 open games
+  some reconnects are refused for up to a minute; the client retries with
+  backoff. Setting `TRUSTED_PROXY_IPS` ([deploy guide](docs/DEPLOY.md#7-confirm-the-proxy-chain-then-set-trusted_proxy_ips) step 7) fixes it.
 - **Trusting Cloudflare's ranges trusts Cloudflare Workers.** Anyone can
   run a Worker that fetches the site with a forged `X-Forwarded-For`;
   Cloudflare then appends the Worker's address, which is inside a trusted
