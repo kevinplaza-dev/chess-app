@@ -1,6 +1,7 @@
 """Edge cases of the player socket: handshakes, bad frames, request ids and late flags."""
 
 import json
+from contextlib import ExitStack
 from typing import Any
 from uuid import uuid4
 
@@ -72,6 +73,27 @@ def test_full_server_refuses_before_accepting(auth_client: TestClient) -> None:
         assert closed.value.code == 1013
     finally:
         del slots["filler"]
+    assert slots == {}
+
+
+def test_unauthenticated_sockets_are_capped_per_address(auth_client: TestClient) -> None:
+    game_id, white, _ = room(auth_client)
+    slots = auth_client.app.state.game_connections
+    with ExitStack() as stack:
+        for _ in range(8):
+            stack.enter_context(auth_client.websocket_connect(f"/api/v1/games/{game_id}/ws"))
+        for path in ("ws", "watch"):
+            with pytest.raises(WebSocketDisconnect) as closed:
+                with auth_client.websocket_connect(f"/api/v1/games/{game_id}/{path}") as ws:
+                    ws.receive_json()
+            assert closed.value.code == 1013, path
+        other = TestClient(
+            auth_client.app,
+            client=("198.51.100.20", 50000),
+            headers={"Origin": auth_client.headers["origin"]},
+        )
+        with connect(other, game_id, white) as ws:
+            assert frame(ws)["color"] == "w"
     assert slots == {}
 
 

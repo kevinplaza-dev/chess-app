@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import SecurityDep, SessionDep, UserDep, client_address, session_user
 from app.api.sockets import (
+    PENDING_SOCKETS,
     TOTAL_SOCKETS,
     USER_SOCKETS,
     cancel_tasks,
@@ -254,13 +255,14 @@ async def game_socket(ws: WebSocket, game_id: UUID) -> None:
         if ws.headers.get("origin") not in security.settings.cors_origins:
             await ws.close(code=1008)
             return
-        if sum(slots.values()) >= TOTAL_SOCKETS:
+        address = client_address(ws)
+        pending = f"pending:{address}"
+        if sum(slots.values()) >= TOTAL_SOCKETS or slots.get(pending, 0) >= PENDING_SOCKETS:
             await ws.close(code=1013)
             return
-        key = "pending"
+        key = pending
         claim_slot(slots, key)
         async with database.sessions() as session:
-            address = client_address(ws)
             await enforce_rate_limit(session, security.throttle_key("ws-open", address), 60, 60)
         await ws.accept()
         accepted = True
