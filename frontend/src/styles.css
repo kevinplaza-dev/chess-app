@@ -203,23 +203,21 @@ main { flex: 1; }
   .account-content { gap: 40px; grid-template-columns: minmax(0, 1fr) 290px; }
 }
 
-/* Signed in, the header has two rows below 1100px: the brand with the account links on the right,
-   then the main links. (Signed out, the shorter header simply wraps.) */
+/* Below 1100px the header has two rows: the brand with the account links (or Sign in) on the right,
+   then the main links. Above it, everything shares one row. */
 @media (max-width: 1099px) {
-  .site-header .header-inner:has(.nav-profile) { position: relative; display: grid; justify-items: start; min-height: 0; gap: 0; padding-block: 10px 0; }
-  .header-inner:has(.nav-profile) .brand { min-height: 44px; }
-  .header-inner:has(.nav-profile) .main-nav { flex-wrap: nowrap; gap: 0 12px; margin-inline-start: -8px; }
-  .header-inner:has(.nav-profile) .nav-link { padding: 12px 8px; white-space: nowrap; }
-  .header-inner:has(.nav-profile) :is(.nav-leaderboard, .nav-appearance, .nav-profile) { min-width: 44px; justify-content: center; }
-  .nav-account:has(.nav-profile) { position: absolute; top: 10px; right: 0; height: 44px; gap: 0 8px; }
-  .nav-account:has(.nav-profile) .nav-profile { padding-block: 0; min-height: 44px; }
-  .nav-account:has(.nav-profile) .button-quiet { padding-inline: 14px; }
+  .header-inner { position: relative; display: grid; justify-items: start; min-height: 0; padding-top: 10px; }
+  .brand { min-height: 44px; }
+  .main-nav { flex-wrap: nowrap; gap: 0 12px; margin-inline-start: -8px; }
+  .nav-link { padding: 12px 8px; white-space: nowrap; }
+  .nav-leaderboard, .nav-appearance, .nav-profile { min-width: 44px; justify-content: center; }
+  .nav-account { position: absolute; top: 10px; right: 0; height: 44px; gap: 0 8px; }
+  .nav-account .nav-link { padding-block: 0; min-height: 44px; display: inline-flex; align-items: center; }
+  .nav-account .button-quiet { padding-inline: 14px; }
 }
 
 @media (max-width: 767px) {
   .page-width { width: calc(100% - 40px); }
-  .header-inner { min-height: 72px; gap: 0 16px; }
-  .main-nav { gap: 0 18px; }
   .nav-username { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .auth-layout { grid-template-columns: 1fr; padding-block: 32px; }
   .auth-panel { max-width: 420px; padding-block: 20px; }
@@ -244,12 +242,9 @@ main { flex: 1; }
   .nav-register { display: none; }
   .nav-appearance-label, .nav-leaderboard-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .nav-appearance svg, .nav-leaderboard svg { display: block; }
-  /* Phone links get 44px-wide targets; the nav's negative margin keeps the first word aligned with the brand. */
-  .site-header .header-inner .main-nav { gap: 0 4px; margin-inline-start: -8px; }
-  .site-header .nav-link { padding: 12px 8px; white-space: nowrap; }
-  .nav-appearance, .nav-leaderboard { min-width: 44px; justify-content: center; }
-  .site-header .nav-account:has(.nav-profile) .nav-profile { min-width: 40px; }
-  .site-header .nav-account:has(.nav-profile) .button-quiet { padding-inline: 12px; }
+  .main-nav { gap: 0 4px; }
+  .nav-account .nav-profile { min-width: 40px; }
+  .nav-account .button-quiet { padding-inline: 12px; }
   .brand { font-size: 1rem; }
   .home-intro h1 { font-size: 2.55rem; }
   .hero-actions { gap: 20px; }
