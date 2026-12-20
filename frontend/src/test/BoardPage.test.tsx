@@ -45,3 +45,18 @@ it("ignores a response after unmount", async () => {
   view.unmount(); response.resolve(state);
   await waitFor(() => expect(screen.queryByRole("group", { name: "Chessboard" })).not.toBeInTheDocument());
 });
+it("lists played moves in a numbered table and moves the turn cue", async () => {
+  const after: BoardState = { ...state, turn: "b", legal_moves: [],
+    board: startBoard.map((piece, index) => index === 12 ? "." : index === 28 ? "P" : piece) };
+  vi.mocked(loadPosition).mockResolvedValueOnce(state).mockResolvedValueOnce(after);
+  render(<BoardPage />, { wrapper: MemoryRouter });
+  expect(await screen.findByText("No moves yet. White starts.")).toBeInTheDocument();
+  expect(document.querySelector(".turn-cue")?.closest(".player-strip")).toHaveTextContent("White");
+  await userEvent.click(screen.getByRole("button", { name: "e2, White pawn" }));
+  await userEvent.click(screen.getByRole("button", { name: "e4, empty, legal destination" }));
+  const list = await screen.findByRole("list", { name: "Move history" });
+  expect(list).toHaveTextContent("1.White: e4");
+  expect(document.querySelector(".turn-cue")?.closest(".player-strip")).toHaveTextContent("Black");
+  await userEvent.click(screen.getByRole("button", { name: "Undo move" }));
+  expect(await screen.findByText("No moves yet. White starts.")).toBeInTheDocument();
+});
