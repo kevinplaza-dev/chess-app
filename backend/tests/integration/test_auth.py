@@ -330,13 +330,22 @@ def test_production_cookie_is_secure_and_host_only(auth_client: TestClient) -> N
 
 
 def test_sign_in_prunes_the_users_expired_refresh_rows(auth_client: TestClient) -> None:
-    register(auth_client)
+    kevin = register(auth_client)["user"]["id"]
     assert mutation(auth_client, "refresh").status_code == 200
+    auth_client.cookies.clear()
+    other = mutation(auth_client, "register", {**ACCOUNT, "username": "other", "email": "o@x.io"})
+    assert other.status_code == 201
     execute(
         "UPDATE refresh_sessions SET created_at = created_at - interval '40 days',"
         " expires_at = clock_timestamp() - interval '1 day'"
     )
-    assert execute("SELECT count(*) FROM refresh_sessions")[0][0] == 2
+    assert execute("SELECT count(*) FROM refresh_sessions")[0][0] == 3
     login = {"email": ACCOUNT["email"], "password": ACCOUNT["password"]}
-    session_id = mutation(auth_client, "login", login).json()["session_id"]
-    assert execute("SELECT id::text FROM refresh_sessions") == [(session_id,)]
+    # Two devices: the second sign-in keeps the first one's live session.
+    sessions = set()
+    for _ in range(2):
+        auth_client.cookies.clear()
+        sessions.add(mutation(auth_client, "login", login).json()["session_id"])
+    rows = "SELECT id::text FROM refresh_sessions WHERE user_id = :user"
+    assert {row[0] for row in execute(rows, user=kevin)} == sessions
+    assert len(execute(rows, user=other.json()["user"]["id"])) == 1
