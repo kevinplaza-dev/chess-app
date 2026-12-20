@@ -85,6 +85,24 @@ def test_environment_variable_is_read(monkeypatch: pytest.MonkeyPatch) -> None:
     assert make_settings().trusted_proxy_ips == ["10.0.0.0/8", "fd00::1/128"]
 
 
+@pytest.mark.parametrize("value", ["", "  ", "[]"])
+def test_empty_environment_variable_trusts_nothing(
+    monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    # A Blueprint `sync: false` prompt left blank sets the variable to "".
+    monkeypatch.setenv("TRUSTED_PROXY_IPS", value)
+    assert make_settings().trusted_proxy_ips == []
+
+
+@pytest.mark.parametrize("value", ["10.0.0.1", "[10.0.0.1]", '"10.0.0.1"'])
+def test_environment_variable_must_be_a_json_list(
+    monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    monkeypatch.setenv("TRUSTED_PROXY_IPS", value)
+    with pytest.raises(ValidationError, match="trusted_proxy_ips"):
+        make_settings()
+
+
 @pytest.mark.parametrize("entry", ["*", "nginx", "10.0.0.1/8", "", "0.0.0.0/0", "::/0"])
 def test_rejects_entries_that_are_not_exact_networks(entry: str) -> None:
     with pytest.raises(ValidationError, match="TRUSTED_PROXY_IPS"):
