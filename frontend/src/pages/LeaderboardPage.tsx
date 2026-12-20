@@ -78,7 +78,8 @@ export function LeaderboardPage() {
     </nav>
 
     {status !== "loading" && !user && <p className="leaderboard-summary">
-      <Link to="/login" state={{ from: pageLink(speed, page) }}>Sign in</Link> to see where you rank.
+      {/* One flex item, so the summary's space-between doesn't push the words away from the link. */}
+      <span><Link to="/login" state={{ from: pageLink(speed, page) }}>Sign in</Link> to see where you rank.</span>
     </p>}
     {user && data && (data.me ? <div className="leaderboard-summary">
       <p><strong>Your rank:</strong> #{data.me.rank} of {data.total} in {label} · {data.me.rating}
