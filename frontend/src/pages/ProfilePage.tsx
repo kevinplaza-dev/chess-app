@@ -43,6 +43,15 @@ function RatingRow({ rating }: { rating: ProfileRating }) {
   </li>;
 }
 
+/** No finished rated game: one sentence, plus a way to start one on your own profile. */
+function EmptyRecord({ profile }: { profile: Profile }) {
+  return <div className="profile-empty">
+    <p>{profile.is_me ? "You haven't finished a rated game yet."
+      : `@${profile.username} hasn't finished a rated game yet.`}</p>
+    {profile.is_me && <Link className="button-quiet" to="/play">Find a rated game</Link>}
+  </div>;
+}
+
 export function ProfilePage() {
   const { username: raw = "" } = useParams();
   const username = raw.toLowerCase();
@@ -80,8 +89,11 @@ export function ProfilePage() {
   const historyKey = `${profileKey}/${speed}`;
   const hasProfile = profile !== null;
 
+  // With no rated game at any speed there is no history to fetch or chart.
+  const unrated = profile?.ratings.every(rating => rating.games === 0) ?? false;
+
   useEffect(() => {
-    if (!hasProfile) return;
+    if (!hasProfile || unrated) return;
     let active = true;
     setHistoryError(null);
     getRatingHistory(username, speed, viewerId ? session : null).then(data => {
@@ -91,7 +103,7 @@ export function ProfilePage() {
     });
     return () => { active = false; };
     // Avatar changes (version) don't touch ratings, so they don't refetch the chart.
-  }, [hasProfile, username, speed, viewerId, session, historyKey, historyRetry]);
+  }, [hasProfile, unrated, username, speed, viewerId, session, historyKey, historyRetry]);
 
   // The layout titles every profile route "Player profile"; product-spec asks for "Player not found" here.
   const notFound = failed?.notFound ?? false;
@@ -100,7 +112,6 @@ export function ProfilePage() {
   if (raw !== username) return <Navigate replace to={`/players/${username}`} />;
 
   const points = history?.key === historyKey ? history.points : null;
-  const unrated = profile?.ratings.every(rating => rating.games === 0) ?? false;
   const chartError = historyError?.key === historyKey ? historyError.message : null;
 
   // One header for every state, so the h1 exists on the first render (the layout focuses it on navigation)
@@ -129,10 +140,11 @@ export function ProfilePage() {
         })}</ul>
       </section>
 
+      {/* A player with no rated games gets one empty state under the ratings, not one per section. */}
+      {unrated ? <EmptyRecord profile={profile} /> : <>
       <section className="profile-section" aria-labelledby="profile-history">
         <h2 id="profile-history">Rating history</h2>
-        {/* With no rated games at all there's nothing to switch between: the chart's empty line is enough. */}
-        {!unrated && <div className="profile-speeds" role="group" aria-label="Speed">
+        <div className="profile-speeds" role="group" aria-label="Speed">
           {SPEEDS.map(name => {
             const Icon = SPEED_ICONS[name];
             return <button key={name} type="button" aria-pressed={name === speed}
@@ -140,7 +152,7 @@ export function ProfilePage() {
               <Icon size={20} aria-hidden="true" />{speedLabel(name)}
             </button>;
           })}
-        </div>}
+        </div>
         {chartError ? <div className="profile-feedback">
           <p className="error-banner" role="alert">{chartError}</p>
           <button type="button" className="button-quiet" onClick={() => setHistoryRetry(value => value + 1)}>Retry</button>
@@ -150,15 +162,11 @@ export function ProfilePage() {
 
       <section className="profile-section" aria-labelledby="profile-games">
         <h2 id="profile-games">Recent games</h2>
-        {profile.recent_games.length === 0 ? <div className="profile-empty">
-          <p>{profile.is_me ? "You haven't finished a rated game yet."
-            : `@${profile.username} hasn't finished a rated game yet.`}</p>
-          {profile.is_me && <Link className="button-quiet" to="/play">Find a rated game</Link>}
-        </div>
+        {profile.recent_games.length === 0 ? <EmptyRecord profile={profile} />
           : <ul className="profile-games">{profile.recent_games.map(game => <li key={game.id}>
             <div className="profile-game-opponent">
               <Avatar username={game.opponent} avatarKey={game.opponent_avatar_key} size="sm" decorative />
-              <span>vs {game.opponent_active === false
+              <span className="profile-game-name" title={game.opponent}>vs {game.opponent_active === false
                 ? game.opponent
                 : <Link to={`/players/${game.opponent}`}>{game.opponent}</Link>}</span>
             </div>
@@ -168,12 +176,13 @@ export function ProfilePage() {
               <span className="profile-muted"> · as {game.color === "white" ? "White" : "Black"}</span>
             </div>
             {/* time_control is null for games without a clock. */}
-            <div className="profile-muted">{speedLabel(game.speed)}{game.time_control && ` ${game.time_control}`} · <time
+            <div className="profile-muted profile-game-meta">{speedLabel(game.speed)}{game.time_control && ` ${game.time_control}`} · <time
               dateTime={game.ended_at}>{shortDate(game.ended_at)}</time></div>
             {game.viewer_can_replay && <Link className="profile-replay" to={`/history/online/${game.id}`}
               aria-label={`Replay game against ${game.opponent}`}>Replay</Link>}
           </li>)}</ul>}
       </section>
+      </>}
 
       {profile.is_me && <AvatarEditor session={session} hasAvatar={profile.avatar_key !== null}
         onChanged={() => setVersion(value => value + 1)} />}

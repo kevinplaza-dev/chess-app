@@ -19,8 +19,8 @@ it("summarises the history for screen readers and draws a static accent polyline
   expect(line).toHaveClass("rating-chart-line"); // stroked with var(--accent) in profile.css
   expect(line?.getAttribute("points")?.split(" ")).toHaveLength(9);
   expect(container.querySelector("animate, animateTransform")).toBeNull();
-  // Min and max labels sit beside the chart.
-  expect(container.querySelector(".rating-chart-scale")).toHaveTextContent("12641200");
+  // Round gridline values sit beside the chart, covering the lowest and highest rating.
+  expect(container.querySelector(".rating-chart-scale")).toHaveTextContent("1275125012251200");
 });
 
 it("offers the full data as a table inside a details element", async () => {
@@ -40,8 +40,9 @@ it("shows an empty state and handles a single game", () => {
   empty.unmount();
   const { container } = render(<RatingChart speed="bullet" points={points.slice(0, 1)} />);
   expect(screen.getByText("Bullet rating went from 1200 to 1200 over 1 game.")).toBeVisible();
-  // A single game is a short level stroke, not a circle (which would stretch into an ellipse).
+  // A single game is the latest-rating marker alone (HTML, not an SVG circle that would stretch into an ellipse).
   expect(container.querySelector("circle")).toBeNull();
-  expect(container.querySelector("polyline")?.getAttribute("points")?.split(" ")).toHaveLength(2);
+  expect(container.querySelector("polyline")).toBeNull();
+  expect(container.querySelector(".rating-chart-now")).not.toBeNull();
   expect(chartSummary("blitz", [])).toBe("No rated blitz games yet");
 });
