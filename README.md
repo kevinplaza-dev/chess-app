@@ -54,11 +54,11 @@ Each number below links to the record that holds the command and its output.
 
 | What | Result | Source |
 | --- | --- | --- |
-| Opponent move delivery (100 ms limit) | Slowest move per run 32.9 to 51.3 ms across 7 runs of 30 moves, in a shared 4-vCPU cloud container | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#a-move-end-to-end), [`docs/PHASE15.md`](docs/PHASE15.md#websocket-delivery) |
+| Opponent move delivery (100 ms limit) | Slowest move per run 32.9 to 51.3 ms across 7 runs of 30 moves, in a shared 4-vCPU cloud container; the final review's runs failed at 95 to 242 ms while that host was heavily loaded, on the old and new code alike | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#a-move-end-to-end), [`docs/PHASE15.md`](docs/PHASE15.md#websocket-delivery), [`docs/perf/DATABASE_WEBSOCKET.md`](docs/perf/DATABASE_WEBSOCKET.md#websocket-delivery-100-ms-limit) |
 | Entry JavaScript after route-based lazy loading | 606.83 kB (176.50 kB gzip) before, 426.69 kB (131.58 kB gzip) after; CI fails above 140,000 B gzip | [`docs/PHASE15.md`](docs/PHASE15.md#build-output-cd-frontend--npx-vite-build) |
 | Signed-out cold load of `/`, throttled to 150 ms RTT and 1.6 Mbit/s, production nginx | Heading shown after 3734 to 3900 ms before, 1146 to 1218 ms after lazy loading and gzip (3 runs each) | [`docs/PHASE15.md`](docs/PHASE15.md#cold-first-load-signed-out) |
-| Computer opponent | Easy and Medium replies finish their full depth within 0.1 s and 0.45 s; Hard stops at 1.5 s (about 2.7 s on the first search, while a worker process starts). A move in another game was delivered in 28.8 to 52.7 ms during a Hard search | [`docs/perf/ENGINE_AI.md`](docs/perf/ENGINE_AI.md) |
-| Database queries | Each action runs a fixed number of SQL statements whatever the number of games, moves or players (no N+1); query plans checked with `EXPLAIN ANALYZE` on 6,040 seeded games | [`docs/perf/DATABASE_WEBSOCKET.md`](docs/perf/DATABASE_WEBSOCKET.md) |
+| Computer opponent | Easy and Medium reply within 0.1 s and 0.45 s, usually at full depth (Medium can stop on time); Hard stops at 1.5 s (about 2.7 s on the first search, while a worker process starts). A move in another game was delivered in 28.8 to 52.7 ms during a Hard search on 4 unthrottled cores; with the API limited to 0.5 CPU (local `docker --cpus` test) warm runs took 25 to 144 ms and the first 188 to 248 ms | [`docs/perf/ENGINE_AI.md`](docs/perf/ENGINE_AI.md) |
+| Database queries | Each action runs a fixed number of SQL statements whatever the length of the game or the size of the tables (no N+1; per-move work grows with the sockets in the room, by design); query plans checked with `EXPLAIN ANALYZE` on 6,040 seeded games | [`docs/perf/DATABASE_WEBSOCKET.md`](docs/perf/DATABASE_WEBSOCKET.md) |
 | Game-room rendering | A clock tick re-renders only the clock (0.27 ms with 4x CPU throttling); the largest React commit in an 82-ply game was 22.8 ms | [`docs/perf/FRONTEND_RENDERS.md`](docs/perf/FRONTEND_RENDERS.md) |
 | Engine correctness | Perft depth 5 from the start position must equal 4,865,609 nodes (a slow case, run weekly and with `--runslow`) | [`backend/engine_tests/test_perft.py`](backend/engine_tests/test_perft.py) |
 
@@ -200,7 +200,7 @@ chess-app/
 - Until a deployment sets `TRUSTED_PROXY_IPS`, per-address rate limits act as one site-wide budget. Login lockout across many addresses and private-room spam against another account are documented limits with proposals, not fixes ([`SECURITY.md`](SECURITY.md#known-limits), [`docs/PHASE15.md`](docs/PHASE15.md#abuse-measurements)).
 - PGN import keeps one main line; comments and variations are dropped, and size limits apply.
 - Matchmaking favours correctness over high queue throughput.
-- Each spectator adds about 4 to 6 ms of server work to every move in its game; rooms with more than a few spectators can push move delivery past 100 ms on a busy host ([`docs/perf/DATABASE_WEBSOCKET.md`](docs/perf/DATABASE_WEBSOCKET.md#spectator-fan-out-found-and-partly-fixed)).
+- Each spectator adds about 3 to 9.5 ms of server work to every move in its game (measured with 4, 16 and 48 spectators); rooms with more than a few spectators can push move delivery past 100 ms on a busy host ([`docs/perf/DATABASE_WEBSOCKET.md`](docs/perf/DATABASE_WEBSOCKET.md#spectator-fan-out-found-and-partly-fixed)).
 - Avatars: at most 2 MB, 2048 x 2048 pixels and 10 uploads per hour.
 - At 320 x 568 the player's own clock needs a short scroll below the board; from 375 x 667 up it fits ([`docs/FINAL_REVIEW.md`](docs/FINAL_REVIEW.md)).
 

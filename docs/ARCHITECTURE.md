@@ -65,17 +65,22 @@ flowchart LR
 - **Game socket** (`backend/app/api/games.py`, `game_socket`) carries moves, chat, draw, resign
   and rematch for the two players. **Watch socket** (`backend/app/api/watch.py`) is read-only
   for a signed-in spectator holding the game's watch key; spectators of one game share each
-  state load after a commit (`shared_public_state`). Both share the handshake and slot
+  state load after a commit (`shared_public_state`, a mitigation for large rooms; with 0-1
+  spectators it saves nothing). Both share the handshake and slot
   limits in `backend/app/api/sockets.py` (128 sockets per process, 4 per user, 8 unauthenticated
   per address).
 - **Clock worker** (`clock_worker` in `backend/app/services/clocks.py`) sweeps every 0.5 s:
   flags games whose time or first-move deadline passed, forfeits rated players who left
   (`sweep_forfeits`), and deletes stale presence rows. Rows are taken with `SKIP LOCKED`, so
-  several API processes can sweep without double results.
+  several API processes can sweep without double results. Each flagged or forfeited game gets
+  its own savepoint, so one that fails is logged and left for the next sweep without holding
+  back the others; any other error in a sweep is logged and the worker carries on.
 - **Computer player** (`backend/app/services/computer.py`) runs the search in a
   `ProcessPoolExecutor` (2 spawned processes, created on the first submitted search, 15 s timeout, at most 8 pending games and 2 per
   user) and commits the reply through the same `play()` as a human move. Hard is limited by
-  time (1.5 s), so how deep it searches depends on the CPU; measurements are in
+  time (1.5 s), so how deep it searches depends on the CPU. The workers share the instance's
+  CPU with the event loop: with the API limited to 0.5 CPU (a local `docker --cpus` test), live
+  moves in other games took up to about 145 ms during a Hard search. Measurements are in
   [perf/ENGINE_AI.md](perf/ENGINE_AI.md).
 - **Notifications** (`backend/app/services/notifications.py`): every state change runs
   `pg_notify('chess_games', <game id>)` inside its transaction, so it fires only on commit. A
@@ -180,7 +185,8 @@ sequenceDiagram
   rows 7b to 7d, outside the repository), 7 runs gave a maximum of 32.9 to 51.3 ms: e2e stack
   one worker 32.9, 34.1, 36.5 ms; two workers 33.4, 40.6 ms; development stack 51.3, 49.5 ms.
   The final review found the check sensitive to host CPU load (it also fails on the base code
-  when the host is busy) and measured about 4 to 6 ms per spectator per move; see
+  when the host is busy) and measured about 3 to 9.5 ms per spectator per move (4, 16 and 48
+  spectators); see
   [perf/DATABASE_WEBSOCKET.md](perf/DATABASE_WEBSOCKET.md).
 
 ## Authentication
