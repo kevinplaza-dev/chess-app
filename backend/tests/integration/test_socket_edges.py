@@ -11,6 +11,7 @@ from starlette.websockets import WebSocketDisconnect
 from app.api import games as games_api
 from tests.integration.helpers import (
     both,
+    closed_with,
     connect,
     error,
     execute,
@@ -58,6 +59,15 @@ def test_malformed_auth_frames_close_as_policy_violations(auth_client: TestClien
     assert auth_client.app.state.game_notifications.subscribers == {}
     with connect(auth_client, game_id, white) as ws:
         assert frame(ws)["color"] == "w"
+
+
+def test_slow_auth_frame_closes_as_try_again(auth_client: TestClient) -> None:
+    """A late auth frame is a slow link, not a bad one: 1013 keeps the page reconnecting."""
+    game_id, _, _ = room(auth_client)
+    # No auth frame within 5 s.
+    with auth_client.websocket_connect(f"/api/v1/games/{game_id}/ws") as ws:
+        closed_with(ws, 1013)
+    assert auth_client.app.state.game_connections == {}
 
 
 def test_full_server_refuses_before_accepting(auth_client: TestClient) -> None:

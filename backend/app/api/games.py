@@ -362,7 +362,10 @@ async def game_socket(ws: WebSocket, game_id: UUID) -> None:
         if accepted:
             await send_json(ws, error_frame(exc))
         await ws.close(code=1008)
-    except (ValueError, TimeoutError):
+    except TimeoutError:
+        # A slow link or a busy server is "try again", not a refused socket.
+        await ws.close(code=1013)
+    except ValueError:
         await ws.close(code=1008)
     except SQLAlchemyError:
         logger.warning("Game database operation unavailable")
