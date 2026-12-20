@@ -85,6 +85,12 @@ def main() -> None:
             deadline = time.time() + 10
             while any(version + 1 not in a for a in arrivals) and time.time() < deadline:
                 time.sleep(0.001)
+            received = sum(version + 1 in a for a in arrivals)
+            if received < spectators:
+                raise SystemExit(
+                    f"Only {received} of {spectators} spectators received state version "
+                    f"{version + 1} within 10 s (a closed socket, e.g. 4403, also ends here)"
+                )
             if spectators:
                 last_ms.append((max(a[version + 1] for a in arrivals) - start) * 1000)
             time.sleep(0.05)
