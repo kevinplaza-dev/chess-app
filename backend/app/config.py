@@ -33,6 +33,14 @@ class Settings(BaseSettings):
     forfeit_grace_seconds: int = Field(default=60, ge=1, le=3600)
     # Largest accepted avatar upload. nginx allows 3 MiB for the whole multipart body.
     avatar_max_bytes: int = Field(default=2_097_152, ge=1024, le=3_000_000)
+    # The queue stops pairing two accounts after this many rated games between them in
+    # the window, so two accounts cannot farm rating. Private rooms and rematches are unrated.
+    repeat_pair_limit: int = Field(default=3, ge=1, le=100)
+    repeat_pair_window_hours: int = Field(default=24, ge=1, le=720)
+    # This many queue games aborted by the same player within the window pause their
+    # rated search until the oldest of them leaves the window.
+    abort_limit: int = Field(default=3, ge=1, le=100)
+    abort_window_minutes: int = Field(default=15, ge=1, le=1440)
     # The disposable e2e stack (compose.e2e.yaml) raises this so browser tests can
     # register many accounts; production rejects any value above the default.
     register_rate_limit_per_hour: int = Field(
