@@ -57,3 +57,11 @@ it("leaves focus where the user moved it while the page was still loading", asyn
   expect(await screen.findByRole("heading", { level: 1, name: "Appearance" })).toBeVisible();
   expect(practice).toHaveFocus();
 });
+
+it("prefetches every lazy page and settles even when one of them cannot load", async () => {
+  const { prefetchPages } = await import("../App");
+  await act(async () => { gates.board.open(); gates.appearance.open(); });
+  const results = await prefetchPages();
+  expect(results).toHaveLength(10);
+  expect(results.filter(result => result.status === "rejected")).toHaveLength(1); // the mocked LeaderboardPage
+});
