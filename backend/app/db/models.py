@@ -315,8 +315,7 @@ class RatingChange(CreatedAt, Base):
             ondelete="RESTRICT",
         ),
         CheckConstraint("rating_before >= 0 AND rating_after >= 0", name="ratings_nonnegative"),
-        Index("ix_rating_changes_user_id", "user_id"),
-        # Rating history and peak rating per speed on public profiles.
+        # Rating history, peak rating per speed and every other user_id lookup.
         Index("ix_rating_changes_user_speed_created", "user_id", "speed", "created_at"),
     )
 
