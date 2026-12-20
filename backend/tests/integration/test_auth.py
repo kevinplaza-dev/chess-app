@@ -296,3 +296,16 @@ def test_production_cookie_is_secure_and_host_only(auth_client: TestClient) -> N
     assert "Secure" in cookie and "HttpOnly" in cookie and "Path=/" in cookie
     assert "Domain=" not in cookie
     assert auth_client.get("/docs").status_code == 404
+
+
+def test_sign_in_prunes_the_users_expired_refresh_rows(auth_client: TestClient) -> None:
+    register(auth_client)
+    assert mutation(auth_client, "refresh").status_code == 200
+    execute(
+        "UPDATE refresh_sessions SET created_at = created_at - interval '40 days',"
+        " expires_at = clock_timestamp() - interval '1 day'"
+    )
+    assert execute("SELECT count(*) FROM refresh_sessions")[0][0] == 2
+    login = {"email": ACCOUNT["email"], "password": ACCOUNT["password"]}
+    session_id = mutation(auth_client, "login", login).json()["session_id"]
+    assert execute("SELECT id::text FROM refresh_sessions") == [(session_id,)]
