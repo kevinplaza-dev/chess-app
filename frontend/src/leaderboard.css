@@ -57,3 +57,8 @@ p.leaderboard-summary { display: block; }
   .leaderboard-table td:first-child, .leaderboard-table th:first-child { width: 2.5rem; padding-left: 8px; }
   .leaderboard-tab, .profile-speeds button { padding-inline: 10px; gap: 6px; }
 }
+.leaderboard-pagination .button-quiet { min-height: var(--control-h-sm); padding-inline: var(--space-4); }
+@media (max-width: 479px) {
+  .leaderboard-pagination .button-quiet { padding-inline: var(--space-3); }
+  .leaderboard-pagination .pagination-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}

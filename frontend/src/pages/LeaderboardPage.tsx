@@ -19,7 +19,7 @@ type Tagged<T> = { key: string; view: string; page: number; value: T };
 /** An unavailable Previous/Next stays a focusable link (aria-disabled) so focus isn't dropped on <body>. */
 function PageLink({ to, enabled, children }: { to: string; enabled: boolean; children: string }) {
   const block = (event: MouseEvent) => { if (!enabled) event.preventDefault(); };
-  return <Link className="button-quiet" to={to} aria-disabled={enabled ? undefined : true} onClick={block}>{children}</Link>;
+  return <Link className="button-quiet" to={to} aria-disabled={enabled ? undefined : true} onClick={block}>{children}{" "}<span className="pagination-word">page</span></Link>;
 }
 
 export function LeaderboardPage() {
@@ -133,10 +133,10 @@ export function LeaderboardPage() {
       </div>}
 
     {!error && data && data.items.length > 0 && <nav className="leaderboard-pagination" aria-label="Leaderboard pages">
-      <PageLink to={pageLink(speed, Math.max(1, page - 1))} enabled={!loading && page > 1}>Previous page</PageLink>
+      <PageLink to={pageLink(speed, Math.max(1, page - 1))} enabled={!loading && page > 1}>Previous</PageLink>
       <span aria-live="polite">{loading ? `Loading page ${page}…` : `Page ${page} of ${totalPages}`}</span>
       <PageLink to={pageLink(speed, Math.min(MAX_PAGE, page + 1))}
-        enabled={!loading && data.has_more && page < MAX_PAGE}>Next page</PageLink>
+        enabled={!loading && data.has_more && page < MAX_PAGE}>Next</PageLink>
     </nav>}
   </section>;
 }
