@@ -31,8 +31,9 @@
 .replay-summary p { font-size: .8rem; color: var(--muted); margin-top: 4px; }
 .replay-layout { display: grid; grid-template-columns: minmax(0, clamp(240px, calc(100dvh - 360px), 640px)) minmax(240px, 1fr); gap: 40px; }
 .replay .player-strip { padding-block: 8px; }
-.replay .player-strip > span:last-child { max-width: 42%; }
 .replay .player-strip > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* The rating never truncates; the name takes the ellipsis. */
+.replay .player-strip > span:last-child { flex: none; overflow: visible; }
 /* Short desktop windows can show the same 240px board as phones. */
 .replay .chessboard { container-type: inline-size; }
 @container (max-width: 360px) {
