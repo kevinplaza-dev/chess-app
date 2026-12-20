@@ -363,6 +363,58 @@ def test_one_failing_forfeit_keeps_the_rest_of_the_sweep(
     assert execute("SELECT game_id::text FROM rating_changes GROUP BY game_id") == [(good,)]
 
 
+def test_one_failing_flag_keeps_the_rest_of_the_sweep(
+    auth_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, white, _ = room(auth_client)
+    bad, good = (
+        auth_client.post(
+            "/api/v1/games",
+            json={"opponent": "blackplayer", "time_control": "3+2"},
+            headers=bearer(white),
+        ).json()["id"]
+        for _ in range(2)
+    )
+    execute(
+        "UPDATE games SET first_move_deadline=NULL, "
+        "turn_started_at=clock_timestamp() - interval '200 seconds' WHERE id IN (:bad, :good)",
+        bad=bad,
+        good=good,
+    )
+    settle = clocks.settle_ratings
+
+    async def failing(session: Any, game: Game) -> None:
+        if game.id == UUID(bad):
+            raise RuntimeError("broken game")
+        await settle(session, game)
+
+    monkeypatch.setattr(clocks, "settle_ratings", failing)
+    sweep(auth_client)
+    assert game_row(bad, "status, termination") == ("active", None)
+    assert game_row(good, "status, termination") == ("finished", "timeout")
+
+
+async def test_an_unexpected_sweep_error_is_logged_and_retried(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    pause = asyncio.sleep
+    monkeypatch.setattr(clocks.asyncio, "sleep", lambda _: pause(0))
+    attempts: list[int] = []
+
+    async def broken(database: Database, notifications: Any) -> None:
+        attempts.append(1)
+        raise RuntimeError("bug")
+
+    monkeypatch.setattr(clocks, "sweep_once", broken)
+    task = asyncio.create_task(clocks.clock_worker(cast(Database, None)))
+    async with asyncio.timeout(5):
+        while len(attempts) < 3:
+            await asyncio.sleep(0)
+    assert not task.done()
+    await cancel(task)
+    assert caplog.text.count("Clock sweep failed") >= 2
+
+
 def test_open_sockets_keep_refreshing_last_seen(
     auth_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:

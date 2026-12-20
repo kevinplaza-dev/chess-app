@@ -2,7 +2,9 @@
 
 import asyncio
 import logging
+from collections.abc import Callable
 from datetime import datetime, timedelta
+from functools import partial
 from uuid import UUID
 
 from sqlalchemy import TextClause, delete, select, text
@@ -150,6 +152,13 @@ def abandon(game: Game, color: str, now: datetime) -> None:
     finish_game(game, win_or_draw(game, opponent_color(color)), "abandoned", now)
 
 
+def forfeit_or_flag(game: Game, color: str, now: datetime) -> bool:
+    """End a game whose `color` player left; a due flag wins over the forfeit."""
+    if not expire(game, now):
+        abandon(game, color, now)
+    return True
+
+
 def forfeit_due(color: str, started_at: datetime, grace: timedelta) -> TextClause:
     """SQL twin of services.games.forfeit(): `color` has no live row, the opponent has
     one, and the grace period has run from the latest of leaving, the last refresh of
@@ -190,9 +199,7 @@ async def sweep_once(database: Database, notifications: GameNotifications | None
         if database.clock_started_at is None:
             database.clock_started_at = now
         for game in games:
-            if expire(game, now):
-                await settle_ratings(session, game)
-                await notify_transaction(session, game.id)
+            if await end_in_savepoint(session, game, partial(expire, game, now)):
                 changed.append(game.id)
         await session.flush()
         changed += await sweep_forfeits(
@@ -234,20 +241,26 @@ async def sweep_forfeits(
     now = await database_now(session)
     changed = []
     for game, color in due:
-        game_id = game.id
-        try:
-            # One savepoint each: a failure leaves the other results intact.
-            async with session.begin_nested():
-                if not expire(game, now):
-                    abandon(game, color, now)
-                await settle_ratings(session, game)
-                await notify_transaction(session, game.id)
-        except Exception:
-            # Leaving the savepoint rolled it back; the other results stay intact.
-            logger.exception("Forfeit deferred: game %s failed", game_id)
-            continue
-        changed.append(game_id)
+        if await end_in_savepoint(session, game, partial(forfeit_or_flag, game, color, now)):
+            changed.append(game.id)
     return changed
+
+
+async def end_in_savepoint(session: AsyncSession, game: Game, end: Callable[[], bool]) -> bool:
+    """Run `end` and, if it ended the game, settle and notify, all in one savepoint.
+
+    A failure rolls back only this game and is logged; the rest of the sweep stays intact."""
+    game_id = game.id
+    try:
+        async with session.begin_nested():
+            if not end():
+                return False
+            await settle_ratings(session, game)
+            await notify_transaction(session, game_id)
+    except Exception:
+        logger.exception("Game end deferred: game %s failed", game_id)
+        return False
+    return True
 
 
 async def clock_worker(database: Database, notifications: GameNotifications | None = None) -> None:
@@ -256,4 +269,7 @@ async def clock_worker(database: Database, notifications: GameNotifications | No
             await sweep_once(database, notifications)
         except SQLAlchemyError:
             logger.warning("Clock sweep deferred: database unavailable")
+        except Exception:
+            # A bug must never end the loop silently: every clock would stop.
+            logger.exception("Clock sweep failed")
         await asyncio.sleep(0.5)
