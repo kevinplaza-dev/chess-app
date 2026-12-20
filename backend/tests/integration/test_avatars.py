@@ -4,6 +4,7 @@ import io
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from app.api.avatars import AVATAR_READS_PER_MINUTE, AVATAR_REMOVALS_PER_HOUR
 from tests.integration.helpers import bearer, execute, player
 
 UPLOAD = "/api/v1/users/me/avatar"
@@ -50,7 +51,9 @@ def test_upload_replace_serve_and_delete(auth_client: TestClient) -> None:
     served = auth_client.get(avatar_url("ava"), params={"v": first_key})
     assert served.status_code == 200
     assert served.headers["content-type"] == "image/webp"
-    assert served.headers["cache-control"] == "public, max-age=31536000, immutable"
+    # private: only the viewer's own browser keeps it; no CDN or proxy may store a copy
+    # that would outlive the user's removal of the picture.
+    assert served.headers["cache-control"] == "private, max-age=31536000, immutable"
     assert "pragma" not in served.headers
     assert served.headers["etag"] == f'"{first_key}"'
     assert served.headers["x-content-type-options"] == "nosniff"
@@ -63,7 +66,7 @@ def test_upload_replace_serve_and_delete(auth_client: TestClient) -> None:
     for params in ({}, {"v": "0000000000000000"}):
         revalidate = auth_client.get(avatar_url("ava"), params=params)
         assert revalidate.status_code == 200
-        assert revalidate.headers["cache-control"] == "no-cache"
+        assert revalidate.headers["cache-control"] == "private, no-cache"
     not_modified = auth_client.get(avatar_url("ava"), headers={"If-None-Match": f'"{first_key}"'})
     assert not_modified.status_code == 304 and not_modified.content == b""
     assert not_modified.headers["etag"] == f'"{first_key}"'
@@ -80,7 +83,7 @@ def test_upload_replace_serve_and_delete(auth_client: TestClient) -> None:
     assert stored_key_matches("ava")
     assert (
         auth_client.get(avatar_url("ava"), params={"v": first_key}).headers["cache-control"]
-        == "no-cache"
+        == "private, no-cache"
     )
     assert (
         auth_client.get(avatar_url("ava"), headers={"If-None-Match": f'"{first_key}"'}).status_code
@@ -91,9 +94,10 @@ def test_upload_replace_serve_and_delete(auth_client: TestClient) -> None:
     assert removed.status_code == 200 and removed.json()["avatar_key"] is None
     assert execute("SELECT count(*), bool_and(avatar_key IS NULL) FROM users") == [(1, True)]
     assert execute("SELECT count(*) FROM user_avatars") == [(0,)]
-    missing = auth_client.get(avatar_url("ava"))
-    assert missing.status_code == 404
-    assert missing.headers["cache-control"] == "no-store"
+    for params in ({}, {"v": first_key}, {"v": second_key}):
+        missing = auth_client.get(avatar_url("ava"), params=params)
+        assert missing.status_code == 404
+        assert missing.headers["cache-control"] == "no-store"
     # Idempotent.
     assert auth_client.delete(UPLOAD, headers=bearer(token)).status_code == 200
 
@@ -236,28 +240,37 @@ def test_validators_are_ignored_after_removal(auth_client: TestClient) -> None:
         assert auth_client.get(avatar_url("flicker"), headers=headers).status_code == 404
 
 
-# The next three pin CURRENT behaviour that Phase 14 (security) may change on purpose.
-# If one fails after a deliberate change, update the test with the new rule.
-
-
-def test_pin_current_behaviour_rejected_uploads_count_toward_the_limit(
-    auth_client: TestClient,
-) -> None:
+def test_rejected_uploads_count_toward_the_limit(auth_client: TestClient) -> None:
     token = player(auth_client, "clumsy")
     for _ in range(10):
         assert upload(auth_client, token, b"%PDF-1.7\n")[0] == 415
     assert upload(auth_client, token, image())[0] == 429
 
 
-def test_pin_current_behaviour_removal_has_no_rate_limit(auth_client: TestClient) -> None:
+def test_removal_rate_limit(auth_client: TestClient) -> None:
     token = player(auth_client, "eraser")
-    for _ in range(15):
+    # Removal has its own budget, so a spent upload budget never blocks removing a picture.
+    for _ in range(10):
+        assert upload(auth_client, token, image(size=(32, 32)))[0] == 200
+    for _ in range(AVATAR_REMOVALS_PER_HOUR):
         assert auth_client.delete(UPLOAD, headers=bearer(token)).status_code == 200
+    response = auth_client.delete(UPLOAD, headers=bearer(token))
+    assert response.status_code == 429 and int(response.headers["retry-after"]) > 0
+    other = player(auth_client, "tidy")
+    assert auth_client.delete(UPLOAD, headers=bearer(other)).status_code == 200
 
 
-def test_pin_current_behaviour_download_has_no_rate_limit(auth_client: TestClient) -> None:
+def test_download_rate_limit_per_address(auth_client: TestClient) -> None:
     token = player(auth_client, "famous")
-    assert upload(auth_client, token, image())[0] == 200
-    for _ in range(70):
-        assert auth_client.get(avatar_url("famous")).status_code == 200
-    assert execute("SELECT count(*) FROM auth_throttles WHERE attempts > 1") == [(0,)]
+    status, user = upload(auth_client, token, image())
+    assert status == 200
+    validator = {"If-None-Match": f'"{user["avatar_key"]}"'}
+    for index in range(AVATAR_READS_PER_MINUTE):
+        # 200, 304 and 404 answers all spend the budget.
+        name, headers = ("nobody", {}) if index % 3 == 0 else ("famous", validator)
+        assert auth_client.get(avatar_url(name), headers=headers).status_code in (304, 404)
+    response = auth_client.get(avatar_url("famous"))
+    assert response.status_code == 429 and int(response.headers["retry-after"]) > 0
+    assert response.headers["cache-control"] == "no-store"
+    # Its own budget: profile and leaderboard reads are unaffected.
+    assert auth_client.get("/api/v1/leaderboard").status_code == 200

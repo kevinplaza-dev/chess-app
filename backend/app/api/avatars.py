@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from sqlalchemy import select
 from starlette.datastructures import UploadFile
 
-from app.api.dependencies import SecurityDep, SessionDep, UserDep
+from app.api.dependencies import SecurityDep, SessionDep, UserDep, client_address
 from app.db.models import User, UserAvatar
 from app.schemas.auth import UserResponse
 from app.services.auth import user_response
@@ -22,6 +22,9 @@ from app.services.avatars import (
 from app.services.rate_limit import enforce_rate_limit
 
 router = APIRouter(prefix="/api/v1/users", tags=["avatars"])
+
+AVATAR_READS_PER_MINUTE = 600
+AVATAR_REMOVALS_PER_HOUR = 30
 
 # The bytes come from our own encoder; these headers are a second line of defence.
 AVATAR_HEADERS = {
@@ -82,7 +85,10 @@ async def upload_avatar(
 
 
 @router.delete("/me/avatar", response_model=UserResponse)
-async def remove_avatar(user: UserDep, session: SessionDep) -> UserResponse:
+async def remove_avatar(user: UserDep, session: SessionDep, security: SecurityDep) -> UserResponse:
+    # Its own budget, so a spent upload budget never stops a user removing a picture.
+    key = security.throttle_key("avatar-remove", str(user.id))
+    await enforce_rate_limit(session, key, AVATAR_REMOVALS_PER_HOUR, 3600)
     async with session.begin():
         user = await delete_avatar(session, user)
         return await user_response(session, user)
@@ -94,8 +100,15 @@ async def remove_avatar(user: UserDep, session: SessionDep) -> UserResponse:
     responses={200: {"content": {"image/webp": {}}}, 304: {}, 404: {}},
 )
 async def get_avatar(
-    username: str, request: Request, session: SessionDep, v: str | None = None
+    username: str,
+    request: Request,
+    session: SessionDep,
+    security: SecurityDep,
+    v: str | None = None,
 ) -> Response:
+    # Its own budget: a page of avatars must not spend the profile/leaderboard one.
+    key = security.throttle_key("avatar-read", client_address(request))
+    await enforce_rate_limit(session, key, AVATAR_READS_PER_MINUTE, 60)
     async with session.begin():
         # The key alone answers 404 and 304; the bytes are read only when they are sent.
         owner = (
@@ -126,5 +139,8 @@ def avatar_headers(key: str, v: str | None) -> dict[str, str]:
         **AVATAR_HEADERS,
         "ETag": f'"{key}"',
         # A matching ?v= names these exact bytes forever; anything else revalidates.
-        "Cache-Control": "public, max-age=31536000, immutable" if v == key else "no-cache",
+        # private: shared caches (CDN, proxy) never keep a copy that outlives a removal.
+        "Cache-Control": (
+            "private, max-age=31536000, immutable" if v == key else "private, no-cache"
+        ),
     }
