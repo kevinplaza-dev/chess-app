@@ -94,10 +94,13 @@ def test_private_rooms_stay_unlimited(auth_client: TestClient) -> None:
     assert response.status_code == 201, response.text
 
 
-@pytest.mark.parametrize(("plies", "resigner", "seat"), [(0, 0, "w"), (0, 1, "b"), (1, 0, "w")])
-def test_resign_abort_records_the_aborting_seat(
-    auth_client: TestClient, plies: int, resigner: int, seat: str
+@pytest.mark.parametrize(
+    ("plies", "resigner", "seat"), [(0, 0, "w"), (0, 1, None), (1, 0, None), (1, 1, "b")]
+)
+def test_resign_abort_blames_only_the_side_to_move(
+    auth_client: TestClient, plies: int, resigner: int, seat: str | None
 ) -> None:
+    # Aborting while the opponent stalls their first move is not the aborter's strike.
     room_ = ranked_room(auth_client)
     with sockets(auth_client, room_) as (white, black):
         moves(white, black, ["e2e4"][:plies])

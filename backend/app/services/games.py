@@ -408,8 +408,8 @@ async def resign(session: AsyncSession, game: Game, user_id: UUID, now: datetime
     if game.status != GameStatus.ACTIVE:
         raise HTTPException(409, GAME_ENDED)
     if game.first_move_deadline is not None:
-        if game.rated:
-            game.aborted_by = color_of(game, user_id)
+        if game.rated and color_of(game, user_id) == side_to_move(game):
+            game.aborted_by = side_to_move(game)
         await end_game(session, game, "*", "aborted", now)
         return
     result = "0-1" if color_of(game, user_id) == "w" else "1-0"
