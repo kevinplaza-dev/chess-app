@@ -111,7 +111,7 @@ Open each service's **Logs**.
    (see "After a `chess-api` deploy" below). nginx starts even if
    `chess-api` is not up yet (all three resources are created at once): it
    logs `... could not be resolved` and answers `502` on `/api/` until a
-   name resolves, then recovers by itself within about 10 s, with or
+   name resolves, then recovers by itself, usually within 10 to 20 s, with or
    without a search domain (locally verified in Docker with the API started
    20 s after nginx; on Render **UNCONFIRMED**). While one of the two names
    never resolves, nginx keeps logging `<name> could not be resolved` about

@@ -75,8 +75,16 @@ sleep 4
 web nrc-web -e API_UPSTREAM=api:8000
 # shellcheck disable=SC2086
 web nrc-web-render $SEARCH -e API_UPSTREAM=chess-api:8000
-# The early ones cached "not found" for up to 10 s (resolver valid=10s).
-sleep 8
+# The early ones cached "not found" (resolver valid=10s) and re-resolve on their
+# own schedule: give each up to 30 s after the API started to pick it up.
+for web in nrc-early nrc-early-search nrc-early-render; do
+    waited=4
+    until [ "$(probe "$web")" = 200 ] || [ "$waited" -ge 30 ]; do
+        sleep 2
+        waited=$((waited + 2))
+    done
+    echo "$web reached the API about ${waited}s after it started"
+done
 failed=0
 check() {
     for web in $WEBS; do
