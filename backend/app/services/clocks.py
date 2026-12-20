@@ -192,10 +192,19 @@ async def sweep_once(database: Database, notifications: GameNotifications | None
         if database.clock_started_at is None:
             database.clock_started_at = now
         for game in games:
-            if expire(game, now):
-                await settle_ratings(session, game)
-                await notify_transaction(session, game.id)
-                changed.append(game.id)
+            game_id = game.id
+            try:
+                # One savepoint each, as in sweep_forfeits: one bad game never holds
+                # back the other flags in the batch.
+                async with session.begin_nested():
+                    if not expire(game, now):
+                        continue
+                    await settle_ratings(session, game)
+                    await notify_transaction(session, game_id)
+            except Exception:
+                logger.exception("Flag deferred: game %s failed", game_id)
+                continue
+            changed.append(game_id)
         await session.flush()
         changed += await sweep_forfeits(
             session, database.clock_started_at, timedelta(seconds=database.forfeit_grace_seconds)
@@ -258,4 +267,8 @@ async def clock_worker(database: Database, notifications: GameNotifications | No
             await sweep_once(database, notifications)
         except SQLAlchemyError:
             logger.warning("Clock sweep deferred: database unavailable")
+        except Exception:
+            # A bug must not end the task: flags and forfeits would stop for good
+            # while /health/ready still answers 200. CancelledError is not caught.
+            logger.exception("Clock sweep failed")
         await asyncio.sleep(0.5)
