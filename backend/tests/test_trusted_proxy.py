@@ -63,6 +63,21 @@ def test_trusted_peer_without_forwarded_for_is_the_peer() -> None:
     assert limited_address("board", "10.0.0.2", None, trusted_proxy_ips=["10.0.0.2"]) == "10.0.0.2"
 
 
+@pytest.mark.parametrize("target", ["board", "games"])
+@pytest.mark.parametrize(
+    ("forwarded", "expected"),
+    [
+        ("2001:db8:1:2:aaaa::1", "2001:db8:1:2::/64"),
+        ("2001:db8:1:2:ffff:ffff:ffff:ffff", "2001:db8:1:2::/64"),
+        ("::ffff:203.0.113.7", VISITOR),
+        (VISITOR, VISITOR),
+    ],
+)
+def test_ipv6_clients_share_their_64(target: str, forwarded: str, expected: str) -> None:
+    address = limited_address(target, "10.0.0.2", forwarded, trusted_proxy_ips=["10.0.0.2/32"])
+    assert address == expected
+
+
 def test_environment_variable_is_read(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("TRUSTED_PROXY_IPS", '["10.0.0.0/8", "fd00::1"]')
     assert make_settings().trusted_proxy_ips == ["10.0.0.0/8", "fd00::1/128"]

@@ -1,4 +1,5 @@
 from datetime import UTC
+from ipaddress import IPv6Address, ip_address, ip_network
 from typing import Annotated, Any, cast
 
 from fastapi import Depends, Header, Request, Response
@@ -27,8 +28,18 @@ def client_address(conn: HTTPConnection) -> str:
     """The caller's address for rate limiting, for both HTTP requests and WebSockets.
 
     The ASGI client, which ProxyHeadersMiddleware (app.main) rewrites only for a peer
-    listed in TRUSTED_PROXY_IPS."""
-    return conn.client.host if conn.client else "unknown"
+    listed in TRUSTED_PROXY_IPS. An IPv6 client counts as its /64, which one host
+    usually controls whole."""
+    host = conn.client.host if conn.client else "unknown"
+    try:
+        address = ip_address(host)
+    except ValueError:
+        return host
+    if isinstance(address, IPv6Address):
+        if address.ipv4_mapped:
+            return str(address.ipv4_mapped)
+        return str(ip_network(f"{address}/64", strict=False))
+    return host
 
 
 def refresh_cookie(request: Request, security: Security) -> str:
