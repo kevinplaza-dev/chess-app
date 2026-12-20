@@ -1,0 +1,67 @@
+import type { Page } from "@playwright/test";
+import { expect, expectNoHorizontalOverflow, register, screenshot, test } from "./support/fixtures";
+
+// The site header at phone, tablet and desktop widths, signed in (with the longest, widest
+// username the server allows) and signed out: at most two rows on phones and tablets, one on
+// desktop, every destination on screen, no horizontal scrolling and no target under 24x24 CSS px
+// (WCAG 2.5.8). Checked on an ordinary page and on a board page, whose header is shorter.
+test.use({ reducedMotion: "reduce" });
+
+const phones = [[320, 568], [375, 667], [390, 844], [430, 932]] as const;
+const wider = [[768, 1024], [1024, 768], [1440, 900]] as const;
+
+/** Rows of the header's visible items (brand, links, buttons), grouped by vertical centre. */
+async function header(page: Page) {
+  return page.locator(".site-header").evaluate(root => {
+    const items = [...root.querySelectorAll<HTMLElement>(".brand, .main-nav a, .main-nav button")]
+      .map(el => ({ name: el.getAttribute("aria-label") ?? el.textContent!.trim(), box: el.getBoundingClientRect() }))
+      .filter(({ box }) => box.width > 0 && box.height > 0);
+    const centres = items.map(({ box }) => box.top + box.height / 2).sort((a, b) => a - b);
+    const rows = centres.filter((centre, i) => i === 0 || centre - centres[i - 1]! > 8).length;
+    const overlaps = items.flatMap((a, i) => items.slice(i + 1).filter(b =>
+      a.box.left < b.box.right && b.box.left < a.box.right && a.box.top < b.box.bottom && b.box.top < a.box.bottom,
+    ).map(b => `${a.name} / ${b.name}`));
+    return {
+      rows, overlaps,
+      offscreen: items.filter(({ box }) => box.left < 0 || box.right > innerWidth).map(item => item.name),
+      small: items.filter(({ box }) => box.width < 24 || box.height < 24).map(item => item.name),
+    };
+  });
+}
+
+async function check(page: Page, label: string, sizes: readonly (readonly [number, number])[], maxRows: number) {
+  for (const [width, height] of sizes) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => document.fonts.ready.then(() => {}));
+    const where = `${label} at ${width}px`;
+    const result = await header(page);
+    expect(result.rows, `${where}: header rows`).toBeLessThanOrEqual(maxRows);
+    expect(result.overlaps, `${where}: overlapping header items`).toEqual([]);
+    expect(result.offscreen, `${where}: header items off screen`).toEqual([]);
+    expect(result.small, `${where}: header targets under 24x24`).toEqual([]);
+    await expectNoHorizontalOverflow(page, `${where} overflows`);
+  }
+}
+
+test("compact header on phones, tablets and desktop", async ({ page, context, base }, testInfo) => {
+  // Signed out first, on the same context that registers below.
+  await page.goto("/");
+  await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Sign in" }).waitFor();
+  await check(page, "signed out, home", phones, 2);
+
+  const account = await register(context.request, base, "wwwwwwwwwww");
+  expect(account.username).toHaveLength(24);
+  for (const [path, label] of [["/", "home"], ["/practice", "practice board"]] as const) {
+    await page.goto(path);
+    const nav = page.getByRole("navigation", { name: "Main navigation" });
+    await nav.getByRole("button", { name: "Sign out" }).waitFor();
+    for (const name of ["Practice", "Play", "Leaderboard", "Appearance", "History", `@${account.username}`]) {
+      await expect(nav.getByRole("link", { name, exact: true }), `${name} link`).toBeVisible();
+    }
+    await check(page, `signed in, ${label}`, phones, 2);
+    await check(page, `signed in, ${label}`, wider.slice(0, 2), 2);
+    await check(page, `signed in, ${label}`, wider.slice(2), 1);
+    await page.setViewportSize({ width: 320, height: 568 });
+    await screenshot(page, testInfo, `header-${label.replace(" ", "-")}-320`);
+  }
+});

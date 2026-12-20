@@ -106,6 +106,8 @@
 .chat-mute input { width: 18px; height: 18px; accent-color: var(--accent); }
 .spectator-panel .field-error, .chat-form .field-error { font-size: .8rem; }
 @media (max-width: 900px) { .practice-layout { gap: 24px; } }
+/* The narrowest phones let the board use 10px of the page margin on each side: 37px squares at 320px. */
+@media (max-width: 359px) { .practice-layout .chessboard { width: calc(100% + 20px); margin-inline: -10px; } }
 @media (max-width: 767px) {
   .room-options { grid-template-columns: minmax(0, 440px); gap: 32px; }
   .practice-layout { display: block; }
