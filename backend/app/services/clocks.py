@@ -20,6 +20,17 @@ PRESENCE_WINDOW = timedelta(seconds=20)
 # A new timed game aborts unless each side makes its first move within this window.
 FIRST_MOVE_WINDOW = timedelta(seconds=30)
 logger = logging.getLogger(__name__)
+# A game whose flag or forfeit fails stays due, so every sweep (twice a second) picks it
+# again: log its traceback once per process, then only at debug level.
+_failed_games: set[UUID] = set()
+
+
+def _log_failure(message: str, game_id: UUID) -> None:
+    if game_id in _failed_games:
+        logger.debug(message, game_id)
+    else:
+        _failed_games.add(game_id)
+        logger.exception(message, game_id)
 
 PRESETS = {
     TimeControl.BULLET_1: (60000, 0, Speed.BULLET),
@@ -202,7 +213,7 @@ async def sweep_once(database: Database, notifications: GameNotifications | None
                     await settle_ratings(session, game)
                     await notify_transaction(session, game_id)
             except Exception:
-                logger.exception("Flag deferred: game %s failed", game_id)
+                _log_failure("Flag deferred: game %s failed", game_id)
                 continue
             changed.append(game_id)
         await session.flush()
@@ -255,20 +266,27 @@ async def sweep_forfeits(
                 await notify_transaction(session, game.id)
         except Exception:
             # Leaving the savepoint rolled it back; the other results stay intact.
-            logger.exception("Forfeit deferred: game %s failed", game_id)
+            _log_failure("Forfeit deferred: game %s failed", game_id)
             continue
         changed.append(game_id)
     return changed
 
 
 async def clock_worker(database: Database, notifications: GameNotifications | None = None) -> None:
+    last_error = None
     while True:
         try:
             await sweep_once(database, notifications)
+            last_error = None
         except SQLAlchemyError:
             logger.warning("Clock sweep deferred: database unavailable")
-        except Exception:
+        except Exception as error:
             # A bug must not end the task: flags and forfeits would stop for good
             # while /health/ready still answers 200. CancelledError is not caught.
-            logger.exception("Clock sweep failed")
+            # The same error again is logged without its traceback.
+            if repr(error) == last_error:
+                logger.warning("Clock sweep failed again: %r", error)
+            else:
+                logger.exception("Clock sweep failed")
+            last_error = repr(error)
         await asyncio.sleep(0.5)

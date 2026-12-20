@@ -94,13 +94,13 @@ async def test_clock_worker_survives_an_unexpected_sweep_error(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     """A bug in one sweep must not end the task: flags and forfeits would stop for good
-    while /health/ready still answers 200."""
+    while /health/ready still answers 200. The same error again logs no second traceback."""
     calls: list[int] = []
     sleep = asyncio.sleep
 
     async def sweep(*_: object) -> None:
         calls.append(1)
-        if len(calls) == 1:
+        if len(calls) <= 2:
             raise ValueError("bad FEN")
 
     async def no_wait(_: float) -> None:
@@ -110,10 +110,12 @@ async def test_clock_worker_survives_an_unexpected_sweep_error(
     monkeypatch.setattr(clocks.asyncio, "sleep", no_wait)
     task = asyncio.create_task(clocks.clock_worker(cast(Database, None)))
     async with asyncio.timeout(5):
-        while len(calls) < 3:
+        while len(calls) < 4:
             await sleep(0)
     assert not task.done()
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
     assert "Clock sweep failed" in caplog.text
+    assert caplog.text.count("Traceback") == 1
+    assert "Clock sweep failed again: ValueError('bad FEN')" in caplog.text

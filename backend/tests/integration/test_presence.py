@@ -416,9 +416,10 @@ async def test_a_failing_refresh_is_logged_and_retried(
 
 
 def test_one_failing_flag_keeps_the_other_flags(
-    auth_client: TestClient, monkeypatch: pytest.MonkeyPatch
+    auth_client: TestClient, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """A game that breaks settlement must not hold back every other flag in the batch."""
+    """A game that breaks settlement must not hold back every other flag in the batch.
+    It stays due, so each sweep retries it; its traceback is logged only the first time."""
     white = register(auth_client, "whiteplayer")
     player(auth_client, "blackplayer")
     bad, good = (
@@ -446,3 +447,7 @@ def test_one_failing_flag_keeps_the_other_flags(
     sweep(auth_client)
     assert game_row(bad, "status, result, termination") == ("active", "*", None)
     assert game_row(good, "status, result, termination") == ("finished", "0-1", "timeout")
+    sweep(auth_client)
+    assert game_row(bad, "status, result, termination") == ("active", "*", None)
+    assert caplog.text.count(f"Flag deferred: game {bad} failed") == 1
+    assert caplog.text.count("RuntimeError: broken game") == 1
