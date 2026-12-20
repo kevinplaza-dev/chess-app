@@ -159,27 +159,26 @@ python3 -m unittest discover -s scripts -p 'test_*.py' -v
 
 Look for passed tests, a successful frontend build, clean Ruff and mypy
 reports, no new upgrade operations and the final helper result **OK**.
-After Phase 13.1 the backend run ends with `869 passed, 9 skipped` and the
-frontend run with `Tests  669 passed (669)` (these are the Linux numbers; a
-Mac should match).
+The latest verified counts are in [FINAL_REVIEW.md](FINAL_REVIEW.md) (Linux
+numbers; a Mac should match).
 The phase notes list additional browser checks. A working site alone
 does not verify these test containers.
 
-**Migration round trip (Phase 12, migration 0007).** The test run above
-already includes `test_migration_0007.py`. To run only that check on the
+**Migration round trip (final review, migration 0009).** The test run above
+already includes `test_migration_0009.py`. To run only that check on the
 disposable test database, expect a `passed` line and no failures:
 
 ```bash
-docker compose --profile test run --build --rm test sh -c "alembic upgrade head && pytest -q tests/integration/test_migration_0007.py"
+docker compose --profile test run --build --rm test sh -c "alembic upgrade head && pytest -q tests/integration/test_migration_0009.py"
 ```
 
-To round-trip your development database too, do it before uploading any
-avatar: the downgrade deletes uploaded pictures (accounts, games and ratings
-stay). Back up first as in step 3. Expect `0006` after the first `current`,
-`0007 (head)` after the second, and no new upgrade operations.
+To round-trip your development database too: 0009 only drops a duplicate
+index, and its downgrade re-creates it, so no data changes. Back up first as
+in step 3 anyway. Expect `0008` after the first `current`, `0009 (head)` after
+the second, and no new upgrade operations.
 
 ```bash
-docker compose exec api alembic downgrade 0006
+docker compose exec api alembic downgrade 0008
 docker compose exec api alembic current
 docker compose exec api alembic upgrade head
 docker compose exec api alembic current
@@ -223,9 +222,10 @@ docker compose -p chess-e2e -f compose.e2e.yaml up -d --build --wait
    links, chat, draws, rematch, presence), profiles and avatars, leaderboard
    and profile contrast in every theme, and board contrast (coordinates,
    selection, legal-move dots, capture rings, check, last move and the focus
-   ring, in Classic, Gilded and Nitro, light and dark). They take about five
+   ring, in Classic, Gilded and Nitro, light and dark), and the compact
+   header at phone, tablet and desktop widths. They take about five
    to six minutes; the aborted-room test alone waits out the 30-second
-   window. Expect **14 passed**. The last command returns to the project root.
+   window. Expect **15 passed**. The last command returns to the project root.
 
 ```bash
 cd frontend
