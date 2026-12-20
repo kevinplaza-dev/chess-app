@@ -92,7 +92,8 @@ def test_register_route_uses_the_setting() -> None:
     "published",
     [
         "e2e-only-signing-key-never-use-in-production-0123456789",  # compose.e2e.yaml
-        "test-only-signing-key-never-use-in-production-123456",  # compose.yaml test, CI
+        "test-only-signing-key-never-use-in-production-123456",  # compose.yaml, ci.yml, docs
+        "unit-test-key-that-is-never-used-for-production-123456",  # tests/conftest.py
     ],
 )
 def test_production_refuses_the_published_secrets(published: str) -> None:
@@ -101,15 +102,3 @@ def test_production_refuses_the_published_secrets(published: str) -> None:
     with pytest.raises(ValidationError, match="JWT_SECRET"):
         production(jwt_secret=secret)
     assert make_settings(jwt_secret=secret).jwt_secret == secret
-
-
-@pytest.mark.parametrize(
-    "published",
-    [
-        "test-only-signing-key-never-use-in-production-123456",  # compose.yaml, ci.yml, docs
-        "unit-test-key-that-is-never-used-for-production-123456",  # tests/conftest.py
-    ],
-)
-def test_production_refuses_every_published_test_secret(published: str) -> None:
-    with pytest.raises(ValidationError, match="JWT_SECRET"):
-        production(jwt_secret=SecretStr(published))
