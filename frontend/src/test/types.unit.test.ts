@@ -31,7 +31,7 @@ describe("isNewer", () => {
 
 describe("resultHeading", () => {
   it.each([
-    ["1-0", "aborted", undefined, "Game aborted — first move missed"],
+    ["1-0", "aborted", undefined, "Game aborted — no result"],
     ["1-0", "checkmate", undefined, "White wins by checkmate"],
     ["0-1", "resignation", undefined, "Black wins by resignation"],
     ["0-1", "timeout", undefined, "Black wins on time"],
