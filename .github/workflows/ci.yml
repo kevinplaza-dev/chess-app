@@ -96,6 +96,9 @@ jobs:
         run: npm run test:coverage
       - name: Typecheck and build
         run: npm run build
+      # Budgets live in scripts/check-bundle-size.mjs; fix the import that grew a chunk, never just raise them.
+      - name: JS bundle budget (entry ≤ 140 kB gzip, lazy chunks ≤ 25 kB gzip)
+        run: npm run size
       - name: Typecheck the browser tests
         run: npm run typecheck:e2e
 
