@@ -72,6 +72,10 @@ jobs:
         run: mypy --cache-dir=/tmp/chess-mypy
       - name: Tests
         run: pytest -q --cov
+      # Hard rule: perft start d5 = 4,865,609 gates every PR (~40 s); the other deep
+      # trees stay in the weekly perft-slow job.
+      - name: Perft start d5
+        run: pytest -q --runslow "engine_tests/test_perft.py::test_reference_tree[start-d5]"
       - name: Environment helper tests
         working-directory: .
         run: python -m unittest discover -s scripts -p 'test_*.py'
