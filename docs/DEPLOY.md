@@ -13,7 +13,7 @@ dashboard, and are **UNCONFIRMED**; Render may label them differently.
 ## What gets created
 
 ```
-visitor --HTTPS--> Render (Cloudflare per Render's docs, then a load balancer; where TLS ends is UNCONFIRMED)
+visitor --HTTPS--> Render (Cloudflare per Render's docs, then Render's load balancer, which ends TLS)
         --> chess-web   (nginx, public web service, FREE)
         --private network--> chess-api (FastAPI, private service, PAID)
         --> chess-db    (PostgreSQL 17, FREE, expires after 30 days)
@@ -22,6 +22,9 @@ visitor --HTTPS--> Render (Cloudflare per Render's docs, then a load balancer; w
 The browser only talks to `chess-web`. nginx serves the React build and
 forwards `/api/` (HTTP and WebSocket) to `chess-api`, which has no public
 address. One public origin keeps the `__Host-` refresh cookie working.
+"Render's load balancer terminates SSL for inbound HTTPS requests" and
+forwards plain HTTP ([web services](https://render.com/docs/web-services)),
+so nginx sees `$scheme` = `http`; the app builds no absolute URLs from it.
 
 Why the API is paid: Render's free web services can send private-network
 traffic but cannot receive it, and private services have no free plan
