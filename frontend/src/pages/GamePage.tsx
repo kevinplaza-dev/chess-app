@@ -12,7 +12,7 @@ import { Chessboard } from "../components/Chessboard";
 import { formatClock, GameClock } from "../components/GameClock";
 import { GameChat } from "../components/GameChat";
 import { SessionStatus } from "../components/SessionStatus";
-import { difficulties, GameSetup } from "./game/GameSetup";
+import { difficulties, GameSetup } from "./GameSetup";
 import {
   chatFrameSchema, errorFrameSchema, gameStateSchema, isNewer, resultHeading,
   type ChatMessage, type GameStateFrame,
