@@ -1,4 +1,4 @@
-"""nginx keeps re-resolving API_UPSTREAM (python3 -m unittest). Live check: nginx_redeploy_check.sh."""
+"""nginx keeps re-resolving API_UPSTREAM. Live check: scripts/nginx_redeploy_check.sh."""
 
 import re
 import unittest
@@ -20,7 +20,9 @@ class NginxTemplateTests(unittest.TestCase):
         self.assertIn("NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1", dockerfile)
         names = re.search(r'NGINX_ENVSUBST_FILTER="\^\(([^)]*)\)\$"', dockerfile)
         assert names is not None
-        self.assertEqual(set(names.group(1).split("|")), {"PORT", "API_UPSTREAM", "NGINX_LOCAL_RESOLVERS"})
+        self.assertEqual(
+            set(names.group(1).split("|")), {"PORT", "API_UPSTREAM", "NGINX_LOCAL_RESOLVERS"}
+        )
 
 
 if __name__ == "__main__":
