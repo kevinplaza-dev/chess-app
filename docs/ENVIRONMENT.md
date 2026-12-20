@@ -10,9 +10,13 @@ this table lists every field there. Deployment steps are in
 - Names are the field names in upper case (`app_env` is `APP_ENV`).
   pydantic-settings matches them without regard to case.
 - Sources, highest first: process environment, then a `.env` file in the
-  working directory (`/app` in the containers, so `backend/.env` if one
-  exists), then the defaults below. Compose passes the repo-root `.env` in
-  as environment variables (`env_file: .env` in `compose.yaml`).
+  working directory (`/app` in the containers), then the defaults below.
+  `backend/.dockerignore` keeps `.env` and `.env.*` out of every image, so
+  a `backend/.env` is seen only where `./backend` is bind-mounted over
+  `/app`: the development `api` service in `compose.yaml` (and test runs
+  that mount it the same way). The production image and Render never read
+  one. Compose passes the repo-root `.env` in as environment variables
+  (`env_file: .env` for `migrate` and `api` in `compose.yaml`).
 - List values (`CORS_ORIGINS`, `TRUSTED_PROXY_IPS`) must be JSON lists,
   for example `["https://a.example"]`. An empty value (`TRUSTED_PROXY_IPS=`)
   is not an empty list: the API refuses to start ("error parsing value for

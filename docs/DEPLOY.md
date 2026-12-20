@@ -5,10 +5,15 @@ are written and checked on paper only; every step that needs a real deploy
 is marked **UNCONFIRMED**. Applying the Blueprint creates one **paid**
 service. Settings are listed in [ENVIRONMENT.md](ENVIRONMENT.md).
 
+Dashboard button, tab and menu names below (**New > Blueprint**,
+**Logs**, **Environment**, **Shell**, **Manual Deploy**, **Connect** >
+**Internal**, **Rollback**) come from Render's docs, not from a real
+dashboard, and are **UNCONFIRMED**; Render may label them differently.
+
 ## What gets created
 
 ```
-visitor --HTTPS--> Render (Cloudflare, load balancer; TLS ends here)
+visitor --HTTPS--> Render (Cloudflare per Render's docs, then a load balancer; where TLS ends is UNCONFIRMED)
         --> chess-web   (nginx, public web service, FREE)
         --private network--> chess-api (FastAPI, private service, PAID)
         --> chess-db    (PostgreSQL 17, FREE, expires after 30 days)
@@ -31,23 +36,31 @@ Prices from [render.com/pricing](https://render.com/pricing), accessed
 | Resource | Plan in `render.yaml` | Price | Limits |
 | --- | --- | --- | --- |
 | `chess-web` (web service) | `free` | $0 | Spins down after 15 min without traffic, about 1 min to wake; 750 free instance hours per workspace per month, then suspended until next month |
-| `chess-api` (private service) | `0.5c-512mb` (0.5 CPU, 512 MB; Render's former "starter" size) | $7/month | Never spins down |
+| `chess-api` (private service) | `0.5c-512mb` (0.5 CPU, 512 MB; formerly called "starter") | $7/month | Never spins down |
 | `chess-db` (PostgreSQL) | `free` | $0 | 1 GB, **expires 30 days after creation**, no backups, one per workspace |
 | `chess-db` if upgraded | `0.1c-256mb` | $6/month | Paid plans have backups; see [Database expiry](#database-expiry-and-backups) |
 
 Total as written: **$7/month**, $13/month with a paid database. Plan names
 are the ones the [Blueprint spec](https://render.com/docs/blueprint-spec)
-lists (accessed 2026-12-20).
+lists (accessed 2026-12-20). Whether Render accepts them is
+**UNCONFIRMED**: if the Blueprint is rejected with an unknown-plan error,
+change `plan: 0.5c-512mb` to the older name `plan: starter` (and, for a
+paid database, `0.1c-256mb` to `basic-256mb`), then apply again. Check the
+price shown before confirming.
 
 ## 1. Before you start
 
 1. A Render account with a payment method (the API is a paid service).
 2. The repo on GitHub, with `render.yaml` at the root of the branch you will
-   deploy. Render reads `render.yaml` at the repo root by default
+   deploy. **Push that branch first**: Render reads the file from GitHub,
+   not from your Mac. Render reads `render.yaml` at the repo root by default
    ([Blueprints](https://render.com/docs/infrastructure-as-code)).
-3. The Mac Terminal (Command + Space, type **Terminal**). Every command
+3. Render connected to GitHub: in the Render Dashboard, sign in with GitHub
+   or connect your GitHub account, and allow Render's GitHub app access to
+   this repository (all repositories or just this one).
+4. The Mac Terminal (Command + Space, type **Terminal**). Every command
    below uses `curl`, which macOS already has.
-4. Optional: the local gate passes ([DOCKER_MAC.md](DOCKER_MAC.md), step 6).
+5. Optional: the local gate passes ([DOCKER_MAC.md](DOCKER_MAC.md), step 6).
 
 ## 2. Apply the Blueprint
 
@@ -82,7 +95,10 @@ Open each service's **Logs**.
    (for example a CORS origin that is not `https://`) stops it here with a
    message naming the field.
 3. `chess-web`: nginx starts; the health check (`/`) turns the service
-   live.
+   live. If nginx stops with `host not found in upstream`, it started
+   before `chess-api`'s private address existed (all three resources are
+   created at once). Wait until `chess-api` is live, then `chess-web` >
+   **Manual Deploy** > **Deploy latest commit**.
 
 The health check only proves nginx is up. It cannot see the API (private
 services take no HTTP health check), so a live `chess-web` with a broken
@@ -93,8 +109,30 @@ SITE=https://chess-web.onrender.com     # your real chess-web URL
 curl -s -o /dev/null -w '%{http_code}\n' "$SITE/api/v1/leaderboard"
 ```
 
-`200` means nginx reached the API and the API reached the database. `502`
-means nginx could not reach the API; read the `chess-api` logs.
+- `200`: nginx reached the API and the API reached the database.
+- `502`: nginx could not reach the API. Read the `chess-api` logs. If they
+  show a healthy API (`Application startup complete.`, no errors), nginx is
+  holding a stale address: restart `chess-web` (see below).
+- `503` with `{"detail":"Service temporarily unavailable"}`: the API is up
+  but its database query failed; read the `chess-api` logs.
+- `504`: nginx reached the API but it did not answer in time; read the
+  `chess-api` logs.
+- `429`: the address limit is in effect (step 7 explains why it is shared
+  at first); wait a minute.
+
+### After every `chess-api` deploy, restart `chess-web`
+
+nginx looks up `API_UPSTREAM` (the API's private host name) **once, when it
+starts**, and keeps that address. A `chess-api` deploy (a push, an
+environment change, a rollback) starts a new instance, and its private
+address can change. `chess-web` then answers `502` on every `/api/`
+request while the `chess-api` logs look healthy. Fix: `chess-web` >
+**Manual Deploy** > **Deploy latest commit** (or **Restart service** if
+the dashboard offers it). This is **UNCONFIRMED** on Render; it follows
+from how nginx resolves a fixed `proxy_pass` host. Changing nginx to look
+the name up again at run time (a `resolver` line plus a variable in
+`proxy_pass`) is a proposal that needs Kevin, not applied
+([PHASE16.md](PHASE16.md#findings), P16-10).
 
 The database URL Render provides starts with `postgresql://`; `config.py`
 rewrites it to `postgresql+psycopg://`, so no change is needed.
@@ -104,7 +142,7 @@ rewrites it to `postgresql+psycopg://`, so no change is needed.
 1. Open `chess-web` and copy its URL (top of the page).
 2. If it is not exactly `https://chess-web.onrender.com`, open `chess-api` >
    **Environment**, set `CORS_ORIGINS` to `["https://<your URL>"]`, no
-   trailing slash, and save (the API redeploys).
+   trailing slash, and save (the API redeploys; then restart `chess-web` as in section 3).
 
 A wrong value makes sign-in, refresh, logout and every game socket fail
 with 403 "Request origin is not allowed." Add a custom domain the same way:
@@ -130,8 +168,8 @@ The production stage of `backend/Dockerfile` sets `APP_ENV=production` and
 3. In `chess-api` > **Shell** (paid services):
 
    ```bash
-   python -c "from app.config import get_settings; print(get_settings().app_env)"
-   python -c "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/docs')"
+   cd /app && python -c "from app.config import get_settings; print(get_settings().app_env)"
+   cd /app && python -c "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/docs')"
    ```
 
    Expect `production`, then `urllib.error.HTTPError: HTTP Error 404`.
@@ -161,22 +199,31 @@ third-party write-up and Cloudflare's docs, not from Render's docs. It is
 2. Send a request with a forged header:
 
    ```bash
-   curl -s -o /dev/null -H 'X-Forwarded-For: 192.0.2.1' "$SITE/api/v1/leaderboard"
+   curl -s -o /dev/null -w '%{http_code}\n' -A chess-proxy-check \
+     -H 'X-Forwarded-For: 192.0.2.1' "$SITE/api/v1/leaderboard"
    ```
 
-3. In `chess-web` > **Logs**, find that request. nginx's default log line
-   starts with the peer address and ends with the received
-   `X-Forwarded-For` in quotes. Expect:
+   Expect `200`. The `-A chess-proxy-check` user agent makes the line easy
+   to find in the logs.
+
+3. In `chess-web` > **Logs**, search for `chess-proxy-check`. nginx's
+   default log line starts with the peer address and ends with the user
+   agent and then the received `X-Forwarded-For`, both in quotes. Expect:
 
    ```
-   10.x.x.x ... "192.0.2.1, <your IP>, <Cloudflare address>"
+   10.x.x.x ... "chess-proxy-check" "192.0.2.1, <your IP>, <Cloudflare address>"
    ```
 
    - The first address must be in `10.0.0.0/8`.
    - The last quoted address must be in a Cloudflare range
      (<https://www.cloudflare.com/ips/>).
    - **If the shape differs, stop.** Leave `TRUSTED_PROXY_IPS` at `[]` and
-     report what you saw; the value below would be wrong.
+     report what you saw; the value below would be wrong. The site keeps
+     working with `[]` (one shared address budget, as above). Copy the
+     nginx log line, replace your own IP with `<my IP>`, and open a GitHub
+     issue (or send it to whoever maintains the deploy) so the trusted
+     list can be worked out for that shape. Skip steps 5 to 7 below; in
+     section 8 expect the "before step 7" results.
 
 4. In `chess-api` > **Logs**, the matching uvicorn access line shows nginx's
    private address. Check it is in `10.0.0.0/8`. Redeploy `chess-web` once
@@ -193,8 +240,9 @@ third-party write-up and Cloudflare's docs, not from Render's docs. It is
    Never set only `["10.0.0.0/8"]`: the API would then key every limit on
    the Cloudflare edge, which many visitors share.
 
-6. Repeat step 2. The uvicorn line must now show **your IP**, not
-   `192.0.2.1` and not the Cloudflare address.
+6. Saving restarts `chess-api`; restart `chess-web` as in section 3. Repeat
+   step 2. The uvicorn line must now show **your IP**, not `192.0.2.1` and
+   not the Cloudflare address.
 7. If you have IPv6 (`curl -6 -s https://api64.ipify.org`), repeat with
    `curl -6`. The API counts an IPv6 client as its /64.
 
@@ -221,7 +269,11 @@ address lock that account out of new sign-ins from it for up to 5 minutes.
    done | sort | uniq -c
    ```
 
-   Expect `120 200` and `1 429`.
+   Expect `120 200` and `1 429`. The 60 s window starts at the first
+   request. The loop sends one request at a time (121 round trips to
+   Render; not timed here). If it takes over a minute (for example while
+   `chess-web` wakes up), the window resets part-way and you see no `429`.
+   Run it once to wake the site, wait a minute, and run it again.
 
 2. Within the same minute, run it again with a forged address:
 
@@ -266,7 +318,7 @@ reconnects on its own.
    back on in **Settings** once fixed.
 3. A rollback does not undo database migrations. An older API version
    against a newer schema is not tested. To undo one migration, run
-   `alembic downgrade -1` in the `chess-api` Shell, only after reading that
+   `cd /app && alembic downgrade -1` in the `chess-api` Shell, only after reading that
    migration's `downgrade()`: a downgrade can drop data.
 
 ## Database expiry and backups
@@ -300,6 +352,13 @@ Suspend or delete `chess-api` in its **Settings**. The site then answers
 data gone.
 
 ## Still UNCONFIRMED until a real deploy
+
+- That nginx keeps a stale `chess-api` address after an API deploy (and
+  needs a `chess-web` restart), and the first-deploy order between
+  `chess-web` and `chess-api` (section 3).
+- That Render accepts the plan names `0.5c-512mb` and `0.1c-256mb`
+  (fallback: `starter`, `basic-256mb`).
+- The dashboard labels used in this guide.
 
 - The `X-Forwarded-For` shape and the balancer and private address ranges
   (step 7).

@@ -33,7 +33,7 @@ All screenshots come from the current build running locally, with fictional play
 
 ## Features
 
-- **Own chess engine:** Legal move generation, check and checkmate, castling, en passant, promotion, stalemate, repetition, move-count draws and insufficient material. Perft tests check node counts against published values, including 4,865,609 at depth 5 from the start position.
+- **Own chess engine:** Legal move generation, check and checkmate, castling, en passant, promotion, stalemate, repetition, move-count draws and insufficient material. Perft tests check node counts against published values: depths 0 to 3 in every test run, and deeper trees, including 4,865,609 at depth 5 from the start position, in the weekly and `--runslow` runs.
 - **Interactive board:** Click, drag or use the keyboard (arrow keys and Enter); legal destinations are marked; promotion picker; local practice at `/practice`.
 - **Accounts and sessions:** Registration, login, logout and session restore; bcrypt password hashes; a short-lived access token in memory and a rotating `HttpOnly` refresh cookie.
 - **Online multiplayer:** Private rooms and rated matchmaking. Moves travel over authenticated WebSockets, are versioned and persisted, and survive a reconnect or reload.
@@ -75,7 +75,7 @@ Timings come from one shared container and are indicative; byte counts are exact
 
 ## Architecture
 
-One FastAPI process serves the REST API, two WebSocket endpoints (players and spectators) and three background jobs: the clock sweep, the computer-player process pool and a PostgreSQL `LISTEN` connection. PostgreSQL holds all state, including rate-limit counters, and its `NOTIFY` wakes the sockets of every process subscribed to a game. There is no Redis or separate queue.
+One FastAPI process serves the REST API, two WebSocket endpoints (players and spectators), two background tasks (the clock sweep and a PostgreSQL `LISTEN` connection), and a computer-player process pool that starts on the first computer move. PostgreSQL holds all state, including rate-limit counters, and its `NOTIFY` wakes the sockets of every process subscribed to a game. There is no Redis or separate queue.
 
 ```mermaid
 flowchart LR
@@ -130,7 +130,7 @@ Every setting, its default and where it is set is listed in [`docs/ENVIRONMENT.m
 
 ## Deployment
 
-[`docs/DEPLOY.md`](docs/DEPLOY.md) is a step-by-step guide for Render using [`render.yaml`](render.yaml): a free nginx web service, a free PostgreSQL database and a paid private API service ($7/month per Render's pricing page, accessed 2026-12-20). It covers the secrets to set, `APP_ENV=production`, how to confirm the proxy chain before setting `TRUSTED_PROXY_IPS`, and that the free database expires after 30 days. Nothing has been deployed; steps that need a real deploy are marked UNCONFIRMED in the guide.
+[`docs/DEPLOY.md`](docs/DEPLOY.md) is a step-by-step guide for Render using [`render.yaml`](render.yaml): a free nginx web service, a free PostgreSQL database and a paid private API service ($7/month per Render's pricing page, accessed 2026-12-20). It covers the secrets to set, `APP_ENV=production`, how to confirm the proxy chain before setting `TRUSTED_PROXY_IPS`, restarting the nginx service after each API deploy, and that the free database expires after 30 days. Nothing has been deployed; steps that need a real deploy are marked UNCONFIRMED in the guide.
 
 ## Tests and quality checks
 

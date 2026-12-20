@@ -25,7 +25,8 @@ services:
     name: chess-api
     runtime: docker
     # PAID: free instances cannot receive private-network traffic, and private services
-    # have no free plan. 0.5c-512mb is Render's former "starter" size.
+    # have no free plan. 0.5c-512mb was formerly called "starter" (fallback name if
+    # Render rejects this one; see DEPLOY.md "Cost").
     plan: 0.5c-512mb
     region: oregon
     dockerContext: ./backend
@@ -49,7 +50,7 @@ services:
 
 databases:
   - name: chess-db
-    plan: free # 1 GB, expires after 30 days, no backups. Paid: 0.1c-256mb (see DEPLOY.md)
+    plan: free # 1 GB, expires after 30 days, no backups. Paid: 0.1c-256mb, older name basic-256mb (see DEPLOY.md)
     region: oregon
     databaseName: chess
     user: chess
