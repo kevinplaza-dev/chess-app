@@ -21,9 +21,9 @@
 .rating-result { color: var(--accent); font-weight: 650; }
 .game-player { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; overflow-wrap: anywhere; }
 .player-rating, .computer-level { color: var(--muted); font-size: .8rem; font-weight: 500; font-variant-numeric: tabular-nums; }
-.player-strip > .game-clock:last-child { font-size: 1.4rem; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; min-width: 100px; text-align: right; }
+.player-strip > .game-clock:last-child { font-size: 1.4rem; line-height: 24px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; min-width: 100px; text-align: right; }
 .player-strip > .game-clock.running:last-child { color: var(--accent); }
-.clock-active { font-size: .75rem; }
+.clock-active { font-size: .75rem; line-height: 1; }
 .board-hint { color: var(--muted); font-size: .75rem; }
 .game-moves { max-height: 40dvh; overflow-y: auto; }
 .board-shell .main-nav { flex-wrap: wrap; }
@@ -58,11 +58,12 @@
   .move-dot { background: CanvasText; }
 }
 .dragging { opacity: .25; }.drag-piece { position: fixed; width: 64px; height: 64px; transform: translate(-50%, -50%); z-index: 100; }
-.player-strip { display: flex; align-items: center; gap: 10px; padding-block: 12px; font-size: .9rem; font-weight: 650; }
+/* Every strip is 48px (clock or not), so the sidebar's 48px top padding lines it up with the board. */
+.player-strip { display: flex; align-items: center; gap: 10px; min-height: 48px; padding-block: 12px; font-size: .9rem; font-weight: 650; }
 .player-strip > span:last-child { flex: none; margin-left: auto; font-size: .75rem; color: var(--muted); font-weight: 400; }
 .player-disc { width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--disc-line); }.white-disc { background: var(--piece-white-fill); }.black-disc { background: var(--piece-black-fill); }
 .board-selection { min-height: 32px; padding-top: 8px; font-size: .75rem; color: var(--muted); }
-.board-sidebar { padding-top: 44px; }.turn-status { font-size: 1.25rem; margin: 0; }
+.board-sidebar { padding-top: 48px; }.turn-status { font-size: 1.25rem; margin: 0; }
 .board-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
 .board-sidebar p { color: var(--muted); font-size: .85rem; line-height: 1.8; }
 .board-actions { display: flex; flex-wrap: wrap; gap: 8px; }
