@@ -1,3 +1,4 @@
+import { MemoryRouter } from "react-router-dom";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -10,19 +11,19 @@ const state: BoardState = { fen: START_FEN, board: startBoard, turn: "w", check:
 beforeEach(() => { vi.mocked(loadPosition).mockReset(); installPointerPolyfill(); });
 it.each([
   [null, "w", "White to move"],
-  ["checkmate", "w", "Checkmate — Black wins"],
-  ["checkmate", "b", "Checkmate — White wins"],
-  ["stalemate", "w", "Draw — stalemate"],
-  ["insufficient_material", "w", "Draw — insufficient material"],
+  ["checkmate", "w", "Black wins by checkmate"],
+  ["checkmate", "b", "White wins by checkmate"],
+  ["stalemate", "w", "Draw by stalemate"],
+  ["insufficient_material", "w", "Draw by insufficient material"],
 ] as const)("announces %s with a semantic heading", async (ending, turn, title) => {
   vi.mocked(loadPosition).mockResolvedValue({ ...state, ending, turn });
-  render(<BoardPage />);
+  render(<BoardPage />, { wrapper: MemoryRouter });
   const heading = await screen.findByRole("heading", { name: title });
   expect(heading.closest('[role="status"]')).not.toBeNull();
 });
 it("recovers after initial failure", async () => {
   vi.mocked(loadPosition).mockRejectedValueOnce(new Error("Connection failed")).mockResolvedValue(state);
-  render(<BoardPage />);
+  render(<BoardPage />, { wrapper: MemoryRouter });
   await screen.findByRole("alert");
   await userEvent.click(screen.getByRole("button", { name: "Reload position" }));
   await screen.findByRole("button", { name: "e2, White pawn" });
@@ -30,7 +31,7 @@ it("recovers after initial failure", async () => {
 });
 it("keeps the current board when the server rejects a move", async () => {
   vi.mocked(loadPosition).mockResolvedValueOnce(state).mockRejectedValueOnce(new Error("Server unavailable"));
-  render(<BoardPage />);
+  render(<BoardPage />, { wrapper: MemoryRouter });
   await userEvent.click(await screen.findByRole("button", { name: "e2, White pawn" }));
   await userEvent.click(screen.getByRole("button", { name: "e4, empty, legal destination" }));
   await screen.findByRole("alert");
@@ -40,7 +41,7 @@ it("keeps the current board when the server rejects a move", async () => {
 it("ignores a response after unmount", async () => {
   const response = deferred<BoardState>();
   vi.mocked(loadPosition).mockReturnValue(response.promise);
-  const view = render(<BoardPage />);
+  const view = render(<BoardPage />, { wrapper: MemoryRouter });
   view.unmount(); response.resolve(state);
   await waitFor(() => expect(screen.queryByRole("group", { name: "Chessboard" })).not.toBeInTheDocument());
 });

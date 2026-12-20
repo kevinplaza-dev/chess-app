@@ -43,7 +43,7 @@ it("focuses the heading of a page that finishes loading while nothing else has f
   renderApp("/practice");
   expect(await screen.findByText("Loading…")).toBeVisible();
   await act(async () => { gates.board.open(); });
-  const heading = await screen.findByRole("heading", { level: 1, name: "Your next move." });
+  const heading = await screen.findByRole("heading", { level: 1, name: "Practice board" });
   await waitFor(() => expect(heading).toHaveFocus());
 });
 

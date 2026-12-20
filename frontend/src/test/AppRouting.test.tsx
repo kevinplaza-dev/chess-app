@@ -114,9 +114,9 @@ it("disables the sign-out button while the request is pending", async () => {
 });
 
 it.each([
-  ["/practice", "Practice board", "Your next move."],
+  ["/practice", "Practice board", "Practice board"],
   ["/play", "Rated play", "Rated play"],
-  ["/history", "Game history", "Game history"],
+  ["/history", "Game history", "Your games"],
   ["/leaderboard", "Leaderboard", "Leaderboard"],
 ])("titles %s as %s and marks current nav items", async (path, title, heading) => {
   mockServer({ signedIn: false, extra: url => url.includes("/board/position") || url.includes("/leaderboard") ? new Promise<Response>(() => { /* pending */ }) : undefined });

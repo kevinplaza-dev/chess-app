@@ -18,7 +18,7 @@ const layouts = [
 
 async function load(page: Page, fen: string) {
   await page.locator("details").evaluate(node => { (node as HTMLDetailsElement).open = true; });
-  await page.getByLabel("FEN position").fill(fen);
+  await page.getByLabel("FEN", { exact: true }).fill(fen);
   await button(page, "Load position").click();
   await page.waitForFunction(() =>
     !document.querySelector('[aria-label="Chessboard"]')?.getAttribute("aria-busy")?.includes("true"));

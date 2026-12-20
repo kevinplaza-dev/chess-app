@@ -1,0 +1,10 @@
+/* /practice only. Shared board-page layout lives in board.css; these rules are scoped to .practice-board. */
+.practice-board .practice-heading { align-items: baseline; }
+.practice-board .practice-label { font-size: var(--text-xs); }
+/* The strips carry a disc and a side name only: keep the disc beside the name. */
+.practice-board .player-strip > .player-disc { margin-left: 0; }
+.practice-board .board-sidebar p { font-size: var(--text-sm); line-height: var(--leading-body); max-width: 60ch; }
+.practice-board .practice-note { border-top: 0; margin-top: var(--space-5); padding-top: 0; }
+.practice-board .practice-note p + p { margin-top: var(--space-2); }
+.practice-board .practice-note a { color: var(--text); text-decoration: underline; text-underline-offset: 4px; }
+.practice-board .board-loading { padding: var(--space-5); text-align: center; color: var(--muted); font-size: var(--text-sm); }
