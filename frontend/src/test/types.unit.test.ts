@@ -31,7 +31,7 @@ describe("isNewer", () => {
 
 describe("resultHeading", () => {
   it.each([
-    ["1-0", "aborted", undefined, "Game aborted — first move missed"],
+    ["1-0", "aborted", undefined, "Game aborted — no result"],
     ["1-0", "checkmate", undefined, "White wins by checkmate"],
     ["0-1", "resignation", undefined, "Black wins by resignation"],
     ["0-1", "timeout", undefined, "Black wins on time"],
@@ -81,6 +81,7 @@ describe("schemas", () => {
     ["an empty access token", false, authSchema, { ...authResult, access_token: "" }],
     ["a zero expiry", false, authSchema, { ...authResult, expires_in: 0 }],
     ["an invalid email", false, userSchema, { ...authResult.user, email: "nope" }],
+    ["an email the backend accepts with & in the local part", true, userSchema, { ...authResult.user, email: "a&b@example.com" }],
     ["an invalid created_at", false, userSchema, { ...authResult.user, created_at: "yesterday" }],
   ])("%s → valid: %s", (_name, valid, schema, value) => {
     expect(schema.safeParse(value).success).toBe(valid);

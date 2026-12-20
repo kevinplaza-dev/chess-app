@@ -58,7 +58,8 @@ it("strips the key from the address before any request and sends it in the first
   ws.open();
   expect(JSON.parse(ws.sent[0] ?? "null")).toEqual({ type: "auth", token: "access-token", watch_key: "watch-secret" });
   ws.receive(spectatorState);
-  expect(sessionStorage.length).toBe(0);
+  // The key stays in this tab only, so a reload keeps watching (see the reload test).
+  expect(sessionStorage.getItem(`chess-watch-key:${gameId}`)).toBe("watch-secret");
   expect(screen.getByRole("heading", { name: "Watching alice vs bob" })).toBeVisible();
   expect(screen.getByRole("heading", { name: "White to move" })).toBeVisible();
   const squares = screen.getAllByRole("button", { name: /^[a-h][1-8],/ });
@@ -102,6 +103,21 @@ it.each([1008, 4403])("shows an invalid-link message on close %i and does not re
   await act(async () => { await vi.advanceTimersByTimeAsync(30000); });
   expect(sockets).toHaveLength(1);
   expect(sessionStorage.length).toBe(0);
+});
+
+it("keeps watching after a reload, when the address no longer has the key", async () => {
+  const first = render(<MemoryRouter initialEntries={[`/watch/${gameId}`]}><Routes>
+    <Route path="watch/:id" element={<WatchPage />} /></Routes></MemoryRouter>);
+  await waitFor(() => expect(sockets).toHaveLength(1));
+  sockets[0]?.open();
+  sockets[0]?.receive(spectatorState);
+  first.unmount();
+  expect(location.hash).toBe("");
+  renderWatch();
+  await waitFor(() => expect(sockets).toHaveLength(2));
+  sockets[1]?.open();
+  await waitFor(() => expect(JSON.parse(sockets[1]?.sent[0] ?? "null")).toMatchObject({ watch_key: "watch-secret" }));
+  expect(screen.queryByText("This watch link is no longer valid")).not.toBeInTheDocument();
 });
 
 it("reconnects after an ordinary drop with the same key", async () => {
