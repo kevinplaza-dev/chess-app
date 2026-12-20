@@ -6,17 +6,25 @@ const HEIGHT = 200;
 const PAD_X = 8;
 const PAD_Y = 16;
 
-/** One-sentence text alternative shown under the chart (SPEC wording; the SVG itself is hidden from screen readers). */
-export function chartSummary(speed: Speed, points: readonly RatingPoint[]): string {
+/** Every player's first rated game at a speed starts from this rating (user_ratings server default). */
+const STARTING_RATING = 1200;
+
+/** One-sentence text alternative shown under the chart (SPEC wording; the SVG itself is hidden from screen readers).
+ * Points are ratings *after* each game and `games` is the speed's total: when the history is complete it starts
+ * from STARTING_RATING; when it is capped, the change from the first to the last point spans one game fewer. */
+export function chartSummary(speed: Speed, points: readonly RatingPoint[], games: number): string {
   const first = points[0];
   const last = points[points.length - 1];
   if (!first || !last) return `No rated ${speed} games yet`;
-  const games = `${points.length} game${points.length === 1 ? "" : "s"}`;
-  return `${speedLabel(speed)} rating went from ${first.rating} to ${last.rating} over ${games}`;
+  const label = speedLabel(speed);
+  if (games <= points.length) {
+    return `${label} rating went from ${STARTING_RATING} to ${last.rating} over ${points.length} game${points.length === 1 ? "" : "s"}`;
+  }
+  return `${label} rating went from ${first.rating} to ${last.rating} over the last ${points.length - 1} games`;
 }
 
 /** Static line chart of rating after each rated game (oldest first), plus a data table. */
-export function RatingChart({ speed, points }: { speed: Speed; points: readonly RatingPoint[] }) {
+export function RatingChart({ speed, points, games }: { speed: Speed; points: readonly RatingPoint[]; games: number }) {
   if (points.length === 0) return <p className="profile-empty">No rated {speed} games yet</p>;
   const ratings = points.map(point => point.rating);
   const min = Math.min(...ratings);
@@ -27,11 +35,13 @@ export function RatingChart({ speed, points }: { speed: Speed; points: readonly 
   const y = (rating: number): number => max === min
     ? HEIGHT / 2 : PAD_Y + ((max - rating) / span) * (HEIGHT - 2 * PAD_Y);
   const line = points.map((point, index) => `${x(index).toFixed(1)},${y(point.rating).toFixed(1)}`).join(" ");
-  const summary = chartSummary(speed, points);
+  const summary = chartSummary(speed, points, games);
 
   return <div className="rating-chart">
     <div className="rating-chart-frame">
-      <div className="rating-chart-scale" aria-hidden="true"><span>{max}</span><span>{min}</span></div>
+      {/* A flat history draws its line mid-height, so it gets one label level with it (profile.css centres it). */}
+      <div className="rating-chart-scale" aria-hidden="true">{max === min ? <span>{max}</span>
+        : <><span>{max}</span><span>{min}</span></>}</div>
       <svg aria-hidden="true" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="none" focusable="false">
         <line className="rating-chart-grid" x1={0} x2={WIDTH} y1={PAD_Y} y2={PAD_Y} />
         <line className="rating-chart-grid" x1={0} x2={WIDTH} y1={HEIGHT - PAD_Y} y2={HEIGHT - PAD_Y} />

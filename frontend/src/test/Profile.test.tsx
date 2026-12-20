@@ -34,7 +34,8 @@ const profile = (overrides: Json = {}): Json => ({
     rating_before: 1256, rating_after: 1248, viewer_can_replay: true, color: "black" }],
   ...overrides,
 });
-const blitzHistory = [1200, 1216, 1208, 1224, 1240, 1232, 1248, 1256, 1264].map((value, index) => ({
+// Ratings after each of the 9 blitz games (the first started from 1200).
+const blitzHistory = [1216, 1208, 1224, 1240, 1232, 1248, 1256, 1260, 1264].map((value, index) => ({
   at: `2026-12-0${index + 1}T12:00:00Z`, rating: value, game_id: `00000000-0000-4000-8000-00000000000${index}`,
 }));
 

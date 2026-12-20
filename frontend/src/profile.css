@@ -29,6 +29,7 @@
 /* Static chart: no draw-in or hover-only information. */
 .rating-chart-frame { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; }
 .rating-chart-scale { display: flex; flex-direction: column; justify-content: space-between; padding-block: 6px; color: var(--muted); font-size: .75rem; font-variant-numeric: tabular-nums; text-align: right; }
+.rating-chart-scale > :only-child { margin-block: auto; }
 .rating-chart svg { display: block; width: 100%; height: 200px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
 .rating-chart-line { fill: none; stroke: var(--accent); }
 .rating-chart-grid { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }

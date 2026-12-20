@@ -57,26 +57,34 @@ describe("RatingChart", () => {
   });
 
   it("summarises with singular and plural game counts", () => {
-    expect(chartSummary("rapid", [])).toBe("No rated rapid games yet");
-    expect(chartSummary("bullet", [point(1200, 1)])).toBe("Bullet rating went from 1200 to 1200 over 1 game");
-    expect(chartSummary("blitz", [point(1200, 1), point(1180, 2), point(1250, 3)])).toBe("Blitz rating went from 1200 to 1250 over 3 games");
+    expect(chartSummary("rapid", [], 0)).toBe("No rated rapid games yet");
+    // Points are ratings after each game, so the whole history starts from the 1200 starting rating.
+    expect(chartSummary("bullet", [point(1216, 1)], 1)).toBe("Bullet rating went from 1200 to 1216 over 1 game");
+    expect(chartSummary("blitz", [point(1216, 1), point(1232, 2)], 2)).toBe("Blitz rating went from 1200 to 1232 over 2 games");
+    expect(chartSummary("blitz", [point(1180, 1), point(1170, 2), point(1250, 3)], 3)).toBe("Blitz rating went from 1200 to 1250 over 3 games");
+  });
+
+  it("words a capped history by the games between its first and last points", () => {
+    // 250 games, only the latest 200 points served: the first point is the rating after game 51.
+    const capped = Array.from({ length: 200 }, (_, index) => point(1300 + index, (index % 28) + 1));
+    expect(chartSummary("blitz", capped, 250)).toBe("Blitz rating went from 1300 to 1499 over the last 199 games");
   });
 
   it("draws a flat history as a level line through the middle and shows the scale", () => {
-    const { container } = render(<RatingChart speed="blitz" points={[point(1500, 1), point(1500, 2)]} />);
+    const { container } = render(<RatingChart speed="blitz" points={[point(1500, 1), point(1500, 2)]} games={2} />);
     expect(container.querySelector("polyline")?.getAttribute("points")).toBe("8.0,100.0 592.0,100.0");
     const scale = container.querySelector(".rating-chart-scale");
-    expect(scale?.textContent).toBe("15001500");
+    expect(scale?.textContent).toBe("1500"); // one label, level with the line
     expect(scale).toHaveAttribute("aria-hidden", "true");
   });
 
   it("puts the highest rating at the top and lowest at the bottom", () => {
-    const { container } = render(<RatingChart speed="blitz" points={[point(1000, 1), point(1100, 2), point(1050, 3)]} />);
+    const { container } = render(<RatingChart speed="blitz" points={[point(1000, 1), point(1100, 2), point(1050, 3)]} games={3} />);
     expect(container.querySelector("polyline")?.getAttribute("points")).toBe("8.0,184.0 300.0,16.0 592.0,100.0");
   });
 
   it("lists each game in the data table, oldest first", async () => {
-    render(<RatingChart speed="rapid" points={[point(1210, 3), point(1190, 4)]} />);
+    render(<RatingChart speed="rapid" points={[point(1210, 3), point(1190, 4)]} games={2} />);
     await userEvent.click(screen.getByText("Show rating data"));
     const table = screen.getByRole("table", { name: "Rapid rating after each rated game" });
     const rows = within(table).getAllByRole("row").slice(1);
