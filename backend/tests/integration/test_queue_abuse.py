@@ -130,6 +130,24 @@ def test_first_move_timeout_blames_the_side_to_move(
     assert rows == [("aborted", seat)]
 
 
+def test_unrated_first_move_timeout_records_no_seat(auth_client: TestClient) -> None:
+    game_id, white, black = room(auth_client)
+    with connect(auth_client, game_id, white), connect(auth_client, game_id, black):
+        pass
+    execute(
+        "UPDATE games SET first_move_deadline=clock_timestamp() - interval '1 second' "
+        "WHERE id=:id",
+        id=game_id,
+    )
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        rows = execute("SELECT status, aborted_by FROM games WHERE id=:id", id=game_id)
+        if rows[0][0] != "active":
+            break
+        time.sleep(0.05)
+    assert rows == [("aborted", None)]
+
+
 def test_unrated_abort_records_no_seat(auth_client: TestClient) -> None:
     game_id, white, _ = room(auth_client)
     with connect(auth_client, game_id, white) as ws:
