@@ -21,5 +21,6 @@ ENV PORT=8080 \
     NGINX_ENVSUBST_FILTER="^(PORT|API_UPSTREAM|NGINX_LOCAL_RESOLVERS)$"
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY security-headers.conf /etc/nginx/snippets/security-headers.conf
+COPY --chmod=755 docker-entrypoint.d/16-api-upstream-fqdn.envsh /docker-entrypoint.d/
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 8080

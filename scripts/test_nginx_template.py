@@ -24,6 +24,16 @@ class NginxTemplateTests(unittest.TestCase):
             set(names.group(1).split("|")), {"PORT", "API_UPSTREAM", "NGINX_LOCAL_RESOLVERS"}
         )
 
+    def test_image_expands_a_bare_api_host_with_the_search_domain(self) -> None:
+        # nginx's resolver ignores resolv.conf search domains (Render's bare hostport).
+        # The entrypoint only sources executable *.envsh files, and must run it before
+        # 20-envsubst-on-templates.sh fills in API_UPSTREAM.
+        script = "16-api-upstream-fqdn.envsh"
+        self.assertTrue((FRONTEND / "docker-entrypoint.d" / script).is_file())
+        dockerfile = (FRONTEND / "Dockerfile").read_text(encoding="utf-8")
+        copy = f"COPY --chmod=755 docker-entrypoint.d/{script} /docker-entrypoint.d/"
+        self.assertIn(copy, dockerfile)
+
 
 if __name__ == "__main__":
     unittest.main()

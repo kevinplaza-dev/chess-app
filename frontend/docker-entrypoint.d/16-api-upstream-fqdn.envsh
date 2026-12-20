@@ -1,0 +1,23 @@
+#!/bin/sh
+# nginx's own resolver (used by `server ${API_UPSTREAM} resolve;`) sends a name
+# to the nameserver as it is and ignores the search domains in /etc/resolv.conf.
+# Render's private `hostport` is a bare name (chess-api:8000) that may resolve
+# only through them. So when the nameserver does not answer the bare name itself
+# (`getent hosts name.` skips the search list), add the first search domain.
+# Dotted names, IPs, Docker names (Docker's DNS answers them) and hosts with no
+# search domain are left as they are.
+# The entrypoint sources this after 15-local-resolvers.envsh ran `set -eu`:
+# use `if`, not `&&`, so a false test does not stop the container.
+api_host=${API_UPSTREAM%%:*}
+api_port=${API_UPSTREAM#"$api_host"}
+api_domain=$(awk '$1 == "search" { print $2; exit }' /etc/resolv.conf)
+case $api_host in
+    "" | *.* | \[*) ;;
+    *)
+        if [ -n "$api_domain" ] && [ "$api_domain" != . ] \
+            && ! getent hosts "$api_host." >/dev/null 2>&1; then
+            export API_UPSTREAM="$api_host.$api_domain$api_port"
+            echo "16-api-upstream-fqdn.envsh: API_UPSTREAM=$API_UPSTREAM"
+        fi
+        ;;
+esac
