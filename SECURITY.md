@@ -144,6 +144,9 @@ valid session.
   sockets, and 8 unauthenticated sockets per address. The Dockerfile runs
   one uvicorn process; with more, each keeps its own counts. Over a cap the
   socket closes with 1013.
+- **Computer searches.** Each API process runs at most 8 pending computer
+  searches, and at most 2 for games of one user. A refused turn waits and is
+  retried on that game's next 5 s sync.
 - **Frame limits.** uvicorn caps frames at 8 KiB with a queue of 8. Game
   frames over 1,024 bytes close the socket. A later frame that fails
   validation gets an `invalid` error frame and the socket stays open.
@@ -316,3 +319,13 @@ as untrusted input (see [`docs/PHASE12.md`](docs/PHASE12.md) for details):
 - **Unhandled-exception 500s** from the API skip the API's security headers.
   The body is a plain `Internal Server Error`, and through nginx the headers
   are added anyway.
+- **Logins share the bcrypt slots.** Every login and sign-up runs bcrypt in
+  one of 4 slots per API process (`backend/app/services/security.py:49`).
+  One check at 12 rounds takes about 0.3 s, so a process handles about 14 a
+  second. Once `TRUSTED_PROXY_IPS` is set, about 30 addresses at the allowed
+  30 logins a minute (fewer if each sends its fixed window's budget at once)
+  can queue real logins past the client's 10 s timeout. Design decision, not
+  fixed.
+- **Sign-up reveals taken names.** `POST /auth/register` answers 409 for a
+  taken email or username, so it shows that an account exists. Accepted
+  product choice; the register rate limit bounds how fast anyone can probe.
