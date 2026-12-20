@@ -134,7 +134,7 @@ export function AppearancePage() {
             Piece art: {licensed.map((set, index) => <span key={set.id}>
               {index > 0 && "; "}{set.name} by {set.author} (<a className="text-link" href={set.licenseUrl ?? undefined}
                 target="_blank" rel="noreferrer">{set.license}</a>)
-            </span>)}. Full notices are in the project&apos;s THIRD_PARTY_NOTICES.md.
+            </span>)}. <a className="text-link" href="/licenses/pieces.txt">Full licence notices</a>.
           </p>
         </fieldset>
 

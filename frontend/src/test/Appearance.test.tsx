@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -204,6 +205,11 @@ describe("AppearancePage", () => {
       expect(link).toHaveAttribute("rel", "noreferrer");
     }
     expect(screen.getByRole("link", { name: "Try a move in Practice" })).toHaveAttribute("href", "/practice");
+    expect(screen.getByRole("link", { name: "Full licence notices" })).toHaveAttribute("href", "/licenses/pieces.txt");
+  });
+  it("ships the piece notices with the site, identical to THIRD_PARTY_NOTICES.md", () => {
+    const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+    expect(read("../../public/licenses/pieces.txt")).toBe(read("../../../THIRD_PARTY_NOTICES.md"));
   });
 });
 
