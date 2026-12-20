@@ -26,6 +26,9 @@ with the repository root as build context, plus one free Render Postgres.
 
 ## Create it
 
+With the Blueprint: **New > Blueprint**, path `deploy/render-free/render.yaml`
+(everything in it is on a free plan; set `CORS_ORIGINS` when asked). Or by hand:
+
 1. **New > Postgres**, plan **Free**, PostgreSQL 17, same region as the web
    service. Copy its **Internal Database URL**.
 2. **New > Web Service**, this repository, runtime **Docker**, plan **Free**,

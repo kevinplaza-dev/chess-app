@@ -1,0 +1,30 @@
+# FREE Render Blueprint (guide: docs/DEPLOY_FREE.md). Creates nothing paid:
+# one free web service (nginx + API in one container) and one free Postgres.
+# The free database expires 30 days after creation; the free service sleeps when idle.
+services:
+  - type: web
+    name: chess-room
+    runtime: docker
+    plan: free
+    region: oregon
+    dockerContext: .
+    dockerfilePath: ./deploy/render-free/Dockerfile
+    healthCheckPath: /
+    envVars:
+      - key: DATABASE_URL # postgresql://... ; config.py rewrites it to postgresql+psycopg://
+        fromDatabase:
+          name: chess-db
+          property: connectionString
+      - key: JWT_SECRET # random base64 256-bit value
+        generateValue: true
+      - key: CORS_ORIGINS # JSON list with this service's https origin, e.g. ["https://chess-room.onrender.com"]
+        sync: false
+      - key: TRUSTED_PROXY_IPS # [] until the proxy check in DEPLOY_FREE.md
+        value: "[]"
+
+databases:
+  - name: chess-db
+    plan: free # 1 GB, expires after 30 days, no backups
+    region: oregon
+    postgresMajorVersion: "17"
+    ipAllowList: [] # private network only
