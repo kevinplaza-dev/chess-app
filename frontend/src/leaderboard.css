@@ -21,6 +21,8 @@
 .leaderboard-table td, .leaderboard-table th { padding: 14px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 .leaderboard-table td:first-child, .leaderboard-table th:first-child { padding-left: 12px; width: 4.5rem; }
 .leaderboard-table td:nth-child(n+3), .leaderboard-table th:nth-child(n+3) { text-align: right; white-space: nowrap; }
+/* The provisional "?" takes no width and hangs into the cell padding, so every rating's digits share one right edge. */
+.leaderboard-table .provisional-mark { display: inline-block; width: 0; }
 .leaderboard-player { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .leaderboard-player a { font-weight: 650; overflow-wrap: anywhere; min-width: 0; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 4px; }
 .leaderboard-player a:hover { text-decoration-color: currentColor; }

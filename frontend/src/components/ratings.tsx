@@ -20,5 +20,5 @@ export const shortDate = (iso: string): string =>
 
 /** Visible "?" plus a spoken " provisional" after a rating with fewer than 5 games. */
 export function Provisional({ show }: { show: boolean }) {
-  return show ? <><span aria-hidden="true">?</span><span className="visually-hidden"> provisional</span></> : null;
+  return show ? <><span className="provisional-mark" aria-hidden="true">?</span><span className="visually-hidden"> provisional</span></> : null;
 }
