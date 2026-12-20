@@ -220,14 +220,14 @@ object. Repeating it is harmless. It has no rate limit of its own.
 
 | Bucket | Limit | Applies to |
 | --- | --- | --- |
-| `public-read` | 600 per 60 s per client IP | Leaderboard, profile and rating history. The IP is the ASGI peer address, never a forwarding header. |
+| `public-read` | 600 per 60 s per client IP | Leaderboard, profile and rating history. The IP is the ASGI peer address unless `TRUSTED_PROXY_IPS` lists it (Phase 14). |
 | `avatar-user` | 10 per 3600 s per user | Avatar upload. |
 
 uvicorn runs with `--no-proxy-headers`, so behind nginx (or Render's proxy)
 every visitor has the proxy's address and `public-read` acts as one
 site-wide budget. That is why the limit is 600 rather than a per-person
-number. Phase 14 will configure a trusted proxy (`--forwarded-allow-ips`)
-and restore a real per-client limit; the code carries a `TODO(Phase 14)`.
+number. Phase 14 added `TRUSTED_PROXY_IPS`: with the proxies listed, every
+IP limit (this one included) keys on the real client address.
 
 ### Body limits and caching
 

@@ -26,8 +26,8 @@ SecurityDep = Annotated[Security, Depends(get_security)]
 def client_address(conn: HTTPConnection) -> str:
     """The caller's address for rate limiting, for both HTTP requests and WebSockets.
 
-    Use the ASGI peer address, never a caller-supplied forwarding header.
-    Production proxy trust must be explicitly configured at the server."""
+    The ASGI client, which ProxyHeadersMiddleware (app.main) rewrites only for a peer
+    listed in TRUSTED_PROXY_IPS."""
     return conn.client.host if conn.client else "unknown"
 
 
