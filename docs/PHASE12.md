@@ -26,7 +26,9 @@ on profiles and beside the names in games, watch pages and replays.
   because with tied ratings the rank alone does not say which page holds the
   row; signed-in players reach their own row with **Show my row**.
   The rating chart is an inline SVG line with a speed selector, a summary
-  sentence ("Blitz rating went from X to Y over N games") and a data table behind
+  sentence ("Blitz rating went from X to Y over N games"; X is the 1200
+  starting rating, or, once the history is capped at 200 points, the first
+  shown point and "over the last 199 games") and a data table behind
   **Show rating data**. Recent games list only rated, finished games. A
   **Replay** link appears only when the viewer played in that game. A name
   with capitals redirects to the lowercase URL; an unknown name shows
@@ -361,6 +363,11 @@ merge.
 - The upload rate limit counts every attempt, including rejected ones.
 - `DELETE /users/me/avatar` and the avatar download have no rate limit.
 - The rating-history endpoint ignores any token.
+
+Known and left for later: a leaderboard page's first row says "(tied)" when
+its tie starts on the previous page, but a page's last row can't tell that
+its tie runs onto the next page, so it gets no "(tied)" (fixing it needs a
+`tied_with_next` field from the server).
 
 Known and left for later: nginx matches the avatar regex on the normalised
 URI while the API receives the raw one. It is harmless today, because the

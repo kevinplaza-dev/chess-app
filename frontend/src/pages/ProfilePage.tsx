@@ -142,7 +142,8 @@ export function ProfilePage() {
         {chartError ? <div className="profile-feedback">
           <p className="error-banner" role="alert">{chartError}</p>
           <button type="button" className="button-quiet" onClick={() => setHistoryRetry(value => value + 1)}>Retry</button>
-        </div> : points ? <RatingChart speed={speed} points={points} />
+        </div> : points ? <RatingChart speed={speed} points={points}
+          games={profile.ratings.find(entry => entry.speed === speed)?.games ?? points.length} />
           : <p role="status">Loading rating history…</p>}
       </section>
 

@@ -14,10 +14,13 @@
 
 /* Divided list, one row per speed. */
 .profile-ratings { list-style: none; margin: 16px 0 0; padding: 0; }
-.profile-ratings li { display: grid; grid-template-columns: minmax(80px, 140px) minmax(70px, auto) 1fr; align-items: center; gap: 12px 24px; padding-block: 18px; border-bottom: 1px solid var(--line); }
+.profile-ratings li { display: grid; grid-template-columns: minmax(80px, 140px) 5rem 1fr; align-items: center; gap: 12px 24px; padding-block: 18px; border-bottom: 1px solid var(--line); }
 .profile-ratings h3 { font-size: .95rem; font-weight: 600; }
 .profile-rating-value { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
 .profile-stats { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; font-size: .85rem; font-variant-numeric: tabular-nums; }
+/* Fixed minimum widths keep each stat at the same x in every speed's row. */
+.profile-stats > div { min-width: 5rem; }
+.profile-stats > div:nth-child(3) { min-width: 10rem; }
 .profile-stats dt { color: var(--muted); font-size: .75rem; }
 .profile-stats dd { margin: 2px 0 0; }
 .profile-stats a, .profile-games a { text-decoration: underline; text-underline-offset: 4px; }
@@ -29,7 +32,8 @@
 /* Static chart: no draw-in or hover-only information. */
 .rating-chart-frame { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; }
 .rating-chart-scale { display: flex; flex-direction: column; justify-content: space-between; padding-block: 6px; color: var(--muted); font-size: .75rem; font-variant-numeric: tabular-nums; text-align: right; }
-.rating-chart svg { display: block; width: 100%; height: 200px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.rating-chart-scale > :only-child { margin-block: auto; }
+.rating-chart svg { display: block; width: 100%; height: 200px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; } /* DESIGN container radius */
 .rating-chart-line { fill: none; stroke: var(--accent); }
 .rating-chart-grid { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .rating-chart-summary { margin-top: 12px; font-size: .85rem; color: var(--muted); }
@@ -40,13 +44,14 @@
 .rating-chart-data th, .rating-chart-data td { padding: 8px 16px 8px 0; border-bottom: 1px solid var(--line); }
 
 .profile-games { list-style: none; margin: 16px 0 0; padding: 0; font-size: .875rem; }
-.profile-games li { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1.2fr) auto; align-items: center; gap: 8px 16px; padding-block: 14px; border-bottom: 1px solid var(--line); }
+/* The Replay track and the 44px row floor are there with or without a Replay link, so rows keep one height and columns. */
+.profile-games li { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1.2fr) minmax(4rem, auto); grid-auto-rows: minmax(44px, auto); align-items: center; gap: 8px 16px; padding-block: 14px; border-bottom: 1px solid var(--line); }
 .profile-game-opponent { display: flex; align-items: center; gap: 10px; min-width: 0; overflow-wrap: anywhere; }
 .profile-game-result { font-variant-numeric: tabular-nums; }
-.profile-replay { display: inline-flex; align-items: center; min-height: 44px; }
+.profile-replay { display: inline-flex; align-items: center; min-height: 44px; justify-self: end; }
 
-/* Flat card per DESIGN: subtle fill, no border. */
-.avatar-editor { margin-top: 32px; padding: 20px; border-radius: var(--radius); background: var(--subtle); display: grid; gap: 16px; }
+/* Flat card per DESIGN: subtle fill, no border, container radius (16px, like the account card). */
+.avatar-editor { margin-top: 32px; padding: 20px; border-radius: 16px; background: var(--subtle); display: grid; gap: 16px; }
 .avatar-editor-row { display: flex; flex-wrap: wrap; align-items: center; gap: 20px; }
 .avatar-editor-field { display: grid; gap: 8px; min-width: 0; flex: 1 1 260px; }
 .avatar-editor-field label { font-weight: 650; font-size: .9rem; }
@@ -60,7 +65,7 @@
 
 @media (max-width: 767px) {
   .profile-header { gap: 16px; }
-  .profile-ratings li { grid-template-columns: 1fr auto; }
+  .profile-ratings li { grid-template-columns: minmax(0, 1fr) 5rem; }
   .profile-stats { grid-column: 1 / -1; }
-  .profile-games li { grid-template-columns: minmax(0, 1fr) auto; }
+  .profile-games li { grid-template-columns: minmax(0, 1fr) minmax(4rem, auto); grid-template-rows: auto minmax(44px, auto); }
 }
