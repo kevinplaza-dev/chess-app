@@ -1,0 +1,8 @@
+Piece set: kiwen-suwi
+Author: neverRare
+Author URL: https://github.com/neverRare
+Source: https://github.com/lichess-org/lila/tree/master/public/piece/kiwen-suwi
+Licence: Creative Commons Attribution 4.0 International (CC BY 4.0)
+Licence URL: https://creativecommons.org/licenses/by/4.0/
+Licence listed in: https://github.com/lichess-org/lila/blob/master/COPYING.md
+Modifications: none (files copied verbatim)
