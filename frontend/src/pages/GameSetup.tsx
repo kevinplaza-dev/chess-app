@@ -45,7 +45,7 @@ export function GameSetup() {
 
   if (gameId) return <Navigate to={`/games/${gameId}`} />;
   return <section className="practice page-width">
-    <div className="practice-heading"><h1 tabIndex={-1}>New game</h1><span className="practice-label">Unrated</span></div>
+    <div className="practice-heading"><div className="game-title"><h1 tabIndex={-1}>New game</h1><span className="game-meta">Unrated</span></div></div>
     {error && <p ref={alert} className="error-banner" role="alert" tabIndex={-1}>{error}</p>}
     <div className="room-options">
       <form className="room-form" aria-labelledby="computer-title" aria-busy={creating === "computer"}
@@ -83,7 +83,7 @@ export function GameSetup() {
           </select>
         </div>
         <button className="button-primary" disabled={busy}>{creating === "private" ? "Creating game…" : "Create game"}</button>
-        <p className="field-hint">You play White. Send the game link to your opponent. Each side has 30 seconds to make a first move or the game is aborted; clocks start after both have moved.</p>
+        <p className="field-hint">You play White and send your opponent the game link. Each side has 30 seconds for a first move or the game is aborted. Clocks start once both sides have moved.</p>
       </form>
     </div>
   </section>;

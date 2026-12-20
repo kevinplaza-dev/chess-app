@@ -1,15 +1,10 @@
 /* Online game and watch rooms. Scoped to .game-room so /practice keeps its own layout. */
 .game-room {
-  /* Room above and below the board: header, title, status, both player strips and the selection line. */
-  --board-size: clamp(240px, calc(100dvh - 316px), 680px);
-  --rail: 380px;
+  /* The board takes the viewport height left after the header, the title row, both player strips and the selection line. */
+  --board-size: clamp(240px, calc(100dvh - 268px), 720px);
 }
-/* Title, status and errors share the board + sidebar width, so their right edge meets the sidebar's. */
-.game-room > :not(.practice-layout) { max-width: calc(var(--board-size) + var(--space-7) + var(--rail)); }
-.game-room .practice-layout { grid-template-columns: minmax(0, var(--board-size)) minmax(280px, var(--rail)); gap: var(--space-7); }
-
 /* Title row: who is playing, the game type, then the connection. */
-.game-room .practice-heading { align-items: baseline; margin-bottom: var(--space-2); }
+.game-room .practice-heading { align-items: baseline; margin-bottom: var(--space-3); }
 .game-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); min-width: 0; }
 .game-room .practice-heading h1 { font-size: var(--text-lg); line-height: var(--leading-snug); overflow-wrap: anywhere; min-width: 0; }
 .game-meta { color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -48,7 +43,7 @@
 }
 
 /* Sidebar: actions, moves, chat, spectators, then footnotes; the gap carries the rhythm. */
-.game-room .board-sidebar { display: grid; align-content: start; gap: var(--space-6); min-width: 0; padding-top: var(--space-2); }
+.game-room .board-sidebar { display: grid; align-content: start; gap: var(--space-6); min-width: 0; }
 .game-room .board-sidebar h2 { font-size: var(--text-md); line-height: var(--leading-snug); }
 .game-room .game-controls { margin-bottom: 0; }
 /* A pair of actions forms one bar; a single action keeps its own width. */
@@ -65,10 +60,11 @@
 .first-move .game-clock.low { color: var(--error); }
 
 /* Move table: numbered pairs, the same reading as the replay list. */
-.move-panel { display: grid; gap: var(--space-2); min-width: 0; }
+.move-panel { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
 .game-moves {
   counter-reset: move; list-style: none; margin: 0; padding: 0;
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* Fixed move columns keep "e4  e5" together however wide the sidebar is; the row band runs the full width. */
+  display: grid; grid-template-columns: minmax(0, 7.5rem) minmax(0, 1fr); align-content: start;
   max-height: min(40dvh, 20rem); overflow-y: auto;
   border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface);
   font-size: var(--text-sm); font-variant-numeric: tabular-nums; scrollbar-color: var(--field-line) var(--surface);
@@ -90,10 +86,28 @@
 /* An empty status line stays in the tree for announcements but takes no space. */
 .game-room .spectator-panel > [role="status"]:empty { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
-.game-footnotes { display: grid; gap: var(--space-1); }
+.game-footnotes { display: grid; gap: var(--space-1); text-wrap: pretty; }
 .game-room .board-sidebar .game-footnotes p { font-size: var(--text-xs); line-height: var(--leading-ui); color: var(--muted); }
 
-@media (max-width: 1099px) { .game-room .practice-layout { gap: var(--space-6); } }
+/* Desktop: the title row spans the page; the board sits left and the turn status heads the sidebar,
+   level with the opponent's strip, so the sidebar fills the rest of the page width. */
+@media (min-width: 768px) {
+  .game-room {
+    display: grid; grid-template-columns: minmax(0, var(--board-size)) minmax(300px, 1fr); column-gap: var(--space-7);
+    grid-template-areas: "head head" "error error" "board status" "board side"; grid-template-rows: auto auto auto 1fr;
+  }
+  .game-room > .practice-heading { grid-area: head; }
+  .game-room > .error-banner { grid-area: error; margin-bottom: var(--space-4); }
+  .game-room > .practice-layout { display: contents; }
+  .game-room .board-column { grid-area: board; }
+  .game-room > .board-toolbar { grid-area: status; min-height: 52px; margin: 0; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-4); }
+  .game-room .board-sidebar { grid-area: side; display: flex; flex-direction: column; gap: var(--space-6); padding-top: 0; }
+  /* Any height the board leaves free goes above the notes, which close the column level with the foot of the board. */
+  .game-room .game-footnotes { margin-top: auto; }
+  .watch-page .game-footnotes { margin-top: 0; }
+}
+
+@media (min-width: 768px) and (max-width: 1099px) { .game-room { column-gap: var(--space-6); } }
 @media (max-width: 767px) {
   /* Phones: the title takes its own line; game type and connection share the next. */
   .game-room .practice-heading { flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
