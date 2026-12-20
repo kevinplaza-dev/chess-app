@@ -8,7 +8,8 @@ import { FakeSocket, gameId, startBoard } from "./fixtures";
 const hashesSeen: string[] = [];
 const accessTokenNow = vi.fn();
 const session = { accessTokenNow };
-const auth = { status: "authenticated", user: { id: "c1f9a0a3-6b2f-4a7e-9a35-6d3a3f0f8e21", username: "viewer" } as unknown };
+const viewer = { id: "c1f9a0a3-6b2f-4a7e-9a35-6d3a3f0f8e21", username: "viewer" };
+const auth = { status: "authenticated", user: viewer as unknown };
 vi.mock("../auth/AuthProvider", () => ({
   useAuth: () => ({ ...auth, session }),
 }));
@@ -27,7 +28,7 @@ const spectatorState = {
 
 beforeEach(() => {
   sockets.length = 0; hashesSeen.length = 0;
-  auth.status = "authenticated";
+  auth.status = "authenticated"; auth.user = viewer;
   sessionStorage.clear();
   accessTokenNow.mockReset();
   accessTokenNow.mockImplementation(async () => { hashesSeen.push(location.hash); return "access-token"; });
