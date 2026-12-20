@@ -224,11 +224,10 @@ object. Repeating it is harmless. Rate limited per user (`avatar-remove`, Phase 
 | `avatar-user` | 10 per 3600 s per user | Avatar upload. |
 | `avatar-remove` | 30 per 3600 s per user | Avatar removal (Phase 14). Separate from uploads, so removing is never blocked by a spent upload budget. |
 
-uvicorn runs with `--no-proxy-headers`, so behind nginx (or Render's proxy)
-every visitor has the proxy's address and `public-read` acts as one
-site-wide budget. That is why the limit is 600 rather than a per-person
-number. Phase 14 added `TRUSTED_PROXY_IPS`: with the proxies listed, every
-IP limit (this one included) keys on the real client address.
+Until `TRUSTED_PROXY_IPS` lists the proxies (Phase 14), every visitor behind
+nginx or Render's proxy has the proxy's address, so each per-IP limit is one
+site-wide budget; `public-read` is 600 for that reason. With it set, the limits
+key on the client address (an IPv6 client by its /64).
 
 ### Body limits and caching
 

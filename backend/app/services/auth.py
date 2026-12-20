@@ -96,7 +96,7 @@ async def start_session(
     session: AsyncSession, security: Security, user: User, old_cookie: str
 ) -> IssuedSession:
     await revoke_cookie(session, security, old_cookie)
-    # Rotation adds a row per refresh; drop this user's dead families so the table stays bounded.
+    # Each refresh adds a row; signing in deletes this user's expired rows (no other cleanup).
     await session.execute(
         delete(RefreshSession).where(
             RefreshSession.user_id == user.id, RefreshSession.expires_at <= func.clock_timestamp()
