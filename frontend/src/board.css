@@ -25,7 +25,7 @@
 .player-strip > .game-clock.running:last-child { color: var(--accent); }
 .clock-active { font-size: .75rem; }
 .board-hint { color: var(--muted); font-size: .75rem; }
-.game-moves { max-height: 40dvh; overflow-y: auto; padding-left: 28px; }
+.game-moves { max-height: 40dvh; overflow-y: auto; }
 .board-shell .main-nav { flex-wrap: wrap; }
 .chessboard { display: grid; grid-template-columns: repeat(8, 1fr); aspect-ratio: 1; width: 100%; border: 1px solid var(--board-frame); }
 .square { position: relative; display: grid; place-items: center; padding: 0; border: 0; aspect-ratio: 1; touch-action: none; -webkit-user-select: none; user-select: none; min-width: 0; }
