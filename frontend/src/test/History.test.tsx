@@ -423,3 +423,9 @@ it("hides pagination when there is only one page", async () => {
   expect(screen.queryByRole("navigation", { name: "History pages" })).toBeNull();
 });
 
+it("lists game details with the Seven Tag Roster first, in PGN order", async () => {
+  render(<ReplayBoard game={{ ...game, headers: { Date: "1858.??.??", Site: "Paris", Black: "Duke", Event: "Opera", Round: "?", White: "Morphy", Result: "1-0", ECO: "C41" } }} />);
+  await userEvent.click(screen.getByText("Game details"));
+  expect([...document.querySelectorAll(".replay-details dt")].map(term => term.textContent))
+    .toEqual(["Event", "Site", "Date", "Round", "White", "Black", "Result", "ECO"]);
+});

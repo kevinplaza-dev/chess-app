@@ -88,11 +88,18 @@ export function ReplayBoard({ game }: { game: Replay }) {
           aria-label={`Go to move ${label} ${move.san}`} onClick={() => select(index + 1)}>
           <span>{label}</span> {move.san}</button></li>;
       })}</ol>
-      <details className="replay-details"><summary>Game details</summary><dl>{Object.entries(game.headers).map(([name, value]) =>
+      <details className="replay-details"><summary>Game details</summary><dl>{headerEntries(game.headers).map(([name, value]) =>
         <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
         <label htmlFor="replay-fen">Current FEN</label><textarea className="field" id="replay-fen" readOnly value={fen} rows={3} /></details>
     </aside></div>
   </section>;
+}
+
+const ROSTER = ["Event", "Site", "Date", "Round", "White", "Black", "Result"];
+/** PGN order: the Seven Tag Roster first, then any other tags (the stored JSON object loses tag order). */
+function headerEntries(headers: Record<string, string>) {
+  const rank = (name: string) => { const index = ROSTER.indexOf(name); return index < 0 ? ROSTER.length : index; };
+  return Object.entries(headers).sort(([a], [b]) => rank(a) - rank(b));
 }
 
 /** Letter avatar only: replays never fetch pictures (imported PGN names may not be Chess Room players). */
