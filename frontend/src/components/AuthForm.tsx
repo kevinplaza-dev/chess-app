@@ -132,7 +132,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           <div className="password-field">
             <input id="password" name="password" type={visible ? "text" : "password"}
               autoComplete={registering ? "new-password" : "current-password"} required
-              minLength={registering ? 12 : 1} maxLength={72} className="field"
+              minLength={registering ? 12 : 1} className="field"
               value={password} onChange={(event) => setPassword(event.target.value)}
               aria-describedby={describedBy("password", registering ? "password-hint" : undefined)}
               aria-invalid={Boolean(error?.fields.password)} disabled={busy} />
