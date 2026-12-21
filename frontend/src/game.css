@@ -25,6 +25,17 @@
 .game-room .game-player > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .game-room .game-player .player-rating, .game-room .game-player .computer-level { flex: none; }
 
+/* Name line, then what that player has taken from the current position: small pieces in the active set, "+N" when ahead.
+   The line keeps its height when empty so the strip never jumps on the first capture. */
+.game-room .player-info { display: flex; flex-direction: column; min-width: 0; }
+.game-room .material { display: flex; align-items: center; gap: var(--space-1); min-height: 18px; overflow: hidden; white-space: nowrap; }
+.material-group { display: inline-flex; flex: none; }
+.material-piece { display: block; width: 18px; height: 18px; }
+.material-piece + .material-piece { margin-left: -10px; }
+/* A hairline in the text colour keeps dark pieces visible on dark pages and light ones on light pages. */
+.material-piece > :is(svg, img) { display: block; filter: drop-shadow(0 0 .6px var(--text)); }
+.material-lead { flex: none; margin-left: 2px; color: var(--muted); font-size: var(--text-xs); font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; line-height: 1; }
+
 /* Clocks: a boxed readout; the running one is filled. Untimed games show the same box on the side to move. */
 .game-room .player-strip > :is(.game-clock, .turn-cue) {
   flex: none; margin-left: auto; padding: var(--space-1) var(--space-3); border-radius: var(--radius-sm);
@@ -34,6 +45,11 @@
 .game-room .player-strip > .game-clock.running { background: var(--accent); color: var(--on-accent); }
 .game-room .player-strip > .game-clock.low { color: var(--error); }
 .game-room .player-strip > .game-clock.running.low { background: var(--error); color: var(--on-accent); }
+/* Under 20 seconds the running clock beats once a second; only with effects on and motion allowed. */
+@keyframes clock-low { 50% { transform: scale(1.05); } }
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-effects="on"] .game-room .player-strip > .game-clock.running.low { animation: clock-low 1s ease-in-out infinite; }
+}
 .game-room .player-strip > .turn-cue { font-size: var(--text-xs); font-weight: var(--weight-strong); background: var(--accent); color: var(--on-accent); }
 
 /* Keyboard help describes the board; it shows only while a keyboard user is on the board. */
@@ -51,10 +67,14 @@
 .game-room .game-actions .button-primary.danger { background: var(--error); color: var(--on-accent); }
 .game-room .game-actions .button-primary.danger:hover:not(:disabled) { background: var(--error); box-shadow: inset 0 0 0 100vmax rgb(0 0 0 / .12); }
 
-.game-room .board-sidebar .rating-result { color: var(--accent); font-size: var(--text-md); font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; }
-.game-result-links { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
-.game-result-links > :is(.button-primary, .button-quiet) { min-height: var(--control-h-sm); padding: 0 var(--space-4); }
-.game-result-links > .text-link { font-size: var(--text-sm); padding-block: var(--space-1); }
+/* End of game: outcome, rating change, then rematch / new game / replay, in one block beside (or below) the board. */
+.game-over { display: grid; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.game-room .board-sidebar .game-over-outcome { color: var(--text); font-size: var(--text-md); font-weight: var(--weight-strong); line-height: var(--leading-snug); }
+.game-room .board-sidebar .rating-result { color: var(--muted); font-size: var(--text-sm); font-weight: var(--weight-medium); font-variant-numeric: tabular-nums; }
+.game-room .board-sidebar .game-over-outcome + .rating-result { margin-top: calc(-1 * var(--space-2)); }
+.game-over .game-actions { margin-top: var(--space-1); }
+.game-over .game-actions > :is(button, a) { flex: 1 1 auto; }
+.game-over-replay { justify-self: start; font-size: var(--text-sm); padding-block: var(--space-1); }
 .first-move { display: flex; align-items: center; gap: var(--space-2); color: var(--muted); font-size: var(--text-sm); white-space: nowrap; }
 .first-move .game-clock { padding: 2px var(--space-2); border-radius: var(--radius-sm); background: var(--subtle); color: var(--text); font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; }
 .first-move .game-clock.low { color: var(--error); }

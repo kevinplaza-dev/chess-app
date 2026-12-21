@@ -585,3 +585,23 @@ it("passes the lowercase room as the return path for an uppercase room link", as
   await userEvent.click(screen.getByRole("link", { name: "Sign in to play" }));
   expect(screen.getByTestId("login-from")).toHaveTextContent(`/games/${gameId}`);
 });
+
+it("shows each player's captures and the material lead on their own strip", async () => {
+  // White (you) took a black knight; Black took a white pawn: you are 2 ahead.
+  const board = [..."RNBQKBNRPPPP.PPP................................pppppppprnbqkb.r"];
+  await renderGame({ ...live, position: { ...position, board } });
+  const [opponent, mine] = document.querySelectorAll(".player-strip");
+  expect(mine).toHaveTextContent("Captured 1 knight. Up 2");
+  expect(mine?.querySelector(".material-lead")).toHaveTextContent("+2");
+  expect(opponent).toHaveTextContent("Captured 1 pawn");
+  expect(opponent?.querySelector(".material-lead")).toBeNull();
+});
+
+it("puts the outcome, rating change and next steps in one block after the game", async () => {
+  await renderGame({ ...ended, rated: true, rating_change: { before: 1200, after: 1184 } });
+  const block = document.querySelector(".game-over")!;
+  expect(within(block as HTMLElement).getByText("You lost")).toBeVisible();
+  expect(within(block as HTMLElement).getByText("Your rating: 1200 → 1184 (-16)")).toBeVisible();
+  expect(within(block as HTMLElement).getByRole("link", { name: "Find another game" })).toHaveClass("button-primary");
+  expect(within(block as HTMLElement).getByRole("link", { name: "Replay this game and download PGN" })).toBeVisible();
+});
