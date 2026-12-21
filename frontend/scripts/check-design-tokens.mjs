@@ -1,15 +1,17 @@
-// Design-token lint (DESIGN.md): every CSS font-size uses the type scale, raw hex colours live only in the theme
-// files, and UI strings in .ts/.tsx carry no em dash. Node built-ins only; under 1 s.
+// Design-token lint (DESIGN.md): every CSS font size (font-size and the font shorthand) uses the type scale, raw
+// colours (hex, rgb(), hsl(), oklch()) live only in the theme files, and UI strings in .ts/.tsx carry no em dash
+// (literal, \u2014 escape or &mdash;). Node built-ins plus the typescript devDependency; under 1 s.
 // Usage: node scripts/check-design-tokens.mjs [srcDir]   (default: frontend/src next to this script)
 import { readdirSync, readFileSync } from "node:fs";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 
 const root = resolve(process.argv[2] ?? join(dirname(fileURLToPath(import.meta.url)), "../src"));
 
 // font-size values that are fine anywhere: the scale itself, and keywords that defer to the parent.
 const SCALE = /^(var\(--text-[a-z0-9]+\)|inherit|initial|unset|revert|1em|100%)$/;
-// Documented exceptions, by file and exact selector. Keep this short; each needs a reason in DESIGN.md.
+// Documented exceptions, by path under src and exact selector. Keep this short; each needs a reason in DESIGN.md.
 const FONT_SIZE_ALLOW = [
   // Board coordinates track the square size, so they scale with the board, not the type scale.
   { file: "board.css", selector: ".rank, .file", value: "clamp(9px, 1vw, 12px)" },
@@ -22,9 +24,12 @@ const FONT_SIZE_ALLOW = [
   { file: "styles.css", selector: ".home-intro h1", value: "3rem" },
 ];
 // The palette lives in these files only; everything else uses the theme tokens.
-const HEX_FILES = new Set(["styles.css", "themes.css"]);
-// appearance.css may hold literal theme colours only inside theme swatch rules (they mirror themes.css).
-const HEX_ALLOW = [{ file: "appearance.css", selector: /swatch/ }];
+const COLOUR_FILES = new Set(["styles.css", "themes.css"]);
+const COLOUR = /#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|oklch)\([^)]*\)/g;
+// Black with alpha is a shade (shadows, pressed states), not a palette colour: rgb(0 0 0 / .12), rgba(0, 0, 0, .2).
+const SHADE = /^rgba?\(\s*0[\s,]+0[\s,]+0\s*(?:[,/]\s*[\d.]+%?\s*)?\)$/;
+// Literal lengths inside the font shorthand (the size; a line-height after "/" is not matched). var() sizes pass.
+const FONT_SIZE_IN_SHORTHAND = /(?:^|\s)([\d.]+(?:px|rem|em|%))(?=\/|\s|$)/g;
 
 const problems = [];
 const report = (file, index, text, message) => {
@@ -64,7 +69,9 @@ function declarations(css) {
         end++;
       }
       if (text[end] === "{") continue; // a nested selector such as `a:hover {`, not a declaration
-      out.push({ selector: stack.at(-1), property, value: text.slice(i + 1, end).trim(), index: start });
+      // Point at the property itself, not at the newline and indentation before it.
+      const index = start + (text.slice(start, i).length - text.slice(start, i).trimStart().length);
+      out.push({ selector: stack.at(-1), property, value: text.slice(i + 1, end).trim(), index });
       start = end;
       i = end - 1;
     }
@@ -74,37 +81,54 @@ function declarations(css) {
 
 function checkCss(file) {
   const css = readFileSync(file, "utf8");
-  const name = basename(file);
+  const name = relative(root, file).split(sep).join("/");
   for (const { selector, property, value, index } of declarations(css)) {
-    if (property === "font-size" && !SCALE.test(value)
-      && !FONT_SIZE_ALLOW.some(a => a.file === name && a.selector === selector && a.value === value)) {
+    const allowed = size => SCALE.test(size)
+      || FONT_SIZE_ALLOW.some(a => a.file === name && a.selector === selector && a.value === size);
+    if (property === "font-size" && !allowed(value)) {
       report(file, index, css, `font-size ${value} in "${selector}" is off the type scale; use var(--text-*)`);
     }
-    const hex = value.match(/#[0-9a-fA-F]{3,8}\b/);
-    if (hex && !property.startsWith("--") && !HEX_FILES.has(name)
-      && !HEX_ALLOW.some(a => a.file === name && a.selector.test(selector))) {
-      report(file, index, css, `raw colour ${hex[0]} in "${selector}"; use a theme token (themes.css)`);
+    const shorthandSizes = property === "font" ? [...value.matchAll(FONT_SIZE_IN_SHORTHAND)].map(m => m[1]) : [];
+    for (const shorthandSize of shorthandSizes.filter(size => !allowed(size))) {
+      report(file, index, css, `font size ${shorthandSize} in "${selector}" (font shorthand) is off the type scale; use var(--text-*)`);
     }
-    // Custom properties outside the theme files may not define colours either.
-    if (hex && property.startsWith("--") && !HEX_FILES.has(name)) {
-      report(file, index, css, `raw colour ${hex[0]} in ${property}; theme colours belong in themes.css`);
+    if (COLOUR_FILES.has(name)) continue;
+    // url(#id) points at an SVG element; it is not a colour.
+    const colours = value.replace(/url\([^)]*\)/g, "").match(COLOUR)?.filter(c => !SHADE.test(c)) ?? [];
+    for (const colour of colours) {
+      report(file, index, css, property.startsWith("--")
+        ? `raw colour ${colour} in ${property}; theme colours belong in themes.css`
+        : `raw colour ${colour} in "${selector}"; use a theme token (themes.css)`);
     }
   }
 }
 
-/** Em dashes in code, with comments removed. A `//` after a colon is a URL (https://), not a comment. */
+// Token kinds that hold UI text. Comments are trivia, so the scanner never returns them.
+const TEXT_KINDS = new Set([
+  ts.SyntaxKind.StringLiteral, ts.SyntaxKind.NoSubstitutionTemplateLiteral, ts.SyntaxKind.TemplateHead,
+  ts.SyntaxKind.TemplateMiddle, ts.SyntaxKind.TemplateTail, ts.SyntaxKind.JsxText,
+]);
+const EM_DASH = /\u2014|\\u2014|\\u\{2014\}|&mdash;|&#8212;|&#x2014;/i;
+
+/** Em dashes in string literals, template text and JSX text (AST walk, so `//` inside a string is just text). */
 function checkScript(file) {
   const source = readFileSync(file, "utf8");
-  const code = source
-    .replace(/\/\*[\s\S]*?\*\//g, blank)
-    .replace(/(^|[^:\\])\/\/[^\n]*/g, (match, before) => before + blank(match.slice(before.length)));
-  for (const match of code.matchAll(/\u2014/g)) {
-    report(file, match.index, source, "em dash in a UI string; use a comma, colon or full stop (DESIGN.md copy rules)");
-  }
+  const kind = file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
+  const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, kind);
+  const visit = node => {
+    if (TEXT_KINDS.has(node.kind)) {
+      const raw = source.slice(node.getStart(tree), node.end);
+      if (EM_DASH.test(raw) || EM_DASH.test(node.text ?? "")) {
+        report(file, node.getStart(tree), source, "em dash in a UI string; use a comma, colon or full stop (DESIGN.md copy rules)");
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(tree);
 }
 
 for (const file of walk(root)) {
-  if (/\.(test|spec)\.tsx?$/.test(file) || file.includes(`${join("src", "test")}`)) continue;
+  if (/\.(test|spec)\.tsx?$/.test(file) || relative(root, file).split(sep)[0] === "test") continue;
   if (file.endsWith(".css")) checkCss(file);
   else if (/\.tsx?$/.test(file)) checkScript(file);
 }
