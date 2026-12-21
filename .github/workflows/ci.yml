@@ -101,6 +101,8 @@ jobs:
         run: npm run size
       - name: Docs relative links and images
         run: npm run docs:links
+      - name: Design tokens (type scale, theme colours, no em dashes in UI strings)
+        run: npm run lint:design
       - name: Typecheck the browser tests
         run: npm run typecheck:e2e
 

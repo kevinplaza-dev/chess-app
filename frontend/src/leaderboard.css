@@ -26,7 +26,7 @@ p.leaderboard-summary { display: block; }
 .leaderboard-summary a:not(.button-quiet) { text-decoration: underline; text-underline-offset: 4px; }
 
 .leaderboard-table-wrap { max-width: 100%; overflow-x: auto; }
-.leaderboard-table { width: 100%; border-collapse: collapse; font-size: .875rem; font-variant-numeric: tabular-nums; }
+.leaderboard-table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 .leaderboard-table th { font-size: var(--text-xs); color: var(--muted); font-weight: 650; text-align: left; }
 .leaderboard-table td, .leaderboard-table th { padding: 14px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 .leaderboard-table td:first-child, .leaderboard-table th:first-child { padding-left: 12px; width: 4.5rem; }
