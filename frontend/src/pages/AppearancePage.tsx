@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
+import { Play, Stop } from "@phosphor-icons/react";
 import { Link } from "react-router-dom";
 import { useAppearance } from "../appearance/AppearanceProvider";
-import { pieceSets, themes } from "../appearance/appearance";
+import { pieceSets, themes, type ThemeId } from "../appearance/appearance";
 import { Piece } from "../components/Piece";
 import { playOutcomeMusic, useMusicPrefs, type Outcome } from "../audio/outcomeMusic";
 
@@ -31,6 +32,30 @@ function PreviewBoard() {
   </div>;
 }
 
+// Ranks 6 to 3 of the same position: pieces of both colours, the selected bishop with its destinations
+// and the last move, which is what a theme has to style, at card size.
+const miniRows = previewRows.slice(2, 6);
+
+/** A small static board slice drawn in `theme` (whatever theme the page uses) with the current piece set. */
+function MiniBoard({ theme }: { theme: ThemeId }) {
+  return <span className="mini-board" data-theme-preview={theme} aria-hidden="true">
+    {miniRows.flatMap((row, r) => [...row].map((piece, f) => {
+      const rank = 6 - r;
+      const name = `${"abcdefgh"[f]}${rank}`;
+      const classes = ["mini-square", (r + f) % 2 ? "is-dark" : "is-light"];
+      if (name === selectedSquare) classes.push("is-selected");
+      if (lastMove.has(name)) classes.push("is-last");
+      return <span key={name} className={classes.join(" ")}>
+        {piece !== "." && <Piece piece={piece} />}
+        {destinations.has(name) && <span className="mini-dot" />}
+      </span>;
+    }))}
+  </span>;
+}
+
+/** One rank of four squares for a piece set's row: both colours, on the current theme's board. */
+const sampleRow = ["K", "q", "N", "p"];
+
 function useReducedMotion(): boolean {
   const query = "(prefers-reduced-motion: reduce)";
   const [reduced, setReduced] = useState(() => typeof matchMedia === "function" && matchMedia(query).matches);
@@ -45,6 +70,7 @@ function useReducedMotion(): boolean {
 }
 
 const previews: Outcome[] = ["win", "draw", "loss"];
+const previewNames: Record<Outcome, string> = { win: "Win", draw: "Draw", loss: "Loss" };
 
 function SoundSettings() {
   const [music, update] = useMusicPrefs();
@@ -65,15 +91,22 @@ function SoundSettings() {
         <input type="checkbox" role="switch" checked={music.enabled} aria-labelledby="music-label" aria-describedby="music-help"
           onChange={event => { if (!event.target.checked) stopPreview.current?.(); update({ enabled: event.target.checked }); }} />
       </label>
+      {/* Previews sit right under the switch they belong to, one button per tune, then the volume they play at. */}
+      <div className="music-previews" role="group" aria-labelledby="music-preview-label">
+        <span className="music-preview-label" id="music-preview-label">Preview outcome music</span>
+        <div className="music-preview-buttons">
+          {previews.map(outcome => <button key={outcome} type="button" className="button-quiet" disabled={off || music.volume === 0}
+            aria-label={`Preview ${outcome}`}
+            onClick={() => { stopPreview.current = playOutcomeMusic(outcome, music.volume); }}>
+            <Play size={16} weight="fill" aria-hidden="true" />{previewNames[outcome]}</button>)}
+          <button type="button" className="button-quiet" disabled={off} onClick={() => stopPreview.current?.()}>
+            <Stop size={16} weight="fill" aria-hidden="true" />Stop</button>
+        </div>
+      </div>
       <div className="field-group music-volume">
         <label htmlFor="music-volume">Music volume <span aria-hidden="true">{music.volume}%</span></label>
         <input id="music-volume" type="range" min={0} max={100} step={5} value={music.volume} disabled={off}
           aria-valuetext={`${music.volume}%`} onChange={event => update({ volume: Number(event.target.value) })} />
-      </div>
-      <div className="board-actions" role="group" aria-label="Preview outcome music">
-        {previews.map(outcome => <button key={outcome} type="button" className="button-quiet" disabled={off || music.volume === 0}
-          onClick={() => { stopPreview.current = playOutcomeMusic(outcome, music.volume); }}>Preview {outcome}</button>)}
-        <button type="button" className="button-quiet" disabled={off} onClick={() => stopPreview.current?.()}>Stop</button>
       </div>
     </div>
   </fieldset>;
@@ -104,7 +137,7 @@ export function AppearancePage() {
               <input type="radio" name="theme" value={theme.id} checked={appearance.theme === theme.id}
                 aria-label={theme.name} aria-describedby={`theme-${theme.id}-help`}
                 onChange={() => update({ theme: theme.id })} />
-              <span className="theme-swatch" data-swatch={theme.id} aria-hidden="true" />
+              <MiniBoard theme={theme.id} />
               <span className="option-row">
                 <span className="option-name">{theme.name}</span>
                 <span className="radio-mark" aria-hidden="true" />
@@ -123,7 +156,8 @@ export function AppearancePage() {
                 aria-label={`${set.name} pieces`} aria-describedby={`pieces-${set.id}-help`}
                 onChange={() => update({ pieces: set.id })} />
               <span className="piece-sample" aria-hidden="true">
-                <Piece piece="N" set={set.id} /><Piece piece="q" set={set.id} />
+                {sampleRow.map((piece, index) => <span key={piece} className={index % 2 ? "is-dark" : "is-light"}>
+                  <Piece piece={piece} set={set.id} /></span>)}
               </span>
               <span className="piece-text">
                 <span className="option-name">{set.name}</span>
