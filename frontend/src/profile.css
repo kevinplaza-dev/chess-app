@@ -94,10 +94,6 @@
 .avatar-editor-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-5); width: 100%; }
 .avatar-editor-field { display: grid; gap: var(--space-2); min-width: 0; flex: 0 1 420px; }
 .avatar-editor-field label { font-weight: var(--weight-strong); font-size: var(--text-sm); }
-.avatar-editor-field input[type="file"] { width: 100%; padding: var(--space-1) 0; font: inherit; font-size: var(--text-sm); color: var(--muted); }
-.avatar-editor-field input::file-selector-button { font: inherit; font-weight: var(--weight-strong); background: transparent; color: var(--text); border: 1px solid var(--field-line); border-radius: var(--radius-sm);
-  min-height: var(--control-h-sm); padding: var(--space-2) var(--space-4); margin-right: var(--space-3); cursor: pointer; transition: border-color 160ms ease; }
-.avatar-editor-field input::file-selector-button:hover { border-color: var(--muted); }
 .avatar-editor-hint { color: var(--muted); font-size: var(--text-xs); }
 .avatar-editor-preview { width: 112px; height: 112px; border-radius: 50%; object-fit: cover; border: 1px solid var(--line); }
 .avatar-editor-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); }

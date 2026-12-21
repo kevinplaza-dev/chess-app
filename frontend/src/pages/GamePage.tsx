@@ -492,7 +492,7 @@ function GameRoom({ id }: { id: string }) {
       {/* After the game: one block with the outcome, the rating change, then what to do next. */}
       {gameOver ? <div className="game-over">
         {outcome && <p className="game-over-outcome">{outcome === "win" ? "You won" : outcome === "loss" ? "You lost" : "Draw"}</p>}
-        {rating && <p className="rating-result">Your rating: {rating.before} → {rating.after} ({delta > 0 ? "+" : ""}{delta})</p>}
+        {rating && <p className="rating-result">Your rating: {rating.before} → {rating.after} ({delta > 0 ? "+" : delta < 0 ? "−" : ""}{Math.abs(delta)})</p>}
         {actionRow}{actionAlert}
         <Link className="text-link game-over-replay" to={`/history/online/${id}`}>Replay this game and download PGN</Link>
       </div> : <>{actionRow}{actionAlert}</>}

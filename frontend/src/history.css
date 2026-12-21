@@ -34,9 +34,6 @@
 /* Import: label → control is tight, the two alternatives (file, paste) are separated. */
 .pgn-form { display: grid; grid-template-columns: minmax(0, 1fr); max-width: 720px; margin-top: var(--space-6); }
 .pgn-form label { font-size: var(--text-sm); font-weight: var(--weight-strong); margin-bottom: var(--space-2); }
-.pgn-form input[type="file"] { width: 100%; padding: 0; margin-bottom: var(--space-5); font-size: var(--text-sm); color: var(--muted); }
-.pgn-form input::file-selector-button { font: inherit; font-weight: var(--weight-strong); background: var(--subtle); color: var(--text); border: 1px solid var(--muted); border-radius: var(--radius-sm); min-height: var(--control-h-sm); padding: var(--space-2) var(--space-4); margin-right: var(--space-3); cursor: pointer; }
-.pgn-form input::file-selector-button:hover { border-color: var(--text); }
 /* PGN is data: monospace is earned here. */
 .pgn-form textarea { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; font-size: var(--text-sm); line-height: var(--leading-ui); }
 .pgn-form p { color: var(--muted); font-size: var(--text-xs); line-height: var(--leading-ui); max-width: 70ch; }

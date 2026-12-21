@@ -105,7 +105,7 @@ it("shows both settled ratings and a way back to matchmaking after a rated game"
     position: { ...position, ending: "checkmate", legal_moves: [] }, moves: [],
   });
   expect(screen.getByText(/Rated ·/)).toBeVisible();
-  expect(screen.getByText("Your rating: 1200 → 1184 (-16)")).toBeVisible();
+  expect(screen.getByText("Your rating: 1200 → 1184 (−16)")).toBeVisible();
   expect(screen.getByText("1184")).toBeVisible();
   expect(screen.getByText("1216")).toBeVisible();
   expect(screen.queryByText("Select a piece to see its legal moves.")).not.toBeInTheDocument();

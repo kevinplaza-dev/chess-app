@@ -65,7 +65,7 @@ function ImportForm() {
       <label htmlFor="pgn-text">Or paste PGN</label>
       <textarea className="field" id="pgn-text" value={text} rows={10} placeholder={PLACEHOLDER} disabled={busy} maxLength={LIMIT}
         aria-describedby="pgn-help" spellCheck={false} onChange={event => { fileVersion.current++; setText(event.target.value); }} />
-      <p id="pgn-help">One game of standard chess, up to 64 KiB and 1,000 plies. Games from a set-up position (FEN) work. Only the main line is kept; comments and variations are dropped.</p>
+      <p id="pgn-help">One game of standard chess, up to 64 KiB and 500 moves. Games from a set-up position (FEN) work. Only the main line is kept; comments and variations are dropped.</p>
       {error && <p ref={alert} className="error-banner" role="alert" tabIndex={-1}>{error}</p>}
       <button className="button-primary" disabled={busy}>{busy ? "Importing…" : "Import and replay"}</button>
     </form>

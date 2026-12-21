@@ -601,7 +601,7 @@ it("puts the outcome, rating change and next steps in one block after the game",
   await renderGame({ ...ended, rated: true, rating_change: { before: 1200, after: 1184 } });
   const block = document.querySelector(".game-over")!;
   expect(within(block as HTMLElement).getByText("You lost")).toBeVisible();
-  expect(within(block as HTMLElement).getByText("Your rating: 1200 → 1184 (-16)")).toBeVisible();
+  expect(within(block as HTMLElement).getByText("Your rating: 1200 → 1184 (−16)")).toBeVisible();
   expect(within(block as HTMLElement).getByRole("link", { name: "Find another game" })).toHaveClass("button-primary");
   expect(within(block as HTMLElement).getByRole("link", { name: "Replay this game and download PGN" })).toBeVisible();
 });

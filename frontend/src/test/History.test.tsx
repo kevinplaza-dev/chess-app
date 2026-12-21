@@ -350,7 +350,7 @@ it("connects the help text to the PGN field and re-enables the form after a serv
   authorized.mockRejectedValueOnce(new ApiError(422, "PGN contains more than one game."));
   page("/history/import");
   const field = screen.getByLabelText("Or paste PGN");
-  expect(field).toHaveAccessibleDescription(expect.stringContaining("up to 64 KiB and 1,000 plies"));
+  expect(field).toHaveAccessibleDescription(expect.stringContaining("up to 64 KiB and 500 moves"));
   fireEvent.change(field, { target: { value: "1. e4 *\n\n1. d4 *" } });
   await userEvent.click(screen.getByRole("button", { name: "Import and replay" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("PGN contains more than one game.");
