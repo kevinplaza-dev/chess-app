@@ -342,6 +342,17 @@ it("rejects pasted PGN over 64 KiB of UTF-8 before sending", async () => {
   expect(authorized).not.toHaveBeenCalled();
 });
 
+it("never cuts a long paste: the field has no length limit, so the size check sees all of it", async () => {
+  page("/history/import");
+  const field = screen.getByLabelText("Or paste PGN");
+  expect(field).not.toHaveAttribute("maxlength");
+  await userEvent.click(field);
+  await userEvent.paste("x".repeat(65_537));
+  await userEvent.click(screen.getByRole("button", { name: "Import and replay" }));
+  expect(screen.getByRole("alert")).toHaveTextContent("This PGN is over 64 KiB. Paste one game at a time.");
+  expect(authorized).not.toHaveBeenCalled();
+});
+
 it("explains when a chosen file cannot be read", async () => {
   page("/history/import");
   const file = new File(["x"], "broken.pgn", { type: "text/plain" });
@@ -395,10 +406,27 @@ it("refuses a replay from the other source", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent("The server returned a different game.");
 });
 
-it("shows a missing replay error and retries on request", async () => {
-  authorized.mockRejectedValueOnce(new ApiError(404, "Game not found.")).mockResolvedValueOnce(onlineGame);
+it("offers no retry for a replay that does not exist", async () => {
+  authorized.mockRejectedValueOnce(new ApiError(404, "Game not found."));
   page(`/history/online/${id}`);
   expect(await screen.findByRole("alert")).toHaveTextContent("Game not found.");
+  expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+  expect(screen.getByRole("link", { name: "Back to your games" })).toBeVisible();
+});
+
+it("opens a replay link with uppercase letters in its id, keeping the list's page and filter", async () => {
+  const lower = "abcdefab-3333-4333-8333-333333333333";
+  authorized.mockResolvedValueOnce({ ...onlineGame, id: lower });
+  page(`/history/online/${lower.toUpperCase()}?page=2&source=online`);
+  expect(await screen.findByRole("heading", { name: "kevin vs Grace" })).toBeVisible();
+  expect(authorized).toHaveBeenCalledExactlyOnceWith(`/history/online/${lower}`, expect.anything());
+  expect(screen.getByRole("link", { name: "Back to your games" })).toHaveAttribute("href", "/history?page=2&source=online");
+});
+
+it("shows a replay that failed to load and retries on request", async () => {
+  authorized.mockRejectedValueOnce(new ApiError(503, "Try again shortly.")).mockResolvedValueOnce(onlineGame);
+  page(`/history/online/${id}`);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Try again shortly.");
   await userEvent.click(screen.getByRole("button", { name: "Retry" }));
   expect(await screen.findByRole("heading", { name: "kevin vs Grace" })).toBeVisible();
   expect(authorized).toHaveBeenCalledTimes(2);

@@ -26,6 +26,8 @@
 .history-pagination { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); margin-top: var(--space-5); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 .history-pagination .button-quiet { min-height: var(--control-h-sm); padding-inline: var(--space-4); }
 .history-feedback, .history-empty { display: grid; justify-items: start; gap: var(--space-3); padding-block: var(--space-2) var(--space-5); }
+/* Under a page title with nothing between them (a replay that will not load). */
+.history-page > h1 + :is(.history-feedback, [role="status"]) { margin-top: var(--space-4); }
 .history-empty h2 { font-size: var(--text-lg); }
 .history-empty p { color: var(--muted); font-size: var(--text-md); line-height: var(--leading-body); max-width: 60ch; }
 .history-empty .button-quiet { margin-top: var(--space-2); }
