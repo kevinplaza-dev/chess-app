@@ -1,0 +1,90 @@
+import pytest
+
+from app.services.username_filter import is_offensive
+
+
+@pytest.mark.parametrize(
+    "username",
+    [
+        "nigger",
+        "NIGGER",
+        "n1gg3r",
+        "ni66er",
+        "niiiggggerrr",
+        "n_i_g_g_e_r",
+        "xni_ggerx",
+        "xx_nigga_99",
+        "sandnigger",
+        "gambitnigger",
+        "f4gg0t",
+        "fuck",
+        "fvck_you",
+        "ifuckbots",
+        "fu_ck",
+        "bitch",
+        "gambitch",
+        "rabbitches",
+        "sh1t",
+        "shit_99",
+        "bullshit",
+        "a55",
+        "diiiick",
+        "ass99",
+        "a_s_s",
+        "xxcockxx",
+        "k1ke",
+        "chinks",
+        "the_rapist",
+        "hitler1488",
+        "naz1s",
+    ],
+)
+def test_refuses_offensive_names(username: str) -> None:
+    assert is_offensive(username)
+
+
+@pytest.mark.parametrize(
+    "username",
+    [
+        "kevin",
+        "niger",
+        "nigeria_chess",
+        "scunthorpe",
+        "gambitchess",
+        "rabbitchamp",
+        "bitcheckmate",
+        "harshit",
+        "yamashita",
+        "shiitake",
+        "push_it",
+        "pen_is_mighty",
+        "dickson",
+        "hancock",
+        "slutsky",
+        "classic",
+        "bass_player",
+        "grape",
+        "therapist",
+        "raccoon",
+        "rapper",
+        "jaap",
+        "full_tilts",
+        "whittler",
+        "nazli",
+        "blatchford",
+        "margretardottir",
+        "maine_coon",
+        "ashkenazi",
+        "document",
+        "fukuda",
+        "whittier",
+        "whoreallycares",
+        "caballo_negro",
+        "chess_faq",
+        "ana1",
+        "pak1",
+        "player_455",
+    ],
+)
+def test_allows_innocent_names(username: str) -> None:
+    assert not is_offensive(username)

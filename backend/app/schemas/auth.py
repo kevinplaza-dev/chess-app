@@ -3,8 +3,10 @@ from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, SecretStr, field_validator
+from pydantic_core import PydanticCustomError
 
 from app.db.models import Speed
+from app.services.username_filter import is_offensive
 
 
 class LoginRequest(BaseModel):
@@ -34,6 +36,14 @@ class RegisterRequest(LoginRequest):
     @classmethod
     def normalize_username(cls, value: object) -> object:
         return value.strip().lower() if isinstance(value, str) else value
+
+    @field_validator("username")
+    @classmethod
+    def refuse_offensive_username(cls, value: str) -> str:
+        if is_offensive(value):
+            # The sign-up form looks for this error type (frontend/src/api/client.ts).
+            raise PydanticCustomError("username_not_allowed", "Choose a different username")
+        return value
 
     @field_validator("password")
     @classmethod

@@ -62,7 +62,11 @@ export async function request<T>(
         if (!Array.isArray(location) || location[0] !== "body") continue;
         const field: unknown = location[1];
         if (field === "email") fields.email = "Enter a valid email address.";
-        if (field === "username") fields.username = "Use 3–24 letters, numbers or underscores.";
+        if (field === "username") {
+          fields.username = "type" in entry && entry.type === "username_not_allowed"
+            ? "That username isn't allowed. Choose a different one."
+            : "Use 3–24 letters, numbers or underscores.";
+        }
         if (field === "password") fields.password = "Check your password's length. Long passwords with symbols may need shortening.";
       }
     }

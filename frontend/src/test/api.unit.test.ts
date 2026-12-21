@@ -92,6 +92,13 @@ describe("request", () => {
     } });
   });
 
+  it("says when a username is refused rather than badly formed", async () => {
+    stubFetch(() => json({ detail: [{ loc: ["body", "username"], type: "username_not_allowed" }] }, 422));
+    await expect(request("/auth/register", messageSchema)).rejects.toMatchObject({
+      status: 422, fields: { username: "That username isn't allowed. Choose a different one." },
+    });
+  });
+
   it("only reads field errors from 422 responses", async () => {
     stubFetch(() => json({ detail: [{ loc: ["body", "email"] }] }, 400));
     await expect(request("/x", messageSchema)).rejects.toMatchObject({ name: "ApiError", fields: {} });
