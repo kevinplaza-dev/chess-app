@@ -109,9 +109,9 @@ test("an invitee signing in after the first-move window sees the aborted room", 
   const { host } = await players({ host: "host" });
   const invitee = await register(request, base, "late");
   const room = await createRoom(host.page, invitee.username);
-  await host.page.getByRole("heading", { name: "Game aborted: no first move in time" }).waitFor({ timeout: 45_000 });
+  await host.page.getByRole("heading", { name: "Game aborted. No result, no rating change" }).waitFor({ timeout: 45_000 });
   const page = await (await newContext({ role: "invitee" })).newPage();
   await signInFromRoom(page, room, invitee.email, invitee.password);
-  await page.getByRole("heading", { name: "Game aborted: no first move in time" }).waitFor();
+  await page.getByRole("heading", { name: "Game aborted. No result, no rating change" }).waitFor();
   await expect(button(page, "Resign")).toHaveCount(0);
 });

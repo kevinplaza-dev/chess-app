@@ -131,7 +131,7 @@ const drawReasons: Record<string, string> = {
 
 /** Result heading for a finished game. `gone` names the side that left, when known. */
 export function resultHeading(result: string, termination: string | null | undefined, gone?: "w" | "b" | null): string {
-  if (termination === "aborted") return "Game aborted: no first move in time";
+  if (termination === "aborted") return "Game aborted. No result, no rating change"; // No first move in time, or a resignation before both sides moved.
   const winner = result === "1-0" ? "w" : result === "0-1" ? "b" : null;
   if (termination === "abandoned") {
     const leaver = winner ? (winner === "w" ? "b" : "w") : gone;

@@ -82,7 +82,7 @@ it("names the opponent and renders an abort without calling it a draw", async ()
     type: "state", id: gameId, version: 1, color: "w", result: "*",
     status: "aborted", opponent: "blackplayer", position: { ...position, ending: "aborted", legal_moves: [] }, moves: [],
   });
-  expect(await screen.findByRole("heading", { name: "Game aborted: no first move in time" })).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "Game aborted. No result, no rating change" })).toBeVisible();
   expect(screen.getByText("blackplayer")).toBeVisible();
   expect(screen.queryByText("Select a piece to see its legal moves.")).not.toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "Find another game" })).not.toBeInTheDocument();
