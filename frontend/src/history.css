@@ -49,7 +49,7 @@
 .move-table {
   --row: 2rem;
   position: relative; list-style: none; margin: 0; padding: 0;
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: var(--row);
+  display: grid; grid-template-columns: minmax(0, 7.5rem) minmax(0, 1fr); grid-auto-rows: var(--row);
   max-height: min(40dvh, 20rem); overflow-y: auto;
   border: 1px solid var(--line); border-radius: var(--radius); background-color: var(--surface);
   background-image: repeating-linear-gradient(var(--subtle) 0 var(--row), transparent var(--row) calc(2 * var(--row)));
@@ -61,14 +61,12 @@
 .move-table .move-number { display: inline-block; min-width: 2rem; color: var(--muted); font-weight: var(--weight-regular); }
 .move-panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
 
-/* Replay: the same frame as the game room (title row, outcome line, board + 380px rail). */
+/* Replay: the same frame as the game room (title row, outcome line, board + a rail that fills the page width). */
 .replay-page { padding-top: var(--page-top-board); }
 .replay {
   /* Above and below the board: header, title, outcome, both strips, controls and the position line. */
   --board-size: clamp(240px, calc(100dvh - 372px), 680px);
-  --rail: 380px;
 }
-.replay > * { max-width: calc(var(--board-size) + var(--space-7) + var(--rail)); }
 .replay-heading { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2) var(--space-4); margin-bottom: var(--space-2); }
 .replay-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); min-width: 0; }
 .replay-title h1 { font-size: var(--text-lg); line-height: var(--leading-snug); letter-spacing: var(--tracking-title); overflow-wrap: anywhere; min-width: 0; }
@@ -76,7 +74,7 @@
 .replay-meta { color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .replay-heading .history-back { flex: none; margin: 0; }
 .replay-outcome { font-size: var(--text-xl); font-weight: var(--weight-strong); letter-spacing: var(--tracking-title); line-height: var(--leading-snug); margin-bottom: var(--space-2); }
-.replay-layout { display: grid; grid-template-columns: minmax(0, var(--board-size)) minmax(280px, var(--rail)); gap: var(--space-7); }
+.replay-layout { display: grid; grid-template-columns: minmax(0, var(--board-size)) minmax(280px, 1fr); gap: var(--space-7); }
 .replay .board-column { display: flex; flex-direction: column; align-self: start; }
 .replay .player-strip { min-height: 52px; padding-block: 6px; }
 .replay .player-strip > .player-disc { flex: none; margin-left: 0; }

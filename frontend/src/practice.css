@@ -1,13 +1,11 @@
 /* /practice only. Shared board-page layout lives in board.css; these rules are scoped to .practice-board.
    The frame matches the game room (game.css): a small title row, the status as the large line, a board sized
-   to the window beside a 380px rail, 52px player strips and a boxed cue on the side to move. */
+   to the window beside a rail that fills the page width, 52px player strips and a boxed cue on the side to move. */
 .practice-board {
   /* Above and below the board: header, title, status, both player strips and the selection line. */
   --board-size: clamp(240px, calc(100dvh - 316px), 680px);
-  --rail: 380px;
 }
-.practice-board > :not(.practice-layout) { max-width: calc(var(--board-size) + var(--space-7) + var(--rail)); }
-.practice-board .practice-layout { grid-template-columns: minmax(0, var(--board-size)) minmax(280px, var(--rail)); gap: var(--space-7); }
+.practice-board .practice-layout { grid-template-columns: minmax(0, var(--board-size)) minmax(280px, 1fr); gap: var(--space-7); }
 
 .practice-board .practice-heading { align-items: baseline; margin-bottom: var(--space-2); }
 .practice-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); min-width: 0; }
