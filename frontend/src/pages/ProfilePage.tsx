@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
 import { ApiError } from "../api/client";
+import { OUTCOME } from "../api/history";
 import {
   SPEEDS, getProfile, getRatingHistory, speedLabel,
   type Profile, type ProfileRating, type RatingPoint, type RecentGame, type Speed,
@@ -11,8 +12,6 @@ import { Avatar } from "../components/Avatar";
 import { AvatarEditor } from "../components/AvatarEditor";
 import { RatingChart } from "../components/RatingChart";
 import { monthYear, mostPlayedSpeed, RatingFigure, RecordText, shortDate, SPEED_ICONS } from "../components/ratings";
-
-const OUTCOME: Record<RecentGame["outcome"], string> = { win: "Win", loss: "Loss", draw: "Draw" };
 
 /** "+16", "−8" (true minus sign) or "±0". */
 export function signed(change: number): string {

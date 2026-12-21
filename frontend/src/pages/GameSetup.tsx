@@ -3,6 +3,7 @@ import { Link, Navigate } from "react-router-dom";
 import { z } from "zod";
 import { useAuth } from "../auth/AuthProvider";
 import { errorMessage } from "../auth/session";
+import { ActiveGames } from "../components/ActiveGames";
 import { levelSchema, timeControls } from "../types/api";
 import "../play.css";
 
@@ -50,6 +51,7 @@ export function GameSetup() {
     <p className="setup-intro">Play the computer or a friend. These games don’t change your rating.{" "}
       <span className="setup-crosslink">For a game that counts, <Link className="text-link" to="/play">find a rated game</Link>.</span></p>
     {error && <p ref={alert} className="error-banner" role="alert" tabIndex={-1}>{error}</p>}
+    <ActiveGames />
     <div className="room-options">
       <form className="room-form" aria-labelledby="computer-title" aria-busy={creating === "computer"}
         onSubmit={event => { void create(event, "computer"); }}>

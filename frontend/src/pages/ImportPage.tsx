@@ -64,7 +64,7 @@ function ImportForm() {
       <FilePicker id="pgn-file" label="Choose a PGN file" fileName={fileName} accept=".pgn,.txt,application/x-chess-pgn,text/plain"
         disabled={busy} onChange={event => { void choose(event); }} />
       <label htmlFor="pgn-text">Or paste PGN</label>
-      <textarea className="field" id="pgn-text" value={text} rows={10} placeholder={PLACEHOLDER} disabled={busy} maxLength={LIMIT}
+      <textarea className="field" id="pgn-text" value={text} rows={10} placeholder={PLACEHOLDER} disabled={busy}
         aria-describedby="pgn-help" spellCheck={false} onChange={event => { fileVersion.current++; setText(event.target.value); setFileName(null); }} />
       <p id="pgn-help">One game of standard chess, up to 64 KiB and 500 moves. Games from a set-up position (FEN) work. Only the main line is kept; comments and variations are dropped.</p>
       {error && <p ref={alert} className="error-banner" role="alert" tabIndex={-1}>{error}</p>}

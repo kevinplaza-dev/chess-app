@@ -10,7 +10,7 @@ import { button as buttonOn } from "./support/game";
 test.use({ trace: "off" });
 
 test("history, import and replay contrast", async ({ base, newContext }, testInfo) => {
-  const rules = { roots: ["main"], inactive: ":disabled", scrollers: "ol, .history-table-wrap" };
+  const rules = { roots: ["main"], inactive: ':disabled, .history-pagination [aria-disabled="true"]', scrollers: "ol, .history-table-wrap" };
   const audit = new ContrastAudit(rules, testInfo, { screenshots: true });
 
   for (const appearance of appearances) {
@@ -60,7 +60,7 @@ test("history, import and replay contrast", async ({ base, newContext }, testInf
     await audit.run(page, "paste-focus");
     const submit = button("Import and replay");
     await submit.click();
-    await page.getByRole("alert").filter({ hasText: "ply 3" }).waitFor();
+    await page.getByRole("alert").filter({ hasText: "Move 2 (White)" }).waitFor();
     await audit.run(page, "invalid", { hover: paste });
 
     // Single pawn moves highlight both rank colors. The rooks do the same for files.

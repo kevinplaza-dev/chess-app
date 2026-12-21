@@ -179,6 +179,24 @@ describe("ReplayBoard", () => {
 });
 
 describe("ReplayBoard results", () => {
+  it.each([
+    ["1-0", "abandoned", "White wins. Black left the game"],
+    ["1/2-1/2", "abandoned", "Draw. A player left the game"],
+    ["1/2-1/2", "fifty_move", "Draw by the fifty-move rule"],
+    ["0-1", "timeout", "Black wins on time"],
+    ["1-0", null, "White wins"],
+    ["*", null, "Unfinished"],
+  ] as const)("words %s by %s as the game room does", (result, termination, text) => {
+    render(<ReplayBoard game={{ ...game, result, termination }} />);
+    expect(screen.getByText(text)).toHaveClass("replay-outcome");
+  });
+
+  it("lists game details in PGN order: the Seven Tag Roster, then the other tags", () => {
+    render(<ReplayBoard game={{ ...game, headers: { ECO: "C41", Date: "1858.??.??", Site: "Paris", Black: "Duke", Event: "Opera", Round: "?", White: "Morphy", Result: "1-0" } }} />);
+    expect([...document.querySelectorAll(".replay-details dt")].map(term => term.textContent))
+      .toEqual(["Event", "Site", "Date", "Round", "White", "Black", "Result", "ECO"]);
+  });
+
   it("names a draw and marks both sides Draw", () => {
     render(<ReplayBoard game={{ ...game, result: "1/2-1/2", termination: "agreement" }} />);
     expect(screen.getByText("Draw by agreement")).toHaveClass("replay-outcome");

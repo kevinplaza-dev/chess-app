@@ -10,6 +10,8 @@ import { authResult, deferred, FakeSocket, startBoard } from "./fixtures";
 
 const id = "b239d1e8-d7d6-4af1-89e2-1b3454353392";
 const session = { authorized: vi.fn(), deleteOnExit: vi.fn(), reloadUser: vi.fn().mockResolvedValue(undefined) };
+// The "In progress" list has its own request and its own tests (ActiveGames.test.tsx).
+vi.mock("../components/ActiveGames", () => ({ ActiveGames: () => null }));
 vi.mock("../auth/AuthProvider", () => ({
   useAuth: () => ({ user: authResult.user, status: "authenticated", session }),
 }));
