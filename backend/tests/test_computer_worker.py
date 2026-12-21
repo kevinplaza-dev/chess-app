@@ -1,4 +1,5 @@
 import asyncio
+import os
 import time
 from dataclasses import FrozenInstanceError, replace
 from unittest.mock import AsyncMock, Mock, call
@@ -192,3 +193,33 @@ async def test_one_user_holds_at_most_two_pending_turns(monkeypatch: pytest.Monk
     finally:
         await asyncio.wait_for(worker.close(), 3)
     assert commit.await_count == 4
+
+
+async def test_warm_worker_is_reused_at_low_priority() -> None:
+    worker = ComputerPlayer(Mock(), Mock())
+    try:
+        await asyncio.wait_for(worker.warm(), 20)
+        assert worker._pool is not None
+        ((pid, process),) = worker._pool._processes.items()
+        # The API process must win the CPU, or a search delays every live move.
+        niceness = os.getpriority(os.PRIO_PROCESS, 0) + computer.WORKER_NICENESS
+        assert os.getpriority(os.PRIO_PROCESS, pid) == min(niceness, 19)
+        # Turns, even several at once, use the started process instead of paying for another.
+        turns = (ComputerTurn(uuid4(), 0, START_FEN, 1, uuid4()) for _ in range(3))
+        assert all(await asyncio.gather(*(worker.search(turn) for turn in turns)))
+        assert list(worker._pool._processes) == [pid] and process.is_alive()
+    finally:
+        await asyncio.wait_for(worker.close(), 5)
+
+
+async def test_failed_warm_up_is_logged_and_does_not_stop_the_api(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    worker = ComputerPlayer(Mock(), Mock())
+    monkeypatch.setattr(worker, "_current_pool", Mock(side_effect=OSError("no processes")))
+    await worker.warm()
+    assert "Computer worker not warmed (OSError)" in caplog.text
+    worker._closed = True  # Shutdown may kill the pool mid-warm-up; that is not a problem.
+    caplog.clear()
+    await worker.warm()
+    assert not caplog.text

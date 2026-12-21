@@ -2,13 +2,14 @@
 
 import asyncio
 import logging
+import os
 from concurrent.futures import ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
 from dataclasses import dataclass
 from multiprocessing import get_context
 from uuid import UUID, uuid4
 
-from app.chess import ChessError
+from app.chess import START_FEN, ChessError
 from app.chess.search import choose_move
 from app.db.models import Game, GameKind, GameStatus
 from app.db.session import Database
@@ -18,6 +19,11 @@ from app.services.notifications import GameNotifications
 logger = logging.getLogger(__name__)
 # Far above the Hard search budget (1.5 s) plus process start; a slower wait means a stuck worker.
 SEARCH_TIMEOUT = 15.0
+# One worker: the deployed plans have at most one CPU, where a second process
+# would only split it, for about 30 MB more. Eight queued Hard turns still fit SEARCH_TIMEOUT.
+WORKERS = 1
+# Lower priority than the API process, so live moves and requests get the CPU first.
+WORKER_NICENESS = 10
 # One account with many computer games must not hold most of a process's slots.
 USER_MAX_PENDING = 2
 
@@ -97,11 +103,29 @@ class ComputerPlayer:
             del self._pending[turn.game_id]
             del self._pending_users[turn.game_id]
 
-    async def search(self, turn: ComputerTurn) -> str | None:
+    def _current_pool(self) -> ProcessPoolExecutor:
         # Construction only builds queues; workers start on submit, which may block.
         if self._pool is None:
-            self._pool = ProcessPoolExecutor(max_workers=2, mp_context=get_context("spawn"))
-        pool = self._pool
+            self._pool = ProcessPoolExecutor(
+                max_workers=WORKERS,
+                mp_context=get_context("spawn"),
+                initializer=os.nice,
+                initargs=(WORKER_NICENESS,),
+            )
+        return self._pool
+
+    async def warm(self) -> None:
+        """Start the worker before the first game: on 0.1 CPU that takes about ten seconds."""
+        try:
+            future = await asyncio.to_thread(self._current_pool().submit, choose_move, START_FEN, 1)
+            await asyncio.wrap_future(future)
+        except Exception as exc:
+            # The first turn starts, or replaces, the pool itself.
+            if not self._closed:
+                logger.warning("Computer worker not warmed (%s)", type(exc).__name__)
+
+    async def search(self, turn: ComputerTurn) -> str | None:
+        pool = self._current_pool()
         try:
             async with asyncio.timeout(self._search_timeout):
                 future = await asyncio.to_thread(pool.submit, choose_move, turn.fen, turn.level)
