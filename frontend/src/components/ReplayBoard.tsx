@@ -1,8 +1,16 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { replayPosition, resultLabel, type Replay } from "../api/history";
+import { replayPosition, type Replay } from "../api/history";
 import { materialFromMoves } from "../chess/material";
+import { resultHeading } from "../types/api";
 import { Chessboard } from "./Chessboard";
 import { CapturedPieces } from "./Piece";
+
+const ROSTER = ["Event", "Site", "Date", "Round", "White", "Black", "Result"];
+/** PGN order: the Seven Tag Roster first, then any other tags (the stored JSON object loses tag order). */
+function headerEntries(headers: Record<string, string>) {
+  const rank = (name: string) => { const index = ROSTER.indexOf(name); return index < 0 ? ROSTER.length : index; };
+  return Object.entries(headers).sort(([a], [b]) => rank(a) - rank(b));
+}
 
 /** `backLink` is the way out (a link to the game list); it sits at the end of the title row. */
 export function ReplayBoard({ game, backLink }: { game: Replay; backLink?: ReactNode }) {
@@ -65,7 +73,7 @@ export function ReplayBoard({ game, backLink }: { game: Replay; backLink?: React
   }
   const outcome = game.termination === "aborted" ? "Aborted"
     : game.result === "*" ? "Unfinished"
-    : `${resultLabel(game.result)}${game.termination ? ` by ${game.termination.replaceAll("_", " ")}` : ""}`;
+    : resultHeading(game.result, game.termination);
   // Each side's result once the game has one; the outcome line above the board says how it ended.
   const points = (side: "White" | "Black") => game.result === "1/2-1/2" ? "Draw" : game.result === "*" ? null
     : (game.result === "1-0") === (side === "White") ? "Won" : "Lost";
@@ -118,7 +126,7 @@ export function ReplayBoard({ game, backLink }: { game: Replay; backLink?: React
             <span className={half % 2 && index !== 0 ? "visually-hidden" : "move-number"}>{label}</span> {move.san}</button></li>;
         })}</ol>}
       </section>
-      <details className="replay-details"><summary>Game details</summary><dl>{Object.entries(game.headers).map(([name, value]) =>
+      <details className="replay-details"><summary>Game details</summary><dl>{headerEntries(game.headers).map(([name, value]) =>
         <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
         <label htmlFor="replay-fen">Current FEN</label><textarea className="field" id="replay-fen" readOnly value={fen} rows={3} /></details>
       <p id="replay-help" className="board-hint">Left and Right step through moves; Home and End jump to the start or end.</p>
