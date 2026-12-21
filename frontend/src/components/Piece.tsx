@@ -9,8 +9,10 @@ export const piecePaths: Record<string, string> = {
   "n": "M16 35l1-8 9-7-8 1-5-4 5-8 6-3 2 5c9 4 9 15 7 24zM22 14h2",
   "b": "M24 6c-3 4-9 8-9 13 0 5 4 7 9 7s9-2 9-7c0-5-6-9-9-13zM25 12l-5 8M21 26h6l4 9H17z",
   "q": "M12 15l5 20h14l5-20-8 8-4-12-4 12zM9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0M21 8a3 3 0 1 0 6 0a3 3 0 1 0-6 0M33 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0",
-  "k": "M24 5v10M20 9h8M24 17c-14-9-16 8-7 12l1 6h12l1-6c9-4 7-21-7-12z"
+  "k": "M24 17c-14-9-16 8-7 12l1 6h12l1-6c9-4 7-21-7-12z"
 };
+
+const BLACK_CROSS = "M24 5v12M20 9h8", WHITE_CROSS = "M24 5v10M20 9h8";
 
 // Third-party sets ship as static SVG files (see assets/pieces/*/ for licences).
 const artwork = import.meta.glob<string>("../assets/pieces/*/*.svg", { eager: true, query: "?url", import: "default" });
@@ -33,6 +35,11 @@ export function Piece({ piece, set }: { piece: string; set?: PieceSetId }) {
         stroke: white ? "var(--piece-white-stroke)" : "var(--piece-black-stroke)",
         strokeWidth: "var(--piece-stroke-width)",
       }}>
+      {/* The cross is only a line. In the outline colour alone it vanishes: the black king's outline is the light
+          square's colour. So the outline goes round a line in the piece's own fill. */}
+      {piece === "k" && <path d={BLACK_CROSS} style={{ strokeWidth: 5.4 }} />}
+      {piece === "k" && <path d={BLACK_CROSS} style={{ strokeWidth: 2.2, stroke: "var(--piece-black-fill)" }} />}
+      {piece === "K" && <path d={WHITE_CROSS} />}
       <path d={piecePaths[piece.toLowerCase()]} />
       <path d="M16 35h16l3 6H13z" />
     </g>

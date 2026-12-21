@@ -139,6 +139,13 @@ describe("Piece and artwork", () => {
     expect(white).not.toBe(black);
   });
 
+  it("draws the black king's cross in the piece's own fill inside its outline", () => {
+    const king = render(<Piece piece="k" set="classic" />).container.querySelectorAll("path");
+    expect(king[0]?.getAttribute("d")).toBe(king[1]?.getAttribute("d"));
+    expect(king[1]).toHaveStyle({ stroke: "var(--piece-black-fill)" });
+    expect(Number(king[0]?.style.strokeWidth)).toBeGreaterThan(Number(king[1]?.style.strokeWidth));
+  });
+
   it("draws an explicit set over the appearance choice", () => {
     const { container } = render(<Piece piece="q" set="bold" />);
     expect(container.querySelector("img")).toHaveAttribute("alt", "");
