@@ -41,7 +41,11 @@ every token and each theme's values.
 
 1. Add a token block to `themes.css` (and a `prefers-color-scheme: dark` block if it supports both schemes).
 2. Add an entry to `themes` and to `browserColors` in `appearance.ts`.
-3. Add swatch colours for its card in `appearance.css` (`.theme-swatch[data-swatch="..."]`).
+3. Give its card a board preview: add `[data-theme-preview="<id>"]` to the theme's main token selector in
+   `themes.css` (`:root[data-theme="<id>"], [data-theme-preview="<id>"] { ... }`), so the card's mini-board on
+   `/appearance` is drawn with that theme's tokens whatever theme the page uses. There are no swatch colours to
+   copy. If the theme frames its board (as Gilded and Nitro do), add a `.mini-board[data-theme-preview="<id>"]`
+   rule for the frame in `appearance.css`; this is optional.
 4. Check contrast (below) in every scheme the theme supports, and document it in DESIGN.md.
 
 ## Adding a piece set
