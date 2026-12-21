@@ -61,10 +61,11 @@ def test_socket_survives_token_expiry_but_new_handshake_fails(auth_client: TestC
     game_id, white, _ = room(auth_client)
     security = auth_client.app.state.security
     claims = security.decode(white, "access")
-    short = security.encode(claims.sub, claims.sid, "access", utc_now() + timedelta(seconds=2))
+    # exp is cut to whole seconds, so this token lives 3 to 4 s: ample for the first handshake.
+    short = security.encode(claims.sub, claims.sid, "access", utc_now() + timedelta(seconds=4))
     with connect(auth_client, game_id, short) as ws:
         ws.receive_json()
-        time.sleep(2.1)
+        time.sleep(4.1)
         ws.send_json(move(0, "e2e4"))
         assert ws.receive_json()["version"] == 1
         with connect(auth_client, game_id, short) as expired:
