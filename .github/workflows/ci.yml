@@ -13,7 +13,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # Only a pull request's older runs are superseded. Every other run gets its own group,
+  # so a merge never cancels the weekly run or leaves a commit on main without a result.
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
@@ -70,6 +72,9 @@ jobs:
         run: mypy --cache-dir=/tmp/chess-mypy
       - name: Tests
         run: pytest -q --cov
+      # Start position, depth 5 = 4,865,609 nodes. The other deep trees run weekly (perft-slow).
+      - name: Perft start position depth 5
+        run: pytest -q --runslow "engine_tests/test_perft.py::test_reference_tree[start-d5]"
       - name: Environment helper tests
         working-directory: .
         run: python -m unittest discover -s scripts -p 'test_*.py'
@@ -174,14 +179,19 @@ jobs:
         run: docker compose -p chess-e2e -f compose.e2e.yaml down -v
 
   nginx-image:
-    name: Production nginx image (search-domain and redeploy check)
+    name: Production images (free Render image, nginx redeploy check)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      # The e2e stack uses the Vite dev server, so only this job builds and runs the nginx image.
+      # The e2e stack uses the Vite dev server, so only this job builds and runs the nginx images.
+      # The live site runs this one (docs/DEPLOY_FREE.md).
+      - name: Build the free Render image
+        run: docker build -f deploy/render-free/Dockerfile -t chess-free:ci .
+      - name: The page never opens before the API
+        run: sh scripts/free_image_check.sh chess-free:ci
       - name: Build the production images
         run: |
           docker build --target production -t chess-web:ci frontend
