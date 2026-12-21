@@ -97,3 +97,9 @@
   .search-facts { gap: var(--space-3) var(--space-6); }
 }
 .search-none { color: var(--muted); font-size: var(--text-md); font-weight: var(--weight-regular); }
+
+/* High contrast drops the fills, so the picked clock keeps its dot as a border. */
+@media (forced-colors: active) {
+  .tc-tile:has(input:checked) { border-color: Highlight; }
+  .tc-tile:has(input:checked) .tc-mark { border: 6px solid Highlight; }
+}
