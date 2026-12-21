@@ -132,13 +132,15 @@ it.each([
   else expect(leaderboard).not.toHaveAttribute("aria-current");
 });
 
+// On /play the link is the page itself ("page"); computer and private games sit under Play, so it is the current
+// section there ("true") without claiming to be that page.
 it.each([
-  ["/play", true], ["/games", true], ["/games/123e4567-e89b-42d3-a456-426614174000", true], ["/practice", false],
+  ["/play", "page"], ["/games", "true"], ["/games/123e4567-e89b-42d3-a456-426614174000", "true"], ["/practice", null],
 ])("marks Play as current on %s: %s", async (path, current) => {
   mockServer({ signedIn: false, extra: url => url.includes("/board/position") || url.includes("/games") ? new Promise<Response>(() => { /* pending */ }) : undefined });
   renderApp(path);
   const play = nav().getByRole("link", { name: "Play" });
-  await waitFor(() => expect(play.getAttribute("aria-current")).toBe(current ? "page" : null));
+  await waitFor(() => expect(play.getAttribute("aria-current")).toBe(current));
   expect(play).toHaveAttribute("href", "/play");
 });
 

@@ -55,9 +55,10 @@ export function Layout() {
         </Link>
         <nav aria-label="Main navigation" className="main-nav">
           <NavLink className="nav-link" to="/practice" end>Practice</NavLink>
-          {/* Computer and private games (/games, unrated) belong under Play too, so Play stays current there. */}
+          {/* Computer and private games (/games, unrated) belong under Play too, so Play stays current there:
+              "true" (current section), not "page", since the link itself goes to /play. */}
           {pathname.startsWith("/games")
-            ? <Link className="nav-link" to="/play" aria-current="page">Play</Link>
+            ? <Link className="nav-link" to="/play" aria-current="true">Play</Link>
             : <NavLink className="nav-link" to="/play" end>Play</NavLink>}
           <NavLink className="nav-link" to="/leaderboard" end>Leaderboard</NavLink>
           {status === "authenticated" && user && <NavLink className="nav-link" to="/history">History</NavLink>}

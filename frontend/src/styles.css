@@ -131,9 +131,9 @@
 .brand-mark svg { width: 72%; height: 72%; }
 .main-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-5); margin-inline-start: var(--space-5); font-size: var(--text-md); }
 .nav-link { padding: var(--space-3) 0; color: var(--muted); font-weight: var(--weight-medium); }
-.nav-link:hover, .nav-link[aria-current="page"] { color: var(--text); }
-.nav-link[aria-current="page"] { text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 2px; text-underline-offset: 8px; }
-.nav-link:hover:not([aria-current="page"]), .text-link:hover { text-decoration: underline; text-decoration-color: currentColor; text-underline-offset: 4px; }
+.nav-link:hover, .nav-link[aria-current="page"], .nav-link[aria-current="true"] { color: var(--text); }
+.nav-link[aria-current="page"], .nav-link[aria-current="true"] { text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 2px; text-underline-offset: 8px; }
+.nav-link:hover:not([aria-current="page"], [aria-current="true"]), .text-link:hover { text-decoration: underline; text-decoration-color: currentColor; text-underline-offset: 4px; }
 .nav-account { display: flex; min-width: 0; align-items: center; gap: 0 var(--space-5); margin-inline-start: auto; font-size: var(--text-md); }
 .nav-icon { display: inline-flex; width: 44px; height: 44px; align-items: center; justify-content: center; border-radius: var(--radius); color: var(--muted); }
 .nav-icon:hover { background: var(--subtle); color: var(--text); }

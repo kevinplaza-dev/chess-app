@@ -175,6 +175,10 @@ it("reads an uploaded PGN file into the editor", async () => {
   await userEvent.upload(screen.getByLabelText("Choose a PGN file"), file);
   expect(await screen.findByDisplayValue("1. e4 *")).toBeVisible();
   expect(screen.getByText("game.pgn")).toBeVisible();
+  // Once the text is edited it is no longer that file, so the name goes.
+  await userEvent.type(screen.getByLabelText("Or paste PGN"), " e5");
+  expect(screen.getByLabelText("Or paste PGN")).toHaveValue("1. e4 * e5");
+  expect(screen.queryByText("game.pgn")).toBeNull();
 });
 
 it("rejects oversized files and focuses server validation errors", async () => {
