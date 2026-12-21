@@ -32,7 +32,8 @@ loses the game.
   `game_presence` row refreshed every 10 seconds. The page shows whether the
   opponent is online. In a rated game, a player with no live socket while the
   opponent stays forfeits after `FORFEIT_GRACE_SECONDS` (60 by default). If
-  both players are gone, the clocks decide.
+  both players are gone, the clocks decide; when one returns, the other gets a
+fresh grace period.
 - **Migration 0006 (`0006_social_play`).** New `games` columns
   `activity_version`, `watch_key_hash`, `draw_offer_from`, `white_gone_at`,
   `black_gone_at`, `rematch_offer_from` and `rematch_game_id`; new tables

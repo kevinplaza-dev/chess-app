@@ -75,7 +75,7 @@ flowchart LR
   its own savepoint, so one that fails is logged and left for the next sweep without holding
   back the others; any other error in a sweep is logged and the worker carries on.
 - **Computer player** (`backend/app/services/computer.py`) runs the search in a
-  `ProcessPoolExecutor` (1 spawned process at `nice` 10, started with the API, a timeout on every search, at most
+  `ProcessPoolExecutor` (1 spawned process at `nice` 10, started with the API, a 30 s timeout on every search, at most
   8 pending games and 2 per user) and commits the reply through the same `play()` as a human move. Hard is limited by
   time (1.5 s), so how deep it searches depends on the CPU. The worker shares the instance's
   CPU with the event loop: with the API limited to 0.5 CPU (a local `docker --cpus` test), live

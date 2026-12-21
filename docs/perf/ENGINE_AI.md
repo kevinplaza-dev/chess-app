@@ -143,9 +143,9 @@ tree (no unordered baseline was measured, so this does not isolate the ordering'
 
 ## Responsiveness
 
-`ComputerPlayer.search` sends `choose_move` to a `ProcessPoolExecutor` (2 `spawn` workers,
-created on the first search; `SEARCH_TIMEOUT` = 15 s covers the submit and the result, and a
-timeout replaces the whole pool). The API event loop only awaits a future.
+`ComputerPlayer.search` sends `choose_move` to a `ProcessPoolExecutor` (1 `spawn` worker,
+started with the API; `SEARCH_TIMEOUT` = 30 s covers one search, not the wait in the queue, and a
+timeout replaces the pool). The API event loop only awaits a future.
 
 Event-loop lag measured by a 10 ms ticker on the same loop, real pool, Hard level:
 
