@@ -354,6 +354,28 @@ def test_rematch_offer_accept_swaps_colours(auth_client: TestClient) -> None:
         assert frame(ws)["color"] == "w"
 
 
+@pytest.mark.parametrize("action", ["accept", "offer"])
+def test_rematch_needs_the_offering_player_present(auth_client: TestClient, action: str) -> None:
+    game_id, white, black = finished_room(auth_client)
+    charges = create_game_charges(auth_client)
+    with connect(auth_client, game_id, black) as b:
+        frame(b)
+        with connect(auth_client, game_id, white) as w:
+            frame(w)
+            w.send_json({"type": "rematch", "action": "offer"})
+            while frame(w)["rematch"]["offer_from"] is None:
+                pass
+        while (state := frame(b))["presence"]["white"] or state["rematch"]["offer_from"] is None:
+            pass
+        b.send_json({"type": "rematch", "action": action})
+        reply = frame(b, "error")
+        assert (reply["code"], reply["message"]) == ("conflict", "Your opponent has left")
+        # Nothing was created or charged, and the offer stands for when they return.
+        assert frame(b)["rematch"] == {"offer_from": "w", "game_id": None}
+    assert execute("SELECT count(*) FROM games") == [(1,)]
+    assert create_game_charges(auth_client) == charges
+
+
 def test_rematch_decline_cancel_and_crossing_offers(auth_client: TestClient) -> None:
     game = finished_room(auth_client)
     with pair(auth_client, game) as (w, b):
@@ -377,21 +399,23 @@ def test_rematch_decline_cancel_and_crossing_offers(auth_client: TestClient) -> 
 
 
 def test_concurrent_rematch_accepts_create_one_game(auth_client: TestClient) -> None:
-    game_id, _, _ = finished_room(auth_client)
+    game = finished_room(auth_client)
+    game_id = game[0]
     execute("UPDATE games SET rematch_offer_from='w' WHERE id=:id", id=game_id)
     black_id = user_id("blackplayer")
     database = auth_client.app.state.database
 
     async def accept() -> None:
         async with database.sessions() as session, session.begin():
-            game = await locked_game(session, UUID(game_id), black_id, write=True)
-            await rematch(session, game, black_id, "accept", await database_now(session))
+            row = await locked_game(session, UUID(game_id), black_id, write=True)
+            await rematch(session, row, black_id, "accept", await database_now(session))
 
     async def race() -> None:
         await asyncio.gather(accept(), accept())
 
     assert auth_client.portal is not None
-    auth_client.portal.call(race)
+    with pair(auth_client, game):  # The offering player must be present.
+        auth_client.portal.call(race)
     assert execute("SELECT count(*) FROM games") == [(2,)]
     [(rematch_id,)] = execute("SELECT rematch_game_id FROM games WHERE id=:id", id=game_id)
     assert rematch_id is not None
@@ -765,7 +789,13 @@ def test_two_games_between_one_pair_rematch_at_once_without_deadlock(
 
     monkeypatch.setattr(games, "charge_limit", slow_charge)
     accept = games.RematchMessage(type="rematch", action="accept")
-    race_frames(auth_client, monkeypatch, [(first, black, accept), (second, white, accept)])
+    # Each offering player must be present.
+    with (
+        connect(auth_client, first, white_token) as one,
+        connect(auth_client, second, black_token) as two,
+    ):
+        frame(one), frame(two)
+        race_frames(auth_client, monkeypatch, [(first, black, accept), (second, white, accept)])
     assert execute("SELECT count(*) FROM games") == [(4,)]
     assert create_game_charges(auth_client) == (4, 2)
 

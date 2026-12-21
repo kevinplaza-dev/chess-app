@@ -70,6 +70,20 @@ def turn_user_id(game: Game) -> UUID | None:
     return game.white_user_id if side_to_move(game) == "w" else game.black_user_id
 
 
+async def is_present(session: AsyncSession, game: Game, user_id: UUID) -> bool:
+    """Whether the player has an open page: a presence row refreshed recently."""
+    count = await session.scalar(
+        select(func.count())
+        .select_from(GamePresence)
+        .where(
+            GamePresence.game_id == game.id,
+            GamePresence.user_id == user_id,
+            GamePresence.last_seen > func.clock_timestamp() - PRESENCE_WINDOW,
+        )
+    )
+    return bool(count)
+
+
 async def locked_game(
     session: AsyncSession, game_id: UUID, user_id: UUID, *, write: bool = False
 ) -> Game:
@@ -487,6 +501,9 @@ async def rematch(
             raise HTTPException(409, "There is no rematch offer from your opponent")
         if game.white_user_id is None or game.black_user_id is None:
             raise HTTPException(409, "Rematches need another player")
+        opponent_id = game.black_user_id if color == "w" else game.white_user_id
+        if not await is_present(session, game, opponent_id):
+            raise HTTPException(409, "Your opponent has left")
         new = new_timed_game(
             game.black_user_id, game.white_user_id, time_control(game), now, rated=False
         )
