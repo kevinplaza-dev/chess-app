@@ -1,4 +1,4 @@
-FROM node:24-bookworm-slim AS base
+FROM node:25-bookworm-slim AS base
 WORKDIR /app
 # Run as node from the start (Vite writes node_modules/.vite in development).
 RUN chown node:node /app
