@@ -31,10 +31,19 @@ export async function createRoom(page: Page, opponent: string): Promise<string> 
   return page.url();
 }
 
-/** Joins the rated 3+2 queue from /play. */
+/** Joins the rated 3+2 queue from /play, picking the clock by keyboard: arrows move through the radio group. */
 async function search(page: Page) {
   await page.goto("/play");
-  await page.getByLabel("Time control").selectOption("3+2");
+  const clocks = page.getByRole("radiogroup", { name: "Time control" });
+  const checked = clocks.getByRole("radio", { checked: true });
+  await expect(checked).toHaveAccessibleName("10+0 10 min");
+  await checked.focus();
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowUp");
+  const blitz = clocks.getByRole("radio", { name: "3+2 3 min + 2 s a move" });
+  await expect(blitz).toBeChecked();
+  await expect(blitz).toBeFocused();
+  await expect(clocks).toHaveAccessibleDescription(/^Rated blitz · 3\+2\./);
   await button(page, "Find opponent").click();
 }
 

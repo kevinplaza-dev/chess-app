@@ -1,10 +1,111 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { z } from "zod";
+import { SPEEDS, speedLabel, type Speed } from "../api/players";
 import { useAuth } from "../auth/AuthProvider";
 import { errorMessage, type AuthSession } from "../auth/session";
+import { SPEED_ICONS } from "../components/ratings";
 import { SessionStatus } from "../components/SessionStatus";
 import { timeControlSchema, timeControls, type TimeControl, type User } from "../types/api";
+import "../play.css";
+
+/** "3+2" → "3 min + 2 s a move": the clock each side starts with, spelled out under the tile's numbers. */
+export function clockDetail(control: TimeControl): string {
+  const [minutes, increment] = control.split("+").map(Number);
+  return increment ? `${minutes} min + ${increment} s a move` : `${minutes} min`;
+}
+
+/** m:ss, then h:mm:ss past an hour. */
+export function elapsedLabel(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+  return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
+}
+
+const controlsBySpeed = SPEEDS.map(speed => ({
+  speed,
+  controls: timeControlSchema.options.filter(value => timeControls[value].speed === speed),
+}));
+/** Past this many seconds the search shows a note that the wait may be long. */
+const longWait = 60;
+
+type Rating = User["ratings"][number];
+const gamesPlayed = (rating: Rating) => rating.wins + rating.losses + rating.draws;
+
+/** "12 games", "3 games, provisional" (fewer than 5 rated games), or "No games yet". */
+function gamesNote(rating: Rating): string {
+  const games = gamesPlayed(rating);
+  if (!games) return "No games yet";
+  return `${games} ${games === 1 ? "game" : "games"}${games < 5 ? ", provisional" : ""}`;
+}
+
+function RatingFigure({ rating }: { rating: Rating | undefined }) {
+  if (!rating) return <span className="tc-rating tc-rating-none">No rating yet</span>;
+  return <span className="tc-rating">
+    <span className="tc-rating-value">{rating.rating}</span>
+    <span className="tc-rating-games">{gamesNote(rating)}</span>
+  </span>;
+}
+
+/** Five clocks as one native radio group (arrow keys move and select), laid out in Bullet, Blitz and Rapid rows
+    that each carry the player's rating for that speed. */
+function TimeControlPicker({ value, onChange, ratings, disabled, describedBy }: {
+  value: TimeControl; onChange: (next: TimeControl) => void; ratings: User["ratings"]; disabled: boolean; describedBy?: string;
+}) {
+  return <fieldset className="tc-picker" role="radiogroup" aria-labelledby="tc-legend" aria-describedby={describedBy} disabled={disabled}>
+    <legend id="tc-legend" className="tc-legend">Time control</legend>
+    <p className="tc-hint">Minutes + seconds added per move</p>
+    {controlsBySpeed.map(({ speed, controls }) => {
+      const Icon = SPEED_ICONS[speed];
+      const rating = ratings.find(row => row.speed === speed);
+      const name = rating ? `${speedLabel(speed)}, your rating ${rating.rating}, ${gamesNote(rating).toLowerCase()}` : `${speedLabel(speed)}, no rating yet`;
+      return <div key={speed} className="tc-speed" role="group" aria-label={name}>
+        <div className="tc-speed-label">
+          <span className="tc-speed-name"><Icon size={20} aria-hidden="true" />{speedLabel(speed)}</span>
+          <RatingFigure rating={rating} />
+        </div>
+        <div className="tc-options">
+          {controls.map(control => <label key={control} className="tc-tile">
+            {/* Named by both lines with a space between them ("3+2 3 min + 2 s a move"), not run together. */}
+            <input type="radio" name="time-control" value={control} checked={value === control}
+              aria-labelledby={`tc-${control}-clock tc-${control}-detail`} onChange={() => onChange(control)} />
+            <span className="tc-clock" id={`tc-${control}-clock`}>{control}</span>
+            <span className="tc-mark" aria-hidden="true" />
+            <span className="tc-detail" id={`tc-${control}-detail`}>{clockDetail(control)}</span>
+          </label>)}
+        </div>
+      </div>;
+    })}
+  </fieldset>;
+}
+
+function SearchStatus({ control, rating }: { control: TimeControl; rating: Rating | undefined }) {
+  const [started] = useState(() => Date.now());
+  const [now, setNow] = useState(started);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const seconds = (now - started) / 1000;
+  const speed: Speed = timeControls[control].speed;
+  const Icon = SPEED_ICONS[speed];
+  return <>
+    <div className="search-head" role="status">
+      <h2><span className="search-pulse" aria-hidden="true" />Searching for an opponent</h2>
+      <p className="search-game"><Icon size={20} aria-hidden="true" />
+        <span>Rated {speed} · <strong>{control}</strong> <span className="search-detail">({clockDetail(control)})</span></span></p>
+      <p className="search-note">Stay on this page to keep searching.</p>
+      {seconds >= longWait && <p className="search-long">
+        Few players may be online for {control} right now. Keep waiting, or cancel and pick another time control.
+      </p>}
+    </div>
+    <dl className="search-facts">
+      <div><dt>Your {speed} rating</dt><dd>{rating ? <>{rating.rating}{gamesPlayed(rating) < 5 && <span className="search-provisional"> provisional</span>}</> : "None yet"}</dd></div>
+      <div><dt>Searching for</dt><dd><time dateTime={`PT${Math.floor(seconds)}S`}>{elapsedLabel(seconds)}</time></dd></div>
+    </dl>
+  </>;
+}
 
 const queueSchema = z.discriminatedUnion("state", [
   z.object({ state: z.literal("idle") }),
@@ -165,32 +266,25 @@ function Lobby({ session, user }: { session: AuthSession; user: User }) {
         setError(null);
         setLoadAttempt(attempt => attempt + 1);
       }}>Retry</button> : <p role="status">Checking your search…</p>
-    ) : queue.state === "queued" ? <>
-      <div role="status">
-        <h2>Searching for an opponent</h2>
-        <p>{selected.label}. Stay on this page to keep searching.</p>
-        {ratingText && <p>{ratingText}</p>}
-      </div>
+    ) : queue.state === "queued" ? <div className="search-card">
+      <SearchStatus key={queue.ticket_id} control={queue.time_control} rating={rating} />
       <button className="button-quiet" type="button" disabled={action !== null}
         onClick={() => { void changeSearch("cancel"); }}>
         {action === "cancel" ? "Canceling…" : "Cancel search"}
       </button>
-    </> : <form className="room-form" onSubmit={join}>
+    </div> : <form className="play-form" onSubmit={join}>
       {notice && <p role="status">{notice}</p>}
-      <div className="field-group">
-        <label htmlFor="rated-time-control">Time control</label>
-        <select className="field" id="rated-time-control" value={control} disabled={action !== null}
-          aria-describedby={ratingText ? "lobby-rating" : undefined}
-          onChange={event => setControl(timeControlSchema.parse(event.target.value))}>
-          {Object.entries(timeControls).map(([value, { label }]) =>
-            <option key={value} value={value}>{label}</option>
-          )}
-        </select>
-        {ratingText && <p id="lobby-rating" className="field-hint">{ratingText}</p>}
+      <TimeControlPicker value={control} onChange={setControl} ratings={user.ratings} disabled={action !== null}
+        describedBy="lobby-rating" />
+      <div className="play-submit">
+        <button className="button-primary" disabled={action !== null}>
+          {action === "join" ? "Joining…" : "Find opponent"}
+        </button>
+        <p id="lobby-rating" className="play-stake">
+          <strong>Rated {selected.speed} · {control}.</strong>{" "}
+          {ratingText ? <>{ratingText}. A win raises it, a loss lowers it.</> : "Your first game sets your rating."}
+        </p>
       </div>
-      <button className="button-primary" disabled={action !== null}>
-        {action === "join" ? "Joining…" : "Find opponent"}
-      </button>
     </form>}
   </div>;
 }
@@ -200,11 +294,11 @@ export function MatchmakingPage() {
   if (status === "loading" || status === "error") return <SessionStatus />;
   return <section className="matchmaking-page page-width">
     <h1 tabIndex={-1}>Rated play</h1>
-    <p className="matchmaking-intro">We pair you with a player near your rating.</p>
+    <p className="matchmaking-intro">Every game here counts toward your rating for that speed. We pair you with a player near your rating.</p>
     {user ? <Lobby key={user.id} session={session} user={user} /> : <Link className="button-primary" to="/login">Sign in to play</Link>}
-    <p className="matchmaking-alternative">
-      Unrated instead? <Link className="text-link" to="/games">Play the computer</Link> or <Link className="text-link"
-        to="/games">start a private game</Link>.
-    </p>
+    <aside className="play-crosslink" aria-label="Unrated games">
+      <p><strong>Want a game that doesn’t count?</strong> <Link className="text-link" to="/games">Play the computer</Link> or <Link
+        className="text-link" to="/games">start a private game</Link>. Both are unrated.</p>
+    </aside>
   </section>;
 }

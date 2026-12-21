@@ -1,9 +1,9 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../api/client";
-import { MatchmakingPage } from "../pages/MatchmakingPage";
+import { clockDetail, elapsedLabel, MatchmakingPage } from "../pages/MatchmakingPage";
 import { auth, session } from "./authMock";
 import { authResult, deferred } from "./fixtures";
 
@@ -42,15 +42,18 @@ it("joins the selected queue and enters the game returned by the heartbeat", asy
   authorized.mockResolvedValueOnce(idle).mockResolvedValueOnce(queued).mockResolvedValueOnce(match);
   renderLobby();
   await act(async () => {});
-  expect(screen.getByText("Your rapid rating: 1200")).toBeVisible();
-  fireEvent.change(screen.getByLabelText("Time control"), { target: { value: "3+2" } });
-  expect(screen.getByText("Your blitz rating: 1325")).toBeVisible();
+  const picker = screen.getByRole("radiogroup", { name: "Time control" });
+  expect(picker).toHaveAccessibleDescription("Rated rapid · 10+0. Your rapid rating: 1200. A win raises it, a loss lowers it.");
+  fireEvent.click(screen.getByRole("radio", { name: /^3\+2 / }));
+  expect(screen.getByRole("radio", { name: /^3\+2 / })).toBeChecked();
+  expect(picker).toHaveAccessibleDescription(/^Rated blitz · 3\+2\. Your blitz rating: 1325\./);
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Find opponent" })); });
   expect(authorized).toHaveBeenNthCalledWith(2, "/matchmaking", expect.anything(), {
     method: "POST", body: JSON.stringify({ time_control: "3+2" }),
   });
   expect(screen.getByRole("heading", { name: "Searching for an opponent" })).toBeVisible();
-  expect(screen.getByText("Your blitz rating: 1325")).toBeVisible();
+  expect(screen.getByRole("status")).toHaveTextContent("Rated blitz · 3+2 (3 min + 2 s a move)");
+  expect(screen.getByText("Your blitz rating").nextElementSibling).toHaveTextContent("1325");
   await act(async () => { await vi.advanceTimersByTimeAsync(2500); });
   expect(authorized).toHaveBeenNthCalledWith(3, `/matchmaking/${ticket}`, expect.anything(), { method: "PUT" });
   expect(screen.getByRole("heading", { name: "Matched game" })).toBeVisible();
@@ -140,6 +143,7 @@ describe("lobby states", () => {
     expect(screen.getByRole("heading", { name: "Rated play" })).toBeVisible();
     expect(screen.getByRole("link", { name: "Sign in to play" })).toHaveAttribute("href", "/login");
     expect(screen.getByRole("link", { name: "Play the computer" })).toHaveAttribute("href", "/games");
+    expect(screen.getByRole("complementary", { name: "Unrated games" })).toHaveTextContent("Both are unrated.");
     expect(authorized).not.toHaveBeenCalled();
   });
 
@@ -149,14 +153,45 @@ describe("lobby states", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Checking your search…");
   });
 
-  it("describes the time control select with the matching rating", async () => {
+  it("offers each time control as a radio in its speed's group, with that speed's rating", async () => {
+    auth.user = { ...user, ratings: user.ratings.map(row => row.speed === "blitz" ? { ...row, wins: 7, losses: 4, draws: 1 } : row) };
     authorized.mockResolvedValueOnce(idle);
     renderLobby();
     await settle();
-    const select = screen.getByLabelText("Time control");
-    expect(select).toHaveAccessibleDescription("Your rapid rating: 1200");
-    fireEvent.change(select, { target: { value: "1+0" } });
-    expect(select).toHaveAccessibleDescription("Your bullet rating: 1200");
+    const picker = screen.getByRole("radiogroup", { name: "Time control" });
+    expect(screen.getAllByRole("radio").map(radio => (radio as HTMLInputElement).value)).toEqual(["1+0", "3+2", "5+0", "10+0", "15+10"]);
+    expect(screen.getByRole("radio", { name: /^10\+0 / })).toBeChecked();
+    const blitz = screen.getByRole("group", { name: /^Blitz, your rating 1325/ });
+    expect(blitz).toHaveTextContent("12 games");
+    expect(within(blitz).getAllByRole("radio").map(radio => radio.getAttribute("value"))).toEqual(["3+2", "5+0"]);
+    expect(screen.getByRole("group", { name: /^Bullet/ })).toHaveTextContent("No games yet");
+    expect(screen.getByRole("radio", { name: "15+10 15 min + 10 s a move" })).not.toBeChecked();
+    fireEvent.click(screen.getByRole("radio", { name: "1+0 1 min" }));
+    expect(screen.getByRole("radio", { name: "1+0 1 min" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: /^10\+0 / })).not.toBeChecked();
+    expect(picker).toHaveAccessibleDescription(/^Rated bullet · 1\+0\. Your bullet rating: 1200\./);
+  });
+
+  it("locks the time control while the join request runs", async () => {
+    authorized.mockResolvedValueOnce(idle).mockReturnValueOnce(new Promise(() => { /* pending */ }));
+    renderLobby();
+    await settle();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Find opponent" })); });
+    for (const radio of screen.getAllByRole("radio")) expect(radio).toBeDisabled();
+  });
+
+  it("counts the search time and notes a long wait after a minute", async () => {
+    authorized.mockResolvedValue(queued);
+    renderLobby();
+    await settle();
+    const elapsed = () => screen.getByText("Searching for").nextElementSibling;
+    expect(elapsed()).toHaveTextContent("0:00");
+    await advance(5000);
+    expect(elapsed()).toHaveTextContent("0:05");
+    expect(screen.queryByText(/Few players may be online/)).toBeNull();
+    await advance(55_000);
+    expect(elapsed()).toHaveTextContent("1:00");
+    expect(screen.getByRole("status")).toHaveTextContent("Few players may be online for 10+0 right now.");
   });
 
   it("keeps the lobby when joining fails and lets the player try again", async () => {
@@ -190,7 +225,7 @@ describe("lobby states", () => {
     authorized.mockResolvedValueOnce(queued).mockResolvedValueOnce(queued).mockResolvedValueOnce(idle);
     renderLobby();
     await settle();
-    expect(screen.getByText("Rapid · 10 minutes. Stay on this page to keep searching.")).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent("Rated rapid · 10+0 (10 min)Stay on this page to keep searching.");
     await advance(2500);
     expect(authorized).toHaveBeenCalledTimes(2);
     expect(screen.getByRole("heading", { name: "Searching for an opponent" })).toBeVisible();
@@ -233,7 +268,15 @@ describe("lobby states", () => {
     authorized.mockResolvedValueOnce(idle);
     renderLobby();
     await settle();
-    expect(screen.getByText("Your rapid rating: 1200")).toBeVisible();
+    expect(screen.getByRole("radiogroup", { name: "Time control" })).toHaveAccessibleDescription(/Your rapid rating: 1200\./);
     expect(reloadUser).toHaveBeenCalledOnce();
   });
+});
+
+it("spells out a clock and formats elapsed time", () => {
+  expect(clockDetail("1+0")).toBe("1 min");
+  expect(clockDetail("15+10")).toBe("15 min + 10 s a move");
+  expect(elapsedLabel(0)).toBe("0:00");
+  expect(elapsedLabel(65.9)).toBe("1:05");
+  expect(elapsedLabel(3725)).toBe("1:02:05");
 });

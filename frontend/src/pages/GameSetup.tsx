@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { Navigate } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 import { z } from "zod";
 import { useAuth } from "../auth/AuthProvider";
 import { errorMessage } from "../auth/session";
 import { levelSchema, timeControls } from "../types/api";
+import "../play.css";
 
 export const difficulties = { 1: "Easy", 2: "Medium", 3: "Hard" };
 const colorSchema = z.enum(["w", "b"]);
@@ -46,6 +47,8 @@ export function GameSetup() {
   if (gameId) return <Navigate to={`/games/${gameId}`} />;
   return <section className="practice page-width">
     <div className="practice-heading"><div className="game-title"><h1 tabIndex={-1}>New game</h1><span className="game-meta">Unrated</span></div></div>
+    <p className="setup-intro">Play the computer or a friend. These games don’t change your rating.{" "}
+      <span className="setup-crosslink">For a game that counts, <Link className="text-link" to="/play">find a rated game</Link>.</span></p>
     {error && <p ref={alert} className="error-banner" role="alert" tabIndex={-1}>{error}</p>}
     <div className="room-options">
       <form className="room-form" aria-labelledby="computer-title" aria-busy={creating === "computer"}

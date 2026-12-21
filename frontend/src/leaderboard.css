@@ -5,8 +5,6 @@
 
 .matchmaking-page .matchmaking-intro { max-width: 60ch; margin: var(--space-2) 0 var(--space-6); color: var(--muted); line-height: var(--leading-body); }
 .matchmaking-page .matchmaking-panel [role="status"] h2 { font-size: var(--text-lg); }
-.matchmaking-page .matchmaking-alternative { display: block; max-width: 440px; margin-top: var(--space-6); color: var(--muted); font-size: var(--text-sm); line-height: var(--leading-body); }
-.matchmaking-page .matchmaking-alternative .text-link { color: var(--text); }
 
 /* Leaderboard page: follows history.css (divided table, quiet buttons, tokens only).
    Five short columns read as rows only at a reading width: past ~56rem the name and its rating drift apart,
