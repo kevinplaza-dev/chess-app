@@ -1,9 +1,11 @@
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { historySchema, type HistoryItem } from "../api/history";
 import { SPEEDS, speedLabel } from "../api/players";
 import { useAppearance } from "../appearance/AppearanceProvider";
 import { themes } from "../appearance/appearance";
 import { useAuth } from "../auth/AuthProvider";
+import { useActiveGames } from "../components/ActiveGames";
 import { Avatar } from "../components/Avatar";
 import { ChessArtwork } from "../components/ChessArtwork";
 import { gamesPlayed, monthYear, RatingFigure, RecordText, SPEED_ICONS, useProvisional } from "../components/ratings";
@@ -17,10 +19,37 @@ const speeds = SPEEDS.map((name) => ({
 
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
+// The boards need the piece artwork, a chunk of its own; the page shows without waiting for it, or if it fails.
+const loadRecentGames = () => import("../components/RecentGames");
+const RecentGames = lazy<Awaited<ReturnType<typeof loadRecentGames>>["RecentGames"]>(() => loadRecentGames().then(m => ({ default: m.RecentGames }), () => ({ default: () => null })));
+
+const recentPlaceholder = <section className="recent-section" aria-hidden="true">
+  <div className="recent-head"><h2>Recent games</h2></div>
+  <div className="recent-list">{[1, 2, 3].map(key => <div key={key} className="recent-game"><span /></div>)}</div>
+</section>;
+
+/** The latest finished online games: undefined while they load, null if that failed. */
+function useFinishedGames(): HistoryItem[] | null | undefined {
+  const { user, session } = useAuth();
+  const [loaded, setLoaded] = useState<{ owner: string; games: HistoryItem[] | null }>();
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    const show = (games: HistoryItem[] | null) => { if (active) setLoaded({ owner: user.id, games }); };
+    void loadRecentGames().catch(() => { /* The lazy component handles it. */ });
+    session.authorized("/history?page=1&source=online", historySchema)
+      .then(data => show(data.items.filter(game => game.status === "finished")), () => show(null));
+    return () => { active = false; };
+  }, [user?.id, session]);
+  return loaded?.owner === user?.id ? loaded?.games : undefined;
+}
+
 export function HomePage() {
   const { status, user, session } = useAuth();
   const { appearance } = useAppearance();
   const provisional = useProvisional(user?.username ?? "", user?.ratings ?? []);
+  const active = useActiveGames();
+  const finished = useFinishedGames();
   useEffect(() => {
     if (user) void session.reloadUser().catch(() => { /* Keep the last loaded account details. */ });
   }, [session, user?.id]);
@@ -52,16 +81,24 @@ export function HomePage() {
   </section>;
 
   const theme = themes.find((entry) => entry.id === appearance.theme) ?? themes[0];
+  const current = active?.[0];
   return <section className="account-page page-width">
     <header className="account-heading">
       <h1 tabIndex={-1}>{user.username}</h1>
       <p>Member since {monthYear(user.created_at)}</p>
       <div className="hero-actions account-actions">
-        <Link className="button-primary" to="/play">Find a rated game</Link>
-        <Link className="button-quiet" to="/games">Play the computer</Link>
+        {/* /play only sends you back to a rated game in progress, so that one leaves the computer as the other choice. */}
+        {current ? <Link className="button-primary" to={`/games/${current.id}`}>Resume game</Link>
+          : <Link className="button-primary" to="/play">Find a rated game</Link>}
+        {current && !current.rated ? <Link className="button-quiet" to="/play">Find a rated game</Link>
+          : <Link className="button-quiet" to="/games">Play the computer</Link>}
         <Link className="text-link" to="/practice">Practice board</Link>
       </div>
     </header>
+    {active === null || finished === undefined ? recentPlaceholder : (current || finished) &&
+      <Suspense fallback={recentPlaceholder}>
+        <RecentGames username={user.username} current={current} finished={finished ?? []} />
+      </Suspense>}
     <div className="account-content">
       <section className="ratings-section" aria-labelledby="ratings-heading">
         <h2 id="ratings-heading">Your ratings</h2>

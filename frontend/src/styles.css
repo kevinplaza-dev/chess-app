@@ -235,7 +235,24 @@ select.field { appearance: none; padding-inline-end: 44px; background-image: lin
 .account-heading h1 { overflow-wrap: anywhere; }
 .account-heading p { margin-top: var(--space-2); color: var(--muted); font-size: var(--text-md); }
 .account-actions { margin-top: var(--space-5); }
-.account-content { display: grid; grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr); align-items: start; gap: var(--space-8); margin-top: var(--space-8); }
+/* Recent games: three small boards with their facts beside them, no cards. The row's height is held while it loads. */
+.recent-section { margin-top: var(--space-7); font-size: var(--text-sm); line-height: var(--leading-ui); }
+.recent-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-4); padding-bottom: var(--space-3); border-bottom: 1px solid var(--line); }
+.recent-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-6); margin-top: var(--space-4); }
+.recent-game, .recent-empty { display: grid; grid-template-columns: 160px minmax(0, 1fr); align-items: start; gap: var(--space-4); }
+.recent-game > div:last-child, .recent-empty > div:last-child { display: grid; justify-items: start; gap: var(--space-1); min-width: 0; color: var(--muted); }
+.recent-section strong { color: var(--text); font-weight: var(--weight-strong); }
+.recent-section .recent-good { color: var(--accent); }
+.recent-opponent { max-width: 100%; overflow: hidden; color: var(--text); font-weight: var(--weight-medium); text-overflow: ellipsis; white-space: nowrap; }
+.recent-section .text-link { color: var(--text); }
+.recent-game .text-link { margin-top: var(--space-2); }
+.recent-section .text-link:hover { color: var(--accent); }
+.recent-empty { margin-top: var(--space-4); }
+.recent-empty p { max-width: 60ch; }
+.recent-game > span { aspect-ratio: 1; background: var(--subtle); }
+/* Squares are 20px (13px on phones); the 1px frame is an outline so they stay whole pixels. */
+.board-thumb { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); outline: 1px solid var(--board-frame); }
+.account-content { display: grid; grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr); align-items: start; gap: var(--space-8); margin-top: var(--space-7); }
 .rating-list, .account-details dl { margin-top: var(--space-3); border-top: 1px solid var(--line); }
 .rating-row { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-4); min-height: 80px; border-bottom: 1px solid var(--line); }
 .rating-icon { color: var(--accent); }
@@ -243,13 +260,14 @@ select.field { appearance: none; padding-inline-end: 44px; background-image: lin
 .rating-name h3 { font-size: var(--text-md); }
 .rating-name span, .rating-record { color: var(--muted); font-size: var(--text-sm); }
 .rating-record { grid-column: 3; padding-inline-end: var(--space-5); font-variant-numeric: tabular-nums; word-spacing: .3em; white-space: nowrap; }
-.rating-value { grid-column: 4; min-width: 4ch; text-align: end; font-size: var(--text-xl); font-weight: var(--weight-strong); line-height: var(--leading-tight); letter-spacing: var(--tracking-title); font-variant-numeric: tabular-nums; }
+.rating-value { position: relative; grid-column: 4; padding-inline-end: 10px; min-width: 4ch; text-align: end; font-size: var(--text-xl); font-weight: var(--weight-strong); line-height: var(--leading-tight); letter-spacing: var(--tracking-title); font-variant-numeric: tabular-nums; }
 /* The provisional "?" (components/ratings Provisional) is a note on the number, not part of it: muted, regular
    weight, never above small-text size. Beside a display-size number it is raised like a footnote mark, so "1201?"
    never reads as a typo. Its title and visually hidden text say what it means. */
 .provisional-mark { margin-left: .1em; color: var(--muted); font-size: var(--text-sm); font-weight: var(--weight-regular);
   letter-spacing: 0; cursor: help; }
-.rating-value .provisional-mark { margin-left: 2px; line-height: 1; vertical-align: super; }
+/* It hangs in the end padding, so 1092? and 1481 share one right edge. */
+.rating-value .provisional-mark { position: absolute; top: 0; right: 0; margin: 0; line-height: 1; }
 .avatar { display: flex; flex-shrink: 0; width: 52px; height: 52px; justify-content: center; align-items: center; overflow: hidden; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: var(--text-xl); font-weight: var(--weight-strong); line-height: 1; }
 .avatar img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
 .avatar-sm { width: 24px; height: 24px; font-size: var(--text-xs); }
@@ -277,6 +295,8 @@ select.field { appearance: none; padding-inline-end: 44px; background-image: lin
   .home-intro h1 { font-size: 3rem; }
   .home-hero { gap: var(--space-6); }
   .account-content { gap: var(--space-6); }
+  .recent-list { gap: var(--space-5); }
+  .recent-game { grid-template-columns: minmax(0, 1fr); }
   .rating-record { padding-inline-end: 0; }
 }
 
@@ -308,7 +328,10 @@ select.field { appearance: none; padding-inline-end: 44px; background-image: lin
   .home-hero .chess-artwork { min-height: 320px; height: 320px; }
   .home-clocks { max-width: none; }
   .chess-artwork-compact img { object-position: center 66%; }
-  .account-content { grid-template-columns: 1fr; gap: var(--space-6); margin-top: var(--space-7); }
+  .account-content { grid-template-columns: 1fr; gap: var(--space-6); }
+  .recent-list { grid-template-columns: minmax(0, 1fr); gap: 0; margin-top: 0; }
+  .recent-game, .recent-empty { grid-template-columns: 104px minmax(0, 1fr); }
+  .recent-game { padding-block: var(--space-3); border-bottom: 1px solid var(--line); }
 }
 
 @media (max-width: 479px) {
