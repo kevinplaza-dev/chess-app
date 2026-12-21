@@ -55,8 +55,7 @@ Real Chromium checks, from the root:
 cd frontend
 npm ci
 npx playwright install chromium
-node scripts/board-smoke.mjs
-node scripts/game-smoke.mjs
+npm run e2e   # Playwright, replaced the scripts/*.mjs smokes in Phase 13
 ```
 
 The game script creates two disposable test accounts, plays from separate browser
@@ -101,8 +100,9 @@ Refresh/reconnect rebuilds the same board and SAN move list.
 Phase 6 first checked the committed version every 500ms. That was replaced in
 the Phase 6-7 review: delivery now uses in-process wakeups plus PostgreSQL
 LISTEN/NOTIFY across workers, and a five-second fallback poll covers missed
-notifications and session revocation (see REVIEW_FIXES.md). Snapshots are still
-sent only when the committed version changes.
+notifications and session revocation (see REVIEW_FIXES.md). A snapshot is sent
+when the committed version or the activity version (chat, draw offer, presence)
+changes, and at least every 15 seconds.
 Row locks keep game and move rows consistent, and are released before socket IO.
 CPU rule evaluation runs in a worker thread. AI remains separate-process work
 for Phase 10; long-game replay is linear in move count and needs profiling.
@@ -155,7 +155,9 @@ PostgreSQL persistence test. These rooms never update ratings.
 - Shared PostgreSQL limits: room creation 10/hour/user, credential retrieval
   60/minute/user, WebSocket openings 60/minute/peer IP, messages 120/minute/user.
 - Four authenticated sockets/user/worker and 128 total sockets/worker, including
-  pending authentication. Multi-worker deployment multiplies these local caps.
+  pending authentication. Since Phase 11
+  spectator sockets share both budgets. Multi-worker deployment multiplies these
+  local caps.
 - Five-second authentication and send deadlines. Text-only application frames;
   auth frame <=5000 characters and move frame <=1024 characters (since Phase 11,
   any frame after auth is limited to 1024 UTF-8 bytes).

@@ -74,8 +74,9 @@ docker compose --profile test run --build --rm test
 docker compose --profile test run --build --rm frontend_test
 ```
 
-Expected routine results after the review patch: 380 backend/engine cases passed with nine deliberately
-skipped deep perft cases; 43 frontend cases passed. `pytest tests -q` alone now
+Results at the time of the Phase 5 review patch (later phases add more cases):
+380 backend/engine cases passed with nine deliberately skipped deep perft cases;
+43 frontend cases passed. `pytest tests -q` alone now
 runs 76 backend cases, including the 11 practice-API cases. All 41 database
 cases require the dedicated test database supplied by Compose.
 
@@ -84,20 +85,17 @@ then run `npm ci` and `npm run dev` from `frontend`. Run `npm test` and
 `npm run build` there. Python tests run from `backend` with Python 3.12 and
 `requirements-dev.lock` installed.
 
-An additional real-browser smoke script is included. With the application
-running, from `frontend`:
+The real-browser board checks are in the Playwright suite
+(`frontend/e2e/board.spec.ts`). Start the disposable e2e stack described in
+`frontend/playwright.config.ts`, then from `frontend`:
 
 ```bash
 npm ci
 npx playwright install chromium
-node scripts/board-smoke.mjs
+npm run e2e
 ```
 
-It exercises responsive widths, click moves, pointer dragging, keyboard moves,
-flip, undo, promotion, castling, en passant and Fool's Mate against the real API.
-It writes desktop/mobile screenshots to `/tmp`. `BOARD_URL` can override the
-default http://127.0.0.1:5173/practice; `CHROMIUM_PATH` can select an installed
-Chromium binary. Touch-device testing should additionally check tap, drag,
+Touch-device testing should additionally check tap, drag,
 pointer cancellation and scrolling outside the board on an actual phone.
 
 ## Verification actually performed
@@ -138,7 +136,7 @@ docker compose --profile test run --build --rm frontend_test
 cd frontend
 npm ci
 npx playwright install chromium
-node scripts/board-smoke.mjs
+npm run e2e
 ```
 
 ### Original Phase 5 authoring results

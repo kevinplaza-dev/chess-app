@@ -155,11 +155,7 @@ npm ci
 npx playwright install chromium
 npm run build
 npm test
-node scripts/board-smoke.mjs
-node scripts/game-smoke.mjs
-node scripts/history-smoke.mjs
-node scripts/history-contrast.mjs
-node scripts/computer-smoke.mjs
+npm run e2e   # Playwright, replaced the scripts/*.mjs smokes in Phase 13
 ```
 
 ## Checks actually executed
