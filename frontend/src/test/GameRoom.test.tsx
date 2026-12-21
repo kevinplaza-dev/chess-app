@@ -597,10 +597,12 @@ it("shows each player's captures and the material lead on their own strip", asyn
   expect(opponent?.querySelector(".material-lead")).toBeNull();
 });
 
-it("puts the outcome, rating change and next steps in one block after the game", async () => {
+it("states the result once, then the rating change and next steps in one block", async () => {
   await renderGame({ ...ended, rated: true, rating_change: { before: 1200, after: 1184 } });
   const block = document.querySelector(".game-over")!;
-  expect(within(block as HTMLElement).getByText("You lost")).toBeVisible();
+  // The heading carries the result and its reason; the block doesn't repeat it.
+  expect(screen.getByRole("heading", { level: 2, name: /wins|Draw/ })).toBeVisible();
+  expect(within(block as HTMLElement).queryByText(/^You (won|lost)$|^Draw$/)).toBeNull();
   expect(within(block as HTMLElement).getByText("Your rating: 1200 → 1184 (−16)")).toBeVisible();
   expect(within(block as HTMLElement).getByRole("link", { name: "Find another game" })).toHaveClass("button-primary");
   expect(within(block as HTMLElement).getByRole("link", { name: "Replay this game and download PGN" })).toBeVisible();

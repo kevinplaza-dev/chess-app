@@ -56,13 +56,12 @@
 .game-room .game-actions .button-primary.danger { background: var(--error); color: var(--on-accent); }
 .game-room .game-actions .button-primary.danger:hover:not(:disabled) { background: var(--error); box-shadow: inset 0 0 0 100vmax rgb(0 0 0 / .12); }
 
-/* End of game: outcome, rating change, then rematch / new game / replay, in one block beside (or below) the board. */
+/* End of game: rating change, then rematch / new game / replay, in one block beside (or below) the board. The
+   result itself is the heading above it, stated once. */
 .game-over { display: grid; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
-.game-room .board-sidebar .game-over-outcome { color: var(--text); font-size: var(--text-md); font-weight: var(--weight-strong); line-height: var(--leading-snug); }
-.game-room .board-sidebar .rating-result { color: var(--muted); font-size: var(--text-sm); font-weight: var(--weight-medium); font-variant-numeric: tabular-nums; }
-.game-room .board-sidebar .game-over-outcome + .rating-result { margin-top: calc(-1 * var(--space-2)); }
-.game-over .game-actions { margin-top: var(--space-1); }
-.game-over .game-actions > :is(button, a) { flex: 1 1 auto; }
+.game-room .board-sidebar .rating-result { color: var(--text); font-size: var(--text-sm); font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; }
+/* Equal widths, whatever the labels. */
+.game-over .game-actions > :is(button, a) { flex: 1 1 0; }
 .game-over-replay { justify-self: start; font-size: var(--text-sm); padding-block: var(--space-1); }
 .first-move { display: flex; align-items: center; gap: var(--space-2); color: var(--muted); font-size: var(--text-sm); white-space: nowrap; }
 .first-move .game-clock { padding: 2px var(--space-2); border-radius: var(--radius-sm); background: var(--subtle); color: var(--text); font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; }
@@ -124,10 +123,12 @@
   .game-room .practice-layout { display: block; }
   .game-room .turn-status { font-size: var(--text-lg); }
 }
-/* Portrait tablets: the board takes the page width, or the height left after the rows above and below it. */
+/* Portrait tablets: the board takes the page width, or the height left after the rows above and below it and the
+   action row (Offer draw, Resign), so a 768x1024 tablet sees the actions without scrolling. The rail below
+   keeps the board's width, so the stack reads as one column. */
 @media (min-width: 768px) and (max-width: 1099px) and (orientation: portrait) {
-  .game-room .board-column { max-width: max(240px, calc(100dvh - 348px)); }
-  .game-room .board-sidebar { padding-top: var(--space-6); }
+  .game-room :is(.board-column, .board-sidebar) { max-width: max(240px, calc(100dvh - 424px)); }
+  .game-room .board-sidebar { padding-top: var(--space-4); }
 }
 @media (max-width: 767px) {
   /* Phones: the title takes its own line; game type and connection share the next. */

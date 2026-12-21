@@ -57,9 +57,10 @@
 @media (max-width: 767px), (max-width: 1099px) and (orientation: portrait) {
   .practice-board .turn-status { font-size: var(--text-lg); }
 }
+/* Portrait tablets: room is left for the action row (Undo, Flip, Reset), so 768x1024 shows it without scrolling. */
 @media (min-width: 768px) and (max-width: 1099px) and (orientation: portrait) {
-  .practice-board .board-column { max-width: max(240px, calc(100dvh - 348px)); }
-  .practice-board .board-sidebar { padding-top: var(--space-6); }
+  .practice-board :is(.board-column, .board-sidebar) { max-width: max(240px, calc(100dvh - 424px)); }
+  .practice-board .board-sidebar { padding-top: var(--space-4); }
 }
 @media (max-width: 767px) {
   .practice-board .board-sidebar { padding-top: var(--space-4); gap: var(--space-5); }

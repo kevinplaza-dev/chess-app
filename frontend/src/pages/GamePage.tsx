@@ -489,9 +489,8 @@ function GameRoom({ id }: { id: string }) {
     </div><aside className="board-sidebar">
       {/* The result or the live actions lead the sidebar: above the fold on desktop, straight after the board on phones. */}
       {state && <div className="game-controls">
-      {/* After the game: one block with the outcome, the rating change, then what to do next. */}
+      {/* After the game: one block with the rating change, then what to do next. The heading above states the result. */}
       {gameOver ? <div className="game-over">
-        {outcome && <p className="game-over-outcome">{outcome === "win" ? "You won" : outcome === "loss" ? "You lost" : "Draw"}</p>}
         {rating && <p className="rating-result">Your rating: {rating.before} → {rating.after} ({delta > 0 ? "+" : delta < 0 ? "−" : ""}{Math.abs(delta)})</p>}
         {actionRow}{actionAlert}
         <Link className="text-link game-over-replay" to={`/history/online/${id}`}>Replay this game and download PGN</Link>
