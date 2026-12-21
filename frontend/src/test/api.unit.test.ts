@@ -157,6 +157,8 @@ describe("authenticate and signOut", () => {
   it("sends no body for a refresh", async () => {
     const mock = stubFetch(withCsrf(() => json(authResult)));
     await authenticate("refresh");
+    // The browser finishes it after a reload, so the rotated cookie is not lost (that would revoke the session).
+    expect(lastInit(mock)?.keepalive).toBe(true);
     expect(lastInit(mock)?.body).toBeUndefined();
     expect(new Headers(lastInit(mock)?.headers).has("Content-Type")).toBe(false);
   });
