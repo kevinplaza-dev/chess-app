@@ -459,7 +459,7 @@ minute passes (the client keeps retrying with backoff).
 | Socket slots held open (128 per process, 4 per account) | About 32 accounts with idle sockets can refuse every new game or watch socket (1013) | Watch socket counts; see SECURITY.md Known limits |
 | `JWT_SECRET` leaked | Anyone can sign tokens | Rotate it (runbook below) |
 | Render's private DNS behaves differently from Docker's | `/api/` answers `502` (bare name not resolved, or an old address kept) | nginx also tries the bare name with the search domain (backup server); check `curl $SITE/api/v1/leaderboard` right after the first apply and after each API deploy (section 3) |
-| `0.5c-512mb` is half a CPU, shared by the event loop and the two engine workers | While a computer game searches at Hard, live moves of other games slow down: locally with `docker update --cpus 0.5` on the API, 25 to 248 ms per live move (first search after start the slowest), above the 100 ms target; unthrottled, 35 to 40 ms | A 1-CPU plan measured 31 to 77 ms in the same test. Render's real CPU behaviour needs a live check (final review, engine evidence) |
+| `0.5c-512mb` is half a CPU, shared by the event loop and the engine worker | While a computer game searches at Hard, live moves of other games slow down: locally with `docker update --cpus 0.5` on the API, 25 to 248 ms per live move (first search after start the slowest), above the 100 ms target; unthrottled, 35 to 40 ms | A 1-CPU plan measured 31 to 77 ms in the same test. Render's real CPU behaviour needs a live check (final review, engine evidence) |
 
 ## Runbook
 

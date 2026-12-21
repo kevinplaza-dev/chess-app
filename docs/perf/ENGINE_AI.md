@@ -1,10 +1,47 @@
 # Engine and computer-opponent performance (final review, Dec 2026)
 
-Result: **no optimization was needed, so no engine or search code changed.** Every computer reply is
+Result of that review: **no optimization was needed, so no engine or search code changed.** Every computer reply is
 bounded by its time budget and the search runs outside the API process. On 4 unthrottled cores a
 live move in another game stays well under 100 ms while a Hard search runs; with the API limited
 to 0.5 CPU (the plan in `render.yaml`) it does not always (see "Measured with a CPU limit"). The
 numbers below are the evidence.
+
+## Update: faster engine, stronger Hard, warm worker (21 Dec 2026)
+
+Everything below this section describes the code before this change. The final review found
+nothing to optimize on 4 cores. On the free server (about 0.1 CPU) the first Hard reply took
+9.3 s. Reproduced with `docker run --cpus=0.1 --memory=512m`: the 1.5 s search budget always
+held; the rest was starting the worker process on the first turn (two Python starts, the
+import of `uvicorn` again because `spawn` re-runs the main module, and the engine: about 0.6 s
+of CPU, so 6 s at 0.1 CPU and up to 12 s next to the API).
+
+| API at 0.1 CPU, 2 runs of 8 Hard replies | before | after |
+|---|---|---|
+| first reply after a start | 11.5 / 13.7 s | 2.0 / 1.7 s |
+| later replies, median | 2.0 / 2.1 s | 1.7 / 1.9 s |
+| another request during the search, median | 251 / 262 ms | 261 / 248 ms |
+| the same, p90 | 551 / 554 ms | 447 / 440 ms |
+| requests in the first 8 s after a start, median | 45 / 54 ms | 458 / 459 ms |
+
+The last row is the price: the worker now starts with the API and competes with it for those
+seconds. `nice` 10 barely helps the median, because a container quota stops every process once
+it is used up, whatever their priority. One worker replaces two: with at most one CPU, a second
+only splits it and costs about 30 MB (RSS measured from the host).
+
+Move generation reads precomputed rays and tests king safety only for moves that can expose the
+king. Perft medians (5 runs, same host): start depth 4 1.56 s to 0.20 s, kiwipete depth 3
+0.69 s to 0.065 s, endgame depth 4 0.35 s to 0.065 s. Easy and Medium choose exactly the moves
+they chose before (231 positions, clock frozen). On 0.1 CPU, though, Medium used to run out of
+time after 2 of its 3 plies in busy positions and now usually completes them, so there it plays
+closer to its design.
+
+Hard, new against old, same CPU time per move, 26 openings with both colours. Draws were all by
+threefold repetition; a FEN does not tell the search which positions already occurred.
+
+| CPU per move | games | won / drawn / lost |
+|---|---|---|
+| 0.15 s (1.5 s at 0.1 CPU) | 52 | 46 / 6 / 0 |
+| 0.6 s | 26 | 26 / 0 / 0 |
 
 ## Method and environment
 

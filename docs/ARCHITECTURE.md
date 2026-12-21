@@ -25,7 +25,7 @@ flowchart LR
         gameWs["Game socket /api/v1/games/{id}/ws"]
         watchWs["Watch socket /api/v1/games/{id}/watch"]
         clock["Clock worker, every 0.5 s (services/clocks.py)"]
-        computer["Computer player: 2-process search pool, started on first use (services/computer.py)"]
+        computer["Computer player: 1-process search pool, started with the API (services/computer.py)"]
         listener["Notification listener: LISTEN chess_games (services/notifications.py)"]
     end
     pg[("PostgreSQL 17: tables, auth_throttles rate limits, clock_timestamp()")]
@@ -76,9 +76,9 @@ flowchart LR
   its own savepoint, so one that fails is logged and left for the next sweep without holding
   back the others; any other error in a sweep is logged and the worker carries on.
 - **Computer player** (`backend/app/services/computer.py`) runs the search in a
-  `ProcessPoolExecutor` (2 spawned processes, created on the first submitted search, 15 s timeout, at most 8 pending games and 2 per
-  user) and commits the reply through the same `play()` as a human move. Hard is limited by
-  time (1.5 s), so how deep it searches depends on the CPU. The workers share the instance's
+  `ProcessPoolExecutor` (1 spawned process at `nice` 10, started with the API, 15 s timeout, at most
+  8 pending games and 2 per user) and commits the reply through the same `play()` as a human move. Hard is limited by
+  time (1.5 s), so how deep it searches depends on the CPU. The worker shares the instance's
   CPU with the event loop: with the API limited to 0.5 CPU (a local `docker --cpus` test), live
   moves in other games took up to about 145 ms during a Hard search. Measurements are in
   [perf/ENGINE_AI.md](perf/ENGINE_AI.md).

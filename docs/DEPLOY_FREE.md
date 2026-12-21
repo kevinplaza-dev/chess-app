@@ -68,6 +68,7 @@ safe) and check again.
 - Free Postgres expires 30 days after creation (then a grace period before
   deletion), with no backups: `pg_dump` it or upgrade before then.
 - 512 MB and a fraction of a CPU are shared by nginx, the API and the
-  computer-opponent workers, so Hard computer replies are slower than the
-  numbers in docs/perf/.
+  computer-opponent worker, so Hard computer replies take about 2 s and search
+  fewer plies (measured locally at 0.1 CPU, see docs/perf/ENGINE_AI.md). The
+  worker starts with the API, which slows other requests for the first ~8 s.
 - One instance only. Live games and sockets drop on each deploy or sleep.
