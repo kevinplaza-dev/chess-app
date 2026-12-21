@@ -66,7 +66,7 @@ describe("result headings", () => {
     ["1/2-1/2", "insufficient_material", "Draw by insufficient material"],
     ["1-0", "abandoned", "White wins. Black left the game"],
     ["0-1", "abandoned", "Black wins. White left the game"],
-    ["*", "aborted", "Game aborted: no first move in time"],
+    ["*", "aborted", "Game aborted. No result, no rating change"],
   ])("%s %s → %s", (result, termination, label) => {
     expect(resultHeading(result, termination)).toBe(label);
   });

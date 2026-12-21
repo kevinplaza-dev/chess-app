@@ -58,10 +58,10 @@ test("timed room between two accounts", async ({ players }) => {
   }
 });
 
-/** Opens `room` signed out, follows "Sign in to play" and signs in through the form. */
+/** Opens `room` signed out, follows the page's Sign in link and signs in through the form. */
 async function signInFromRoom(page: Page, room: string, email: string, password: string) {
   await page.goto(room);
-  await page.getByRole("link", { name: "Sign in to play" }).click();
+  await page.getByRole("main").getByRole("link", { name: "Sign in" }).click();
   await heading(page, "Sign in").waitFor();
   await page.getByLabel("Email address").fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
@@ -88,7 +88,7 @@ test("registering from a room link returns to that room", async ({ players, newC
   const room = await createRoom(host.page, invited.account.username);
   const page = await (await newContext({ role: "newcomer" })).newPage();
   await page.goto(room);
-  await page.getByRole("link", { name: "Sign in to play" }).click();
+  await page.getByRole("main").getByRole("link", { name: "Sign in" }).click();
   await page.getByRole("main").getByRole("link", { name: "Create account" }).click();
   await heading(page, "Create account").waitFor();
   const username = `new_${randomBytes(6).toString("hex")}`;
@@ -109,9 +109,9 @@ test("an invitee signing in after the first-move window sees the aborted room", 
   const { host } = await players({ host: "host" });
   const invitee = await register(request, base, "late");
   const room = await createRoom(host.page, invitee.username);
-  await host.page.getByRole("heading", { name: "Game aborted: no first move in time" }).waitFor({ timeout: 45_000 });
+  await host.page.getByRole("heading", { name: "Game aborted. No result, no rating change" }).waitFor({ timeout: 45_000 });
   const page = await (await newContext({ role: "invitee" })).newPage();
   await signInFromRoom(page, room, invitee.email, invitee.password);
-  await page.getByRole("heading", { name: "Game aborted: no first move in time" }).waitFor();
+  await page.getByRole("heading", { name: "Game aborted. No result, no rating change" }).waitFor();
   await expect(button(page, "Resign")).toHaveCount(0);
 });

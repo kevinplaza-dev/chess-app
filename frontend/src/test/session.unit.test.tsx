@@ -24,7 +24,7 @@ describe("AuthSession", () => {
   });
 
   it("goes back to loading when retrying after an error", async () => {
-    stubFetch(() => { throw new TypeError("offline"); });
+    stubFetch(() => json({ detail: "Broken" }, 500));
     const session = new AuthSession();
     await session.restore();
     expect(session.getSnapshot().status).toBe("error");

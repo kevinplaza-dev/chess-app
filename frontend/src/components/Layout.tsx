@@ -11,6 +11,8 @@ const BRAND_KNIGHT = "M7.2 17.8C7.2 15.4 8.4 13.7 10.5 12.5L6.4 14C5.3 14.4 4.2 
   + "M8.9 8.1a.95 .95 0 1 0 1.9 0a.95 .95 0 1 0-1.9 0Z"
   + "M6.2 18.9h12a1 1 0 0 1 1 .8l.3 1.4a.8 .8 0 0 1-.8 1H5.7a.8 .8 0 0 1-.8-1l.3-1.4a1 1 0 0 1 1-.8Z";
 
+const focusHeading = (main: HTMLElement | null) => main?.querySelector<HTMLElement>("h1")?.focus();
+
 export function Layout() {
   const { user, status, session } = useAuth();
   const { pathname, search, state } = useLocation();
@@ -20,10 +22,14 @@ export function Layout() {
 
   useLayoutEffect(() => {
     const page = pathname === "/login" ? "Sign in" : pathname === "/register" ? "Create account"
-      : pathname.startsWith("/history") ? "Game history" : pathname === "/practice" ? "Practice board" : pathname === "/play" ? "Rated play" : pathname.startsWith("/games") ? "New game" : pathname === "/appearance" ? "Appearance" : pathname.startsWith("/watch") ? "Watching a game" : pathname === "/leaderboard" ? "Leaderboard" : pathname.startsWith("/players/") ? "Player profile" : pathname === "/" ? user ? "Home" : null : "Page not found";
+      : /^\/history\/(online|import)\//.test(pathname) ? "Game replay" : pathname.startsWith("/history") ? "Game history" : pathname === "/practice" ? "Practice board" : pathname === "/play" ? "Rated play" : pathname === "/games" ? "New game" : pathname.startsWith("/games/") ? "Game" : pathname === "/appearance" ? "Appearance" : pathname.startsWith("/watch") ? "Watching a game" : pathname === "/leaderboard" ? "Leaderboard" : pathname.startsWith("/players/") ? "Player profile" : pathname === "/" ? user ? "Home" : null : "Page not found";
     document.title = page ? `${page} | Chess Room` : "Chess Room";
-    main.current?.querySelector<HTMLElement>("h1")?.focus();
   }, [pathname, status]);
+  useLayoutEffect(() => { focusHeading(main.current); }, [pathname]);
+  // The session check can finish while someone is typing on a page that works signed out: leave their focus alone.
+  useLayoutEffect(() => {
+    if (document.activeElement === document.body || document.activeElement === main.current) focusHeading(main.current);
+  }, [status]);
 
   // Signing in from a room invite (or another allowed page) comes back to it; switching between
   // sign-in and registration keeps the return path the auth page was handed.

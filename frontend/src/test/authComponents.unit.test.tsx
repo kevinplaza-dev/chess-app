@@ -11,7 +11,7 @@ import { authResult, deferred } from "./fixtures";
 type Status = "loading" | "anonymous" | "authenticated" | "error";
 const auth = vi.hoisted(() => ({
   value: {
-    status: "anonymous" as Status, user: null as unknown, error: null as string | null,
+    status: "anonymous" as Status, user: null as unknown, error: null as string | null, waking: undefined as true | undefined,
     session: { login: vi.fn(), register: vi.fn(), logout: vi.fn(), restore: vi.fn() },
   },
 }));
@@ -21,6 +21,7 @@ beforeEach(() => {
   auth.value.status = "anonymous";
   auth.value.user = null;
   auth.value.error = null;
+  auth.value.waking = undefined;
   for (const fn of Object.values(auth.value.session)) fn.mockReset().mockResolvedValue(undefined);
 });
 
@@ -55,6 +56,18 @@ describe("AuthForm validation", () => {
     expect(field(label)).toHaveAccessibleDescription(expect.stringContaining(message));
     expect(field(label)).toHaveFocus();
     expect(auth.value.session.register).not.toHaveBeenCalled();
+  });
+
+  it("shows a broken rule once: the error replaces the hint it restates", async () => {
+    form("register");
+    expect(field(/username/i)).toHaveAccessibleDescription("3–24 letters, numbers or underscores.");
+    expect(field(/^password$/i)).toHaveAccessibleDescription("At least 12 characters. A passphrase works well.");
+    // An empty password states the rule too, since its hint is gone.
+    await userEvent.click(screen.getByRole("button", { name: "Create account" }));
+    expect(field(/username/i)).toHaveAccessibleDescription("Use 3–24 letters, numbers or underscores.");
+    expect(field(/^password$/i)).toHaveAccessibleDescription("Use at least 12 characters. A passphrase works well.");
+    expect(screen.queryByText("3–24 letters, numbers or underscores.")).toBeNull();
+    expect(screen.queryByText("At least 12 characters. A passphrase works well.")).toBeNull();
   });
 
   it("does not apply the 12-character rule when signing in", async () => {
@@ -130,6 +143,13 @@ describe("AuthForm submission", () => {
     ["/leaderboard?speed=rapid&page=2", "/leaderboard"],
     ["/players/grace_h", "/players/grace_h"],
     [`/games/${gameId}`, `/games/${gameId}`],
+    ["/play", "/play"],
+    ["/games", "/games"],
+    ["/history", "/history"],
+    ["/history?page=2&source=online", "/history"],
+    ["/history/import", "/history/import"],
+    [`/history/online/${gameId}`, `/history/online/${gameId}`],
+    [`/history/import/${gameId}?page=2`, `/history/import/${gameId}`],
   ])("returns to the allowed path %s after signing in", async (from, pathname) => {
     form("login", { from });
     await signIn();
@@ -137,10 +157,12 @@ describe("AuthForm submission", () => {
   });
 
   it.each([
-    "https://evil.example/", "//evil.example", "/history", "/players/a", 42,
+    "https://evil.example/", "//evil.example", "/players/a", 42,
     "/\\evil.example", "javascript:alert(1)", "/games/%2F%2Fevil.example", `/games/${gameId}/../../evil`,
     `/games/${gameId}?next=//evil.example`, "/games/D34B8367-7AB5-4E6F-B55A-613562B9C9F1", `/games/${gameId}0`,
     `/games/${gameId.slice(1)}`, `/games/${"-".repeat(36)}`, `//games/${gameId}`, ` /games/${gameId}`,
+    "//play", "/play/", "/play?next=//evil.example", "/play\n", "//history", "/history/../evil", "/history//evil.example",
+    "/history?next=//evil.example", "/history/import/evil", `/history/evil/${gameId}`, `/history/online/${gameId}0`,
   ])(
     "ignores the unsafe return path %j", async (from) => {
       form("login", { from });
@@ -198,6 +220,13 @@ describe("SessionStatus", () => {
     expect(screen.getByRole("heading", { name: "Loading your account" })).toBeInTheDocument();
   });
 
+  it("says why it takes long while the server is not answering", () => {
+    auth.value.status = "loading";
+    auth.value.waking = true;
+    render(<SessionStatus />);
+    expect(screen.getByRole("status")).toHaveTextContent("The server isn't answering yet. It may be waking up, which takes about a minute. This page keeps trying.");
+  });
+
   it("shows the error and retries on request", async () => {
     auth.value.status = "error";
     auth.value.error = "Could not reach the server.";
@@ -219,11 +248,31 @@ describe("Layout", () => {
 
   it.each([
     ["/login", "Sign in"], ["/register", "Create account"], ["/history/import", "Game history"],
-    ["/practice", "Practice board"], ["/play", "Rated play"], ["/games/x", "New game"],
+    ["/practice", "Practice board"], ["/play", "Rated play"], ["/games", "New game"], ["/games/x", "Game"],
+    ["/history", "Game history"], ["/history/online/x", "Game replay"],
     ["/appearance", "Appearance"], ["/watch/x", "Watching a game"], ["/nowhere", "Page not found"],
   ])("titles %s as %s and focuses the page heading", (path, title) => {
     layout(path);
     expect(document.title).toBe(`${title} | Chess Room`);
+    expect(screen.getByRole("heading", { name: "Page" })).toHaveFocus();
+  });
+
+  it("leaves focus in a field when only the session check finishes", () => {
+    const tree = () => <MemoryRouter initialEntries={["/practice"]}><Routes><Route element={<Layout />}>
+      <Route path="*" element={<><h1 tabIndex={-1}>Page</h1><input aria-label="FEN" /></>} />
+    </Route></Routes></MemoryRouter>;
+    auth.value.status = "loading";
+    const { rerender } = render(tree());
+    const input = screen.getByLabelText("FEN");
+    input.focus();
+    auth.value.status = "anonymous";
+    rerender(tree());
+    expect(input).toHaveFocus();
+    // Nothing useful holds focus: the heading takes it, as after signing out.
+    input.blur();
+    auth.value.status = "authenticated";
+    auth.value.user = authResult.user;
+    rerender(tree());
     expect(screen.getByRole("heading", { name: "Page" })).toHaveFocus();
   });
 

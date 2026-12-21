@@ -6,6 +6,7 @@ import { useAuth } from "../auth/AuthProvider";
 import { errorMessage, type AuthSession } from "../auth/session";
 import { gamesPlayed, RatingFigure, SPEED_ICONS, speedRatingName, useProvisional } from "../components/ratings";
 import { SessionStatus } from "../components/SessionStatus";
+import { SignInGate } from "../components/SignInGate";
 import { timeControlSchema, timeControls, type TimeControl, type User } from "../types/api";
 import "../play.css";
 
@@ -299,10 +300,12 @@ function Lobby({ session, user }: { session: AuthSession; user: User }) {
 export function MatchmakingPage() {
   const { user, status, session } = useAuth();
   if (status === "loading" || status === "error") return <SessionStatus />;
+  if (!user) return <SignInGate title="Rated play" from="/play"
+    lead="Sign in or create an account to play rated games, the computer or a friend." />;
   return <section className="matchmaking-page page-width">
     <h1 tabIndex={-1}>Rated play</h1>
     <p className="matchmaking-intro">Every game here counts toward your rating for that speed. We pair you with a player near your rating.</p>
-    {user ? <Lobby key={user.id} session={session} user={user} /> : <Link className="button-primary" to="/login">Sign in to play</Link>}
+    <Lobby key={user.id} session={session} user={user} />
     <aside className="play-crosslink" aria-label="Unrated games">
       <p><strong>Want a game that doesn’t count?</strong> <Link className="text-link" to="/games">Play the computer</Link> or <Link
         className="text-link" to="/games">start a private game</Link>. Both are unrated.</p>

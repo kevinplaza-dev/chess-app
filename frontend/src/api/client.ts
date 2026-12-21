@@ -14,6 +14,9 @@ export class ApiError extends Error {
   }
 }
 
+/** The API answered, but not in a shape this version understands: asking again gives the same answer. */
+export class InvalidResponseError extends ApiError {}
+
 function waitText(seconds: number): string {
   const [amount, unit] = seconds < 60 ? [seconds, "second"]
     : seconds < 3600 ? [Math.ceil(seconds / 60), "minute"] : [Math.ceil(seconds / 3600), "hour"];
@@ -71,6 +74,6 @@ export async function request<T>(
     throw new ApiError(response.status, message, fields);
   }
   const parsed = schema.safeParse(body);
-  if (!parsed.success) throw new ApiError(502, "The server returned an invalid response.");
+  if (!parsed.success) throw new InvalidResponseError(502, "The server returned an invalid response.");
   return parsed.data;
 }

@@ -5,6 +5,7 @@ import { historySchema, resultLabel } from "../api/history";
 import { useAuth } from "../auth/AuthProvider";
 import { errorMessage } from "../auth/session";
 import { SessionStatus } from "../components/SessionStatus";
+import { SignInGate } from "../components/SignInGate";
 
 // The empty state names what the current filter would show.
 const emptyBody = {
@@ -47,7 +48,7 @@ export function HistoryPage() {
   const data = loaded?.owner === user?.id && loaded?.query === query ? loaded.data : null;
   const error = failure?.owner === user?.id && failure?.query === query ? failure.message : null;
   if (status === "loading" || status === "error") return <SessionStatus />;
-  if (!user) return <section className="history-page page-width"><h1 tabIndex={-1}>Your games</h1><Link to="/login">Sign in to view your games</Link></section>;
+  if (!user) return <SignInGate title="Your games" lead="Sign in or create an account to see your games." from={`/history${query}`} />;
 
   return <section className="history-page page-width">
     <div className="history-heading"><h1 tabIndex={-1}>Your games</h1>

@@ -139,6 +139,15 @@ describe("Piece and artwork", () => {
     expect(white).not.toBe(black);
   });
 
+  it("fetches the sign-in artwork lazily (phones hide it) and the home artwork up front", () => {
+    const { container, rerender } = render(<ChessArtwork />);
+    expect(container.querySelector("img")).toHaveAttribute("loading", "lazy");
+    expect(container.querySelector("img")).not.toHaveAttribute("fetchpriority", "high");
+    rerender(<ChessArtwork compact />);
+    expect(container.querySelector("img")).toHaveAttribute("loading", "eager");
+    expect(container.querySelector("img")).toHaveAttribute("fetchpriority", "high");
+  });
+
   it("draws an explicit set over the appearance choice", () => {
     const { container } = render(<Piece piece="q" set="bold" />);
     expect(container.querySelector("img")).toHaveAttribute("alt", "");

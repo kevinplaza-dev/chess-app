@@ -216,7 +216,7 @@ it("rejects malformed replay responses and bad route IDs", async () => {
 it("gates history behind authentication", () => {
   auth.user = null;
   page("/history");
-  expect(screen.getByRole("link", { name: "Sign in to view your games" })).toBeVisible();
+  expect(screen.getByRole("link", { name: "Sign in" })).toBeVisible();
   expect(authorized).not.toHaveBeenCalled();
 });
 
@@ -367,7 +367,7 @@ it("gates import behind sign-in", () => {
   auth.user = null;
   page("/history/import");
   expect(screen.getByRole("heading", { name: "Import a game" })).toBeVisible();
-  expect(screen.getByRole("link", { name: "Sign in to import a game" })).toHaveAttribute("href", "/login");
+  expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
   expect(screen.queryByLabelText("Or paste PGN")).toBeNull();
 });
 
@@ -413,7 +413,7 @@ it.each(["/history/archive/" + id, "/history/import/123"])("rejects the bad repl
 it("gates replays behind sign-in", () => {
   auth.user = null;
   page(`/history/online/${id}`);
-  expect(screen.getByRole("link", { name: "Sign in to view this game" })).toHaveAttribute("href", "/login");
+  expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
   expect(authorized).not.toHaveBeenCalled();
 });
 

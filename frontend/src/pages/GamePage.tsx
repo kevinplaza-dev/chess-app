@@ -6,7 +6,6 @@ import { outcomeFor, playOutcomeMusic, primeOutcomeAudio, useMusicPrefs } from "
 import { openGameSocket } from "../api/gameSocket";
 import { useAuth } from "../auth/AuthProvider";
 import { errorMessage } from "../auth/session";
-import { isReturnPath } from "../components/AuthForm";
 import { Avatar } from "../components/Avatar";
 import { Chessboard } from "../components/Chessboard";
 import { formatClock, GameClock } from "../components/GameClock";
@@ -15,6 +14,7 @@ import { MoveList } from "../components/MoveList";
 import { CapturedPieces } from "../components/Piece";
 import { START_BOARD, materialFromMoves } from "../chess/material";
 import { SessionStatus } from "../components/SessionStatus";
+import { SignInGate } from "../components/SignInGate";
 import { difficulties, GameSetup } from "./GameSetup";
 import {
   chatFrameSchema, errorFrameSchema, gameStateSchema, isNewer, resultHeading,
@@ -52,8 +52,9 @@ export function GamePage() {
   // The server sends lowercase ids; an uppercase link would never match its state frames.
   if (id && id !== id.toLowerCase()) return <Navigate replace to={`/games/${id.toLowerCase()}`} />;
   if (status === "loading" || status === "error") return <SessionStatus />;
-  if (!user) return <section className="practice page-width"><h1 tabIndex={-1}>Game</h1><Link to="/login"
-    state={isReturnPath(`/games/${id}`) ? { from: `/games/${id}` } : undefined}>Sign in to play</Link></section>;
+  if (!user) return id
+    ? <SignInGate title="Game" lead="Sign in or create an account to join this game." from={`/games/${id}`} />
+    : <SignInGate title="New game" lead="Sign in or create an account to play the computer or a friend." from="/games" />;
   if (!id) return <GameSetup key={user.id} />;
   // A rematch navigates to a new id; keying resets every piece of per-game state.
   return <GameRoom key={`${user.id}-${id}`} id={id} />;

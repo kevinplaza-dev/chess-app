@@ -151,6 +151,8 @@ main { flex: 1; }
 .button-primary, .button-quiet { display: inline-flex; min-height: var(--control-h); align-items: center; justify-content: center; gap: var(--space-2); border-radius: var(--radius); padding: 0 var(--space-5); font-size: var(--text-sm); font-weight: var(--weight-strong); line-height: var(--leading-snug); white-space: nowrap; transition: background-color 160ms ease, border-color 160ms ease, transform 160ms ease; }
 .button-primary { border: 0; background: var(--accent); color: var(--on-accent); }
 .button-primary:hover:not(:disabled) { background: var(--accent-hover); }
+/* High contrast drops the fill, so the primary button needs an edge there. */
+@media (forced-colors: active) { .button-primary { border: 1px solid ButtonBorder; } }
 /* Visible Boundary Rule: the quiet button uses the field's ≥3:1 line in every theme. */
 .button-quiet { border: 1px solid var(--field-line); background: transparent; color: var(--text); }
 .button-quiet:hover:not(:disabled) { border-color: var(--muted); background: var(--subtle); }
@@ -261,10 +263,10 @@ select.field { appearance: none; padding-inline-end: 44px; background-image: lin
 .account-details dd { overflow-wrap: anywhere; font-size: var(--text-md); line-height: var(--leading-ui); }
 .account-profile { display: flex; align-items: center; gap: var(--space-2); }
 
-/* Session check, page loading, page failed and 404: same frame as every app page. */
-.session-status, .not-found { padding-block: var(--page-top) var(--page-bottom); }
-.session-status > *, .not-found > * { max-width: 40rem; }
-.session-status p, .not-found p { margin-top: var(--space-3); color: var(--muted); font-size: var(--text-md); line-height: var(--leading-body); }
+/* Session check, page loading, page failed, 404 and the sign-in gate: same frame as every app page. */
+.session-status, .not-found, .sign-in-gate { padding-block: var(--page-top) var(--page-bottom); }
+.session-status > *, .not-found > *, .sign-in-gate > * { max-width: 40rem; }
+.session-status p, .not-found p, .sign-in-gate p { margin-top: var(--space-3); color: var(--muted); font-size: var(--text-md); line-height: var(--leading-body); }
 .not-found .not-found-more { margin-top: var(--space-6); font-size: var(--text-sm); line-height: var(--leading-ui); }
 .not-found-more .text-link { color: var(--text); }
 .not-found code { font: inherit; color: var(--text); font-weight: var(--weight-medium); overflow-wrap: anywhere; }

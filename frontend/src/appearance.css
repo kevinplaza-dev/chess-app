@@ -91,3 +91,13 @@
 .music-volume label { display: flex; justify-content: space-between; }
 .music-volume input { width: 100%; margin: 0; accent-color: var(--accent); }
 .music-volume input:disabled { opacity: .5; }
+
+/* High contrast: keep the board colours behind the piece and theme samples, or black pieces vanish on black,
+   and draw the switches in system colours, or their fills vanish. */
+@media (forced-colors: active) {
+  .mini-square, .piece-sample > span { forced-color-adjust: none; }
+  .effects-toggle input { border: 1px solid ButtonBorder; }
+  .effects-toggle input::after { top: 2px; left: 2px; background: ButtonText; }
+  .effects-toggle input:checked { background: Highlight; }
+  .effects-toggle input:checked::after { background: HighlightText; }
+}

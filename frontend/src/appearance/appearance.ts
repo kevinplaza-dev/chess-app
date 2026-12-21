@@ -16,19 +16,18 @@ type PieceSet = {
   author: string;
   license: string;
   licenseUrl: string | null;
-  sourceUrl: string | null;
 };
 
 export const pieceSets = [
-  { id: "classic", name: "Classic", author: "Chess Room original", license: "Follows your theme", licenseUrl: null, sourceUrl: null },
+  { id: "classic", name: "Classic", author: "Chess Room original", license: "Follows your theme", licenseUrl: null },
   { id: "staunton", name: "Staunton", author: "Maurizio Monge", license: "MIT",
-    licenseUrl: "https://github.com/maurimo/chess-art/blob/master/LICENSE", sourceUrl: "https://github.com/maurimo/chess-art" },
+    licenseUrl: "https://github.com/maurimo/chess-art/blob/master/LICENSE" },
   { id: "outline", name: "Outline", author: "Alexis Luengas", license: "Apache 2.0",
-    licenseUrl: "https://www.apache.org/licenses/LICENSE-2.0", sourceUrl: "https://github.com/LexLuengas/chessnut-pieces" },
+    licenseUrl: "https://www.apache.org/licenses/LICENSE-2.0" },
   { id: "bold", name: "Bold", author: "neverRare", license: "CC BY 4.0",
-    licenseUrl: "https://creativecommons.org/licenses/by/4.0/", sourceUrl: "https://github.com/lichess-org/lila/tree/master/public/piece/kiwen-suwi" },
+    licenseUrl: "https://creativecommons.org/licenses/by/4.0/" },
   { id: "warm", name: "Warm", author: "RhosGFX", license: "CC0",
-    licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/", sourceUrl: "https://github.com/lichess-org/lila/tree/master/public/piece/rhosgfx" },
+    licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/" },
 ] as const satisfies readonly PieceSet[];
 
 export type PieceSetId = (typeof pieceSets)[number]["id"];
