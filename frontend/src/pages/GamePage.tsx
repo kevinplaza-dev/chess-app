@@ -13,7 +13,7 @@ import { formatClock, GameClock } from "../components/GameClock";
 import { GameChat } from "../components/GameChat";
 import { MoveList } from "../components/MoveList";
 import { CapturedPieces } from "../components/Piece";
-import { material } from "../chess/material";
+import { START_BOARD, materialFromMoves } from "../chess/material";
 import { SessionStatus } from "../components/SessionStatus";
 import { difficulties, GameSetup } from "./GameSetup";
 import {
@@ -354,7 +354,7 @@ function GameRoom({ id }: { id: string }) {
   const delta = rating ? rating.after - rating.before : 0;
   const findAgain = gameOver && state?.rated;
   const opponentColor = state?.color === "w" ? "b" : "w";
-  const taken = state ? material(state.position.board) : null;
+  const taken = state ? materialFromMoves(START_BOARD, state.moves.map(move => move.uci), state.position.board) : null;
   const opponentName = state?.opponent ?? "Your opponent";
   const presence = state?.presence;
   const gone = presence ? presence.white === presence.black ? null : presence.white ? "b" : "w" : null;

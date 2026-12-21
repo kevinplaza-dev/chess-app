@@ -8,7 +8,7 @@ import { Chessboard } from "../components/Chessboard";
 import { GameClock } from "../components/GameClock";
 import { MoveList } from "../components/MoveList";
 import { CapturedPieces } from "../components/Piece";
-import { material } from "../chess/material";
+import { START_BOARD, materialFromMoves } from "../chess/material";
 import { SessionStatus } from "../components/SessionStatus";
 import { isNewer, resultHeading, spectatorStateSchema, type SpectatorState } from "../types/api";
 
@@ -103,7 +103,7 @@ function WatchRoom({ id, watchKey }: { id: string; watchKey: string | null }) {
       <div className="player-info"><div className="game-player"><span>{player?.username ?? side}</span>
         {player && <span className="player-rating">{side}</span>}
         {player?.rating != null && <span className="player-rating">{player.rating}</span>}
-      </div>{state && <CapturedPieces material={material(state.position.board)[color]} />}</div>
+      </div>{state && <CapturedPieces material={materialFromMoves(START_BOARD, state.moves.map(move => move.uci), state.position.board)[color]} />}</div>
       {state?.clock?.timed && <GameClock color={side}
         milliseconds={color === "w" ? state.clock.white_ms : state.clock.black_ms}
         running={!ended && state.clock.running && state.position.turn === color} receivedAt={state.receivedAt} />}
