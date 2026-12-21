@@ -11,7 +11,7 @@ import { authResult, deferred } from "./fixtures";
 type Status = "loading" | "anonymous" | "authenticated" | "error";
 const auth = vi.hoisted(() => ({
   value: {
-    status: "anonymous" as Status, user: null as unknown, error: null as string | null,
+    status: "anonymous" as Status, user: null as unknown, error: null as string | null, waking: undefined as true | undefined,
     session: { login: vi.fn(), register: vi.fn(), logout: vi.fn(), restore: vi.fn() },
   },
 }));
@@ -21,6 +21,7 @@ beforeEach(() => {
   auth.value.status = "anonymous";
   auth.value.user = null;
   auth.value.error = null;
+  auth.value.waking = undefined;
   for (const fn of Object.values(auth.value.session)) fn.mockReset().mockResolvedValue(undefined);
 });
 
@@ -196,6 +197,13 @@ describe("SessionStatus", () => {
     render(<SessionStatus />);
     expect(screen.getByRole("status")).toHaveTextContent("Loading your account…");
     expect(screen.getByRole("heading", { name: "Loading your account" })).toBeInTheDocument();
+  });
+
+  it("says why it takes long while the server is not answering", () => {
+    auth.value.status = "loading";
+    auth.value.waking = true;
+    render(<SessionStatus />);
+    expect(screen.getByRole("status")).toHaveTextContent("The server isn't answering yet. It may be waking up, which takes about a minute. This page keeps trying.");
   });
 
   it("shows the error and retries on request", async () => {

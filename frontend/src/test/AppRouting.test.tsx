@@ -79,17 +79,17 @@ it("offers a retry when the server is unreachable during session restore", async
   let attempts = 0;
   mockServer({
     signedIn: true,
-    refresh: () => { attempts++; if (attempts === 1) throw new TypeError("Failed to fetch"); return json(authResult); },
+    refresh: () => { attempts++; return attempts === 1 ? json({ detail: "Something broke." }, 500) : json(authResult); },
   });
   renderApp("/");
-  expect(await screen.findByRole("alert")).toHaveTextContent("Could not reach the server.");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Something broke.");
   expect(document.title).toBe("Chess Room");
   await userEvent.click(screen.getByRole("button", { name: "Try again" }));
   expect(await screen.findByRole("heading", { name: "kevin", level: 1 })).toBeVisible();
 });
 
 it("treats a 5xx refresh failure as a session error rather than signing out", async () => {
-  mockServer({ signedIn: true, refresh: () => json({ detail: "Database unavailable" }, 503) });
+  mockServer({ signedIn: true, refresh: () => json({ detail: "Database unavailable" }, 500) });
   renderApp("/");
   expect(await screen.findByRole("heading", { name: "We couldn't load your account" })).toBeVisible();
   expect(screen.getByRole("alert")).toHaveTextContent("Database unavailable");
