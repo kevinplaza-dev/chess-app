@@ -13,14 +13,16 @@ import { SessionStatus } from "../components/SessionStatus";
 import { isNewer, resultHeading, spectatorStateSchema, type SpectatorState } from "../types/api";
 
 const storageKey = (id: string) => `chess-watch-key:${id}`;
+const KEY_IN_HASH = /(?:^#|&)k=([^&]+)/;
 const INVALID = "This watch link was turned off or replaced.";
 
 /**
  * Moves the `#k=` key out of the address bar before anything else runs, so it never reaches
- * a request, the history entry or a referrer. The key waits in sessionStorage across a sign-in.
+ * a request, the history entry or a referrer. The key stays in this tab's sessionStorage, across a
+ * sign-in and reloads, until the server rejects it.
  */
 function takeWatchKey(id: string): string | null {
-  const match = /(?:^#|&)k=([^&]+)/.exec(location.hash);
+  const match = KEY_IN_HASH.exec(location.hash);
   if (location.hash) history.replaceState(history.state, "", location.pathname + location.search);
   if (match?.[1]) {
     let key: string;
@@ -39,13 +41,20 @@ function forgetWatchKey(id: string): void {
 }
 
 export function WatchPage() {
-  const { id = "" } = useParams();
+  // The server sends lowercase ids; an uppercase link would never match its state frames.
+  const id = (useParams().id ?? "").toLowerCase();
   // Lazy state runs during the first render, before any effect can send a request.
-  const [key] = useState(() => takeWatchKey(id));
+  const [key, setKey] = useState(() => takeWatchKey(id));
+  useEffect(() => {
+    // Pasting a new link to this game in the same tab only changes the hash; nothing reloads.
+    const onHashChange = () => { if (KEY_IN_HASH.test(location.hash)) setKey(takeWatchKey(id)); };
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, [id]);
   const { user, status } = useAuth();
   if (status === "loading" || status === "error") return <SessionStatus />;
   if (!user) return <Navigate to="/login" replace state={{ from: `/watch/${id}` }} />;
-  return <WatchRoom key={`${user.id}-${id}`} id={id} watchKey={key} />;
+  return <WatchRoom key={`${user.id}-${id}-${key}`} id={id} watchKey={key} />;
 }
 
 function WatchRoom({ id, watchKey }: { id: string; watchKey: string | null }) {
@@ -64,7 +73,6 @@ function WatchRoom({ id, watchKey }: { id: string; watchKey: string | null }) {
       onFrame: data => {
         const next = spectatorStateSchema.parse(data);
         if (next.id !== id) throw new Error("Different game");
-        forgetWatchKey(id); // Accepted once; reconnects use the copy in memory.
         setState(previous => isNewer(next, previous) ? { ...next, receivedAt: performance.now() } : previous);
         setError(null);
         setConnection("Connected");
@@ -88,9 +96,9 @@ function WatchRoom({ id, watchKey }: { id: string; watchKey: string | null }) {
   }, [invalid]);
 
   if (invalid) return <section className="practice page-width">
-    <h1 tabIndex={-1} ref={invalidHeading}>Watch a game</h1>
-    <p className="error-banner" role="alert">{INVALID}</p>
-    <p className="board-hint">Ask a player for a new link.</p>
+    <div className="practice-heading"><h1 tabIndex={-1} ref={invalidHeading}>Watch a game</h1></div>
+    <div className="history-feedback"><p className="error-banner" role="alert">{INVALID}</p>
+      <p className="board-hint">Ask a player for a new link.</p></div>
   </section>;
 
   const ended = state != null && (state.status !== "active" || state.result !== "*");
@@ -122,7 +130,7 @@ function WatchRoom({ id, watchKey }: { id: string; watchKey: string | null }) {
     {error && <p className="error-banner" role="alert">{error}</p>}
     <div className="board-toolbar"><div role="status">
       {!state ? <h2 className="turn-status">Loading game…</h2> : ended
-        ? <><h2 className="turn-status">Game over</h2><p className="watch-result">{resultHeading(state.result, state.status === "aborted" ? "aborted" : state.termination)}</p></>
+        ? <h2 className="turn-status">{resultHeading(state.result, state.status === "aborted" ? "aborted" : state.termination)}</h2>
         : <h2 className="turn-status">{turn} to move</h2>}
     </div></div>
     <div className="practice-layout"><div className="board-column">
