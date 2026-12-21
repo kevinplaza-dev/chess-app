@@ -151,6 +151,55 @@ async def test_stuck_search_frees_slot_and_replaces_pool(
     assert worker._pool is None
 
 
+def slow_search(fen: str, level: int) -> str:
+    time.sleep(1.5)
+    return "e2e4"
+
+
+async def test_queued_turns_outlast_the_search_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The timeout is for one search. Charging queueing to it killed the shared worker under load.
+    worker = ComputerPlayer(Mock(), Mock(), search_timeout=5)
+    monkeypatch.setattr(computer, "choose_move", slow_search)
+    turns = (ComputerTurn(uuid4(), 0, START_FEN, 3, uuid4()) for _ in range(5))
+    try:
+        await asyncio.wait_for(worker.warm(), 20)
+        pool = worker._pool
+        assert await asyncio.gather(*(worker.search(turn) for turn in turns)) == ["e2e4"] * 5
+        assert pool is not None and worker._pool is pool
+    finally:
+        await asyncio.wait_for(worker.close(), 5)
+
+
+async def test_a_stuck_search_does_not_take_the_queued_turn_with_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    worker = ComputerPlayer(Mock(), Mock(), search_timeout=5)
+    monkeypatch.setattr(computer, "choose_move", stuck_search)
+    try:
+        stuck = asyncio.create_task(worker.search(ComputerTurn(uuid4(), 0, START_FEN, 1, uuid4())))
+        await asyncio.sleep(0.2)
+        queued = asyncio.create_task(worker.search(ComputerTurn(uuid4(), 0, START_FEN, 1, uuid4())))
+        await asyncio.sleep(0.2)
+        monkeypatch.undo()
+        with pytest.raises(TimeoutError):
+            await stuck
+        assert await asyncio.wait_for(queued, 20)
+    finally:
+        await asyncio.wait_for(worker.close(), 5)
+
+
+async def test_close_does_not_wait_out_the_search_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+    worker = ComputerPlayer(Mock(), Mock())
+    monkeypatch.setattr(computer, "CLOSE_TIMEOUT", 0.2)
+    monkeypatch.setattr(computer, "choose_move", stuck_search)
+    # A running search and a queued one, as when the host stops a busy instance.
+    for _ in range(2):
+        assert worker.schedule(ComputerTurn(uuid4(), 0, START_FEN, 1, uuid4()))
+    await asyncio.sleep(0.5)
+    await asyncio.wait_for(worker.close(), 5)
+    assert not worker._pending and worker._pool is None
+
+
 async def test_close_is_bounded_when_a_search_hangs(monkeypatch: pytest.MonkeyPatch) -> None:
     worker = ComputerPlayer(Mock(), Mock(), search_timeout=0.2)
     hung = asyncio.Event()

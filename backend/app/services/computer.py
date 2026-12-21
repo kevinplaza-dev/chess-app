@@ -17,10 +17,13 @@ from app.services.games import play, turn_user_id
 from app.services.notifications import GameNotifications
 
 logger = logging.getLogger(__name__)
-# Far above the Hard search budget (1.5 s) plus process start; a slower wait means a stuck worker.
-SEARCH_TIMEOUT = 15.0
+# For one search, not counting its wait for a worker. Hard thinks for 1.5 s; starting the
+# process first takes about 12 s at 0.1 CPU. Anything slower means a stuck worker.
+SEARCH_TIMEOUT = 30.0
+# How long shutdown waits for replies: hosts kill a container soon after asking it to stop.
+CLOSE_TIMEOUT = 5.0
 # One worker: the deployed plans have at most one CPU, where a second process
-# would only split it, for about 30 MB more. Eight queued Hard turns still fit SEARCH_TIMEOUT.
+# would only split it, for about 30 MB more.
 WORKERS = 1
 # Lower priority than the API process, so live moves and requests get the CPU first.
 WORKER_NICENESS = 10
@@ -77,6 +80,7 @@ class ComputerPlayer:
         self._pending_users: dict[UUID, UUID] = {}
         self._closed = False
         self._pool: ProcessPoolExecutor | None = None
+        self._free_workers = asyncio.Semaphore(WORKERS)
 
     def schedule(self, turn: ComputerTurn) -> bool:
         # All admissions run synchronously on this API process's event loop.
@@ -117,26 +121,31 @@ class ComputerPlayer:
     async def warm(self) -> None:
         """Start the worker before the first game: on 0.1 CPU that takes about ten seconds."""
         try:
-            future = await asyncio.to_thread(self._current_pool().submit, choose_move, START_FEN, 1)
-            await asyncio.wrap_future(future)
+            await self._choose(START_FEN, 1)
         except Exception as exc:
             # The first turn starts, or replaces, the pool itself.
             if not self._closed:
                 logger.warning("Computer worker not warmed (%s)", type(exc).__name__)
 
     async def search(self, turn: ComputerTurn) -> str | None:
-        pool = self._current_pool()
-        try:
-            async with asyncio.timeout(self._search_timeout):
-                future = await asyncio.to_thread(pool.submit, choose_move, turn.fen, turn.level)
-                return await asyncio.wrap_future(future)
-        except (BrokenProcessPool, TimeoutError):
-            # A stuck worker would keep its process forever, so replace the
-            # whole pool. Any late result is never read.
-            if self._pool is pool:
-                self._pool = None
-                await asyncio.to_thread(_discard_pool, pool)
-            raise
+        return await self._choose(turn.fen, turn.level)
+
+    async def _choose(self, fen: str, level: int) -> str | None:
+        # Queue here, not in the pool: a queued turn must neither time out, which would
+        # kill the search in progress, nor be lost with a stuck one.
+        async with self._free_workers:
+            pool = self._current_pool()
+            try:
+                async with asyncio.timeout(self._search_timeout):
+                    future = await asyncio.to_thread(pool.submit, choose_move, fen, level)
+                    return await asyncio.wrap_future(future)
+            except (BrokenProcessPool, TimeoutError):
+                # A stuck worker would keep its process forever, so replace the
+                # whole pool. Any late result is never read.
+                if self._pool is pool:
+                    self._pool = None
+                    await asyncio.to_thread(_discard_pool, pool)
+                raise
 
     async def commit(self, turn: ComputerTurn, uci: str) -> bool:
         # Another process may have searched the same turn. Only the first
@@ -163,8 +172,10 @@ class ComputerPlayer:
     async def close(self) -> None:
         self._closed = True
         if self._pending:
-            # Each search is bounded, so this wait only ends early on a stuck commit.
-            _, stuck = await asyncio.wait(self._pending.values(), timeout=self._search_timeout)
+            # A turn cut off here is searched again after the restart, on the next sync.
+            _, stuck = await asyncio.wait(
+                self._pending.values(), timeout=min(self._search_timeout, CLOSE_TIMEOUT)
+            )
             for task in stuck:
                 task.cancel()
             await asyncio.gather(*stuck, return_exceptions=True)
