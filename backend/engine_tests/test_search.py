@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-from app.chess import START_FEN, ChessError, Game, Outcome, Position, search
+from app.chess import START_FEN, ChessError, Game, Move, Outcome, Position, search
 from app.chess.search import choose_move, evaluate, search_value
 
 MATE_IN_TWO = "1k6/5Q2/3K4/8/8/8/8/8 w - - 0 1"
@@ -210,3 +210,123 @@ def test_bad_depth(depth: object) -> None:
 def test_bad_position(fen: object) -> None:
     with pytest.raises(ChessError):
         choose_move(fen, 2)  # type: ignore[arg-type]
+
+
+# Black's c7 pawn guards d6, so the queen may look at that pawn but not take it.
+GUARDED_PAWN = "4k3/2p5/3p4/8/8/3Q4/8/4K3 w - - 0 1"
+
+
+def test_only_hard_sees_the_recapture_behind_its_last_ply(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert choose_move(GUARDED_PAWN, 1) == "d3d6"  # Easy counts the pawn and stops.
+    monkeypatch.setitem(search._LIMITS, 3, (1, 10.0, 50_000))  # The same single ply.
+    assert choose_move(GUARDED_PAWN, 3) != "d3d6"
+
+
+def _quiet_score(fen: str) -> int:
+    budget = search._Budget(float("inf"), 10_000)
+    return search._quiesce(Position.from_fen(fen), 0, -search._MATE, search._MATE, budget)
+
+
+def test_quiescence_plays_out_trades_and_never_stands_pat_in_check() -> None:
+    settled = Position.from_fen(GUARDED_PAWN)
+    assert _quiet_score(GUARDED_PAWN) == evaluate(settled)  # Declining the capture is allowed.
+    # The knight forks king and queen. White is up a queen only until the king has moved.
+    for fen in ("4k3/8/8/8/8/5n2/3Q4/6K1 w - - 0 1", "6k1/3q4/5N2/8/8/8/8/4K3 b - - 0 1"):
+        ahead = evaluate(Position.from_fen(fen))
+        assert abs(ahead) > 500 and _quiet_score(fen) == 0  # A lone knight cannot win.
+    # Mate and stalemate still outrank the material on the board.
+    assert _quiet_score("7k/6Q1/6K1/8/8/8/8/8 b - - 0 1") == search._MATE
+    assert _quiet_score("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1") == 0
+
+
+@pytest.mark.parametrize(
+    ("fen", "sign"), [("7k/8/5KQ1/8/8/8/8/8 w - - 0 1", 1), ("8/8/8/8/8/5kq1/8/7K b - - 0 1", -1)]
+)
+def test_remembered_mate_is_counted_from_the_current_root(fen: str, sign: int) -> None:
+    memory, position = search._Memory(), Position.from_fen(fen)
+    for ply in (1, 3, 2):  # Mate in one, met at different distances from the root.
+        budget = search._Budget(float("inf"), 100)
+        score, move = search._minimax(position, 1, ply, -search._MATE, search._MATE, budget, memory)
+        assert score == sign * (search._MATE - ply - 1)
+        assert move is not None and position.play(move).is_check()
+    assert budget.remaining == 99  # The later visits were answered from memory.
+
+
+@pytest.mark.parametrize("fen", [START_FEN, "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1"])
+def test_memory_saves_work_without_changing_the_score(
+    monkeypatch: pytest.MonkeyPatch, fen: str
+) -> None:
+    def solve() -> tuple[list[int], int]:
+        # Within four plies a position recurs only at the same depth, so scores must agree.
+        memory, budget = search._Memory(), search._Budget(float("inf"), 10**6)
+        scores = [
+            search._minimax(
+                Position.from_fen(fen), depth, 0, -search._MATE, search._MATE, budget, memory
+            )[0]
+            for depth in (1, 2, 3, 4)
+        ]
+        return scores, 10**6 - budget.remaining
+
+    scores, visited = solve()
+    monkeypatch.setattr(search, "_TABLE_SIZE", 0)
+    plain_scores, plain_visited = solve()
+    assert scores == plain_scores and visited < plain_visited
+
+
+@pytest.mark.parametrize("shift", [-300, 200])
+def test_remembered_bound_is_not_mistaken_for_an_exact_score(shift: int) -> None:
+    def solve(alpha: int, beta: int, memory: search._Memory) -> int:
+        budget = search._Budget(float("inf"), 10**6)
+        return search._minimax(Position.from_fen(KIWIPETE), 2, 1, alpha, beta, budget, memory)[0]
+
+    exact = solve(-search._MATE, search._MATE, search._Memory())
+    memory = search._Memory()
+    solve(exact + shift, exact + shift + 100, memory)  # Only learns "above" or "below" this.
+    assert solve(-search._MATE, search._MATE, memory) == exact
+
+
+def test_remembered_score_is_not_reused_next_to_the_fifty_move_draw() -> None:
+    memory, budget = search._Memory(), search._Budget(float("inf"), 10**9)
+
+    def score(halfmove_clock: int) -> int:
+        position = Position.from_fen(f"7k/8/8/8/8/8/1R6/K7 b - - {halfmove_clock} 1")
+        return search._minimax(position, 1, 1, -search._MATE, search._MATE, budget, memory)[0]
+
+    assert score(0) > 400
+    assert memory.table
+    assert score(99) == 0  # Same board, but every move completes the hundredth halfmove.
+
+
+def test_memory_is_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
+    memory, budget = search._Memory(), search._Budget(float("inf"), 10**9)
+    monkeypatch.setattr(search, "_TABLE_SIZE", 25)
+    search._minimax(Position.start(), 3, 0, -search._MATE, search._MATE, budget, memory)
+    assert len(memory.table) == 25
+
+
+def test_no_new_iteration_after_half_the_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    clock = 0.0
+    started: list[tuple[int, float]] = []
+
+    def slow_iteration(position: Position, depth: int, *_: object) -> tuple[int, Move]:
+        nonlocal clock
+        started.append((depth, clock))
+        clock += 0.4
+        return 0, position.legal_moves()[0]
+
+    monkeypatch.setattr(time, "monotonic", lambda: clock)
+    monkeypatch.setattr(search, "_minimax", slow_iteration)
+    choose_move(START_FEN, 3)
+    assert started == [(1, 0.0), (2, 0.4)]  # Hard has 1.5 s; 0.8 s is past half of it.
+
+
+@pytest.mark.parametrize("fen", [START_FEN, KIWIPETE, "4k3/8/8/8/8/5n2/3Q4/6K1 w - - 0 1"])
+@pytest.mark.parametrize("level", [1, 2, 3])
+def test_any_starved_search_still_returns_a_legal_move(
+    monkeypatch: pytest.MonkeyPatch, fen: str, level: int
+) -> None:
+    legal = {m.uci() for m in Position.from_fen(fen).legal_moves()}
+    plies, _, _ = search._LIMITS[level]
+    for seconds, nodes in ((0.0, 10**6), *((60.0, n) for n in (0, 1, 2, 7, 50, 300))):
+        monkeypatch.setitem(search._LIMITS, level, (plies, seconds, nodes))
+        assert choose_move(fen, level) in legal
