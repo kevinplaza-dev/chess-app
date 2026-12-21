@@ -203,7 +203,7 @@ describe("AppearancePage", () => {
       expect(link).toHaveAttribute("href", href);
       expect(link).toHaveAttribute("rel", "noreferrer");
     }
-    expect(screen.getByRole("link", { name: "Try a move in Practice" })).toHaveAttribute("href", "/practice");
+    expect(screen.getByRole("link", { name: "Try a move on the practice board" })).toHaveAttribute("href", "/practice");
   });
   it("links each piece set's shipped notice instead of a repository file", () => {
     mockMotion(false);
@@ -318,7 +318,7 @@ describe("Layout", () => {
     render(<MemoryRouter initialEntries={["/appearance"]}><AppearanceProvider><Routes>
       <Route element={<Layout />}><Route path="/appearance" element={<AppearancePage />} /><Route path="/" element={<h1>Home</h1>} /></Route>
     </Routes></AppearanceProvider></MemoryRouter>);
-    const nav = screen.getByRole("navigation", { name: "Main navigation" });
+    const nav = screen.getByRole("navigation", { name: "Account" });
     const link = within(nav).getByRole("link", { name: "Appearance" });
     expect(link).toHaveAttribute("href", "/appearance");
     expect(link).toHaveAttribute("aria-current", "page");

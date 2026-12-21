@@ -3,9 +3,9 @@
 // on <html>, so every stylesheet can react with plain attribute selectors.
 
 export const themes = [
-  { id: "classic", name: "Classic", description: "Forest green. The original." },
-  { id: "gilded", name: "Gilded", description: "Warm ivory and polished gold." },
-  { id: "nitro", name: "Nitro", description: "Neon violet with animated edges." },
+  { id: "classic", name: "Classic", description: "Sage green on cream." },
+  { id: "gilded", name: "Gilded", description: "Ivory and gold." },
+  { id: "nitro", name: "Nitro", description: "Violet, with animated edges." },
 ] as const;
 
 export type ThemeId = (typeof themes)[number]["id"];

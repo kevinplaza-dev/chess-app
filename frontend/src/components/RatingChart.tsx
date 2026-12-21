@@ -4,7 +4,8 @@ import { shortDate } from "./ratings";
 const WIDTH = 600;
 const HEIGHT = 200;
 const PAD_X = 8;
-const PAD_Y = 16;
+const PAD_Y = 12;
+const STEPS = [10, 20, 25, 50, 100, 200, 250, 500] as const;
 
 /** One-sentence text alternative shown under the chart (SPEC wording; the SVG itself is hidden from screen readers). */
 export function chartSummary(speed: Speed, points: readonly RatingPoint[]): string {
@@ -15,31 +16,57 @@ export function chartSummary(speed: Speed, points: readonly RatingPoint[]): stri
   return `${speedLabel(speed)} rating went from ${first.rating} to ${last.rating} over ${games}`;
 }
 
+/**
+ * Round gridline values around the ratings: the smallest step from STEPS that covers the range in at most
+ * three intervals, so the scale reads 1160 / 1180 / 1200 rather than the raw extremes.
+ * A flat history gets one step of room either side, so its line sits in the middle.
+ */
+export function ratingTicks(min: number, max: number): number[] {
+  const step = STEPS.find(size => Math.ceil(max / size) - Math.floor(min / size) <= 3) ?? 1000;
+  let low = Math.floor(min / step) * step;
+  let high = Math.ceil(max / step) * step;
+  if (low === high) { low -= step; high += step; }
+  const ticks: number[] = [];
+  for (let value = high; value >= low; value -= step) ticks.push(value);
+  return ticks;
+}
+
 /** Static line chart of rating after each rated game (oldest first), plus a data table. */
 export function RatingChart({ speed, points }: { speed: Speed; points: readonly RatingPoint[] }) {
-  if (points.length === 0) return <p className="profile-empty">No rated {speed} games yet</p>;
-  const ratings = points.map(point => point.rating);
-  const min = Math.min(...ratings);
-  const max = Math.max(...ratings);
-  const span = max - min || 1; // A flat history draws a level line through the middle.
+  const first = points[0];
+  const last = points[points.length - 1];
+  if (!first || !last) return <p className="profile-empty">No rated {speed} games yet</p>;
+  const ticks = ratingTicks(Math.min(...points.map(point => point.rating)), Math.max(...points.map(point => point.rating)));
+  const top = ticks[0]!;
+  const bottom = ticks[ticks.length - 1]!;
   const x = (index: number): number => points.length === 1
     ? WIDTH / 2 : PAD_X + (index / (points.length - 1)) * (WIDTH - 2 * PAD_X);
-  const y = (rating: number): number => max === min
-    ? HEIGHT / 2 : PAD_Y + ((max - rating) / span) * (HEIGHT - 2 * PAD_Y);
+  const y = (rating: number): number => PAD_Y + ((top - rating) / (top - bottom)) * (HEIGHT - 2 * PAD_Y);
   const line = points.map((point, index) => `${x(index).toFixed(1)},${y(point.rating).toFixed(1)}`).join(" ");
   const summary = chartSummary(speed, points);
+  const percent = (value: number, of: number) => `${((value / of) * 100).toFixed(2)}%`;
+  const sameDay = shortDate(first.at) === shortDate(last.at);
 
   return <div className="rating-chart">
     <div className="rating-chart-frame">
-      <div className="rating-chart-scale" aria-hidden="true"><span>{max}</span><span>{min}</span></div>
-      <svg aria-hidden="true" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="none" focusable="false">
-        <line className="rating-chart-grid" x1={0} x2={WIDTH} y1={PAD_Y} y2={PAD_Y} />
-        <line className="rating-chart-grid" x1={0} x2={WIDTH} y1={HEIGHT - PAD_Y} y2={HEIGHT - PAD_Y} />
-        {/* One game draws a short level stroke: a circle would stretch into an ellipse (preserveAspectRatio="none"). */}
-        <polyline className="rating-chart-line" strokeWidth={points.length === 1 ? 6 : 2.5}
-          points={points.length === 1 ? `${WIDTH / 2 - 12},${HEIGHT / 2} ${WIDTH / 2 + 12},${HEIGHT / 2}` : line}
-          strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-      </svg>
+      <div className="rating-chart-scale" aria-hidden="true">
+        {ticks.map(tick => <span key={tick} style={{ top: percent(y(tick), HEIGHT) }}>{tick}</span>)}
+      </div>
+      <div className="rating-chart-plot">
+        <svg aria-hidden="true" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="none" focusable="false">
+          {ticks.map(tick => <line key={tick} className="rating-chart-grid" x1={0} x2={WIDTH} y1={y(tick)} y2={y(tick)} />)}
+          {points.length > 1 && <polyline className="rating-chart-line" strokeWidth={2.5} points={line}
+            strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />}
+        </svg>
+        {/* The latest rating is the one the page is about: a round marker drawn in HTML, since a circle inside the
+            stretched SVG (preserveAspectRatio="none") would turn into an ellipse. */}
+        <span className="rating-chart-now" aria-hidden="true"
+          style={{ left: percent(x(points.length - 1), WIDTH), top: percent(y(last.rating), HEIGHT) }} />
+      </div>
+      {/* The x axis is game order; its ends are dated, once when every game was on the same day. */}
+      <div className="rating-chart-dates" aria-hidden="true">
+        <span>{shortDate(first.at)}</span>{!sameDay && <span>{shortDate(last.at)}</span>}
+      </div>
     </div>
     <p className="rating-chart-summary">{summary}.</p>
     <details className="rating-chart-data">

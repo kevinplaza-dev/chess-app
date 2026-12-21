@@ -64,16 +64,16 @@ describe("result headings", () => {
     ["1/2-1/2", "fifty_move", "Draw by the fifty-move rule"],
     ["1/2-1/2", "seventy_five_move", "Draw by the seventy-five-move rule"],
     ["1/2-1/2", "insufficient_material", "Draw by insufficient material"],
-    ["1-0", "abandoned", "White wins — Black left the game"],
-    ["0-1", "abandoned", "Black wins — White left the game"],
-    ["*", "aborted", "Game aborted — first move missed"],
+    ["1-0", "abandoned", "White wins. Black left the game"],
+    ["0-1", "abandoned", "Black wins. White left the game"],
+    ["*", "aborted", "Game aborted: no first move in time"],
   ])("%s %s → %s", (result, termination, label) => {
     expect(resultHeading(result, termination)).toBe(label);
   });
 
   it("names who left in an abandoned draw when presence shows it", () => {
-    expect(resultHeading("1/2-1/2", "abandoned", "b")).toBe("Draw — Black left the game");
-    expect(resultHeading("1/2-1/2", "abandoned", null)).toBe("Draw — a player left the game");
+    expect(resultHeading("1/2-1/2", "abandoned", "b")).toBe("Draw. Black left the game");
+    expect(resultHeading("1/2-1/2", "abandoned", null)).toBe("Draw. A player left the game");
   });
 
   it("renders the termination heading on the game page", async () => {
@@ -342,7 +342,7 @@ describe("spectator panel", () => {
     expect(screen.getByText("Link copied")).toHaveAttribute("role", "status");
     writeText.mockRejectedValueOnce(new Error("denied"));
     await userEvent.click(screen.getByRole("button", { name: "Copy" }));
-    expect(screen.getByText("Copy blocked — select the link")).toBeVisible();
+    expect(screen.getByText("Couldn’t copy. Select the link and copy it.")).toBeVisible();
     authorized.mockResolvedValueOnce(undefined);
     await userEvent.click(screen.getByRole("button", { name: "Turn off watching" }));
     expect(authorized).toHaveBeenLastCalledWith(`/games/${gameId}/watch-link`, expect.anything(), { method: "DELETE" });

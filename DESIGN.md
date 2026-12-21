@@ -129,73 +129,114 @@ colors:
 typography:
   display:
     fontFamily: '"Manrope Variable", "Manrope", sans-serif'
-    fontSize: 3.8rem
+    fontSize: 3.75rem
     fontWeight: 650
-    lineHeight: 1.1
+    lineHeight: 1.12
     letterSpacing: -.04em
-  headline:
+  auth-title:
     fontFamily: '"Manrope Variable", "Manrope", sans-serif'
     fontSize: 2.5rem
     fontWeight: 650
-    lineHeight: 1.14
+    lineHeight: 1.12
     letterSpacing: -.035em
+  page-title:
+    fontFamily: '"Manrope Variable", "Manrope", sans-serif'
+    fontSize: 2rem
+    fontWeight: 650
+    lineHeight: 1.12
+    letterSpacing: -.035em
+  board-title:
+    fontFamily: '"Manrope Variable", "Manrope", sans-serif'
+    fontSize: 1.5rem
+    fontWeight: 650
+    lineHeight: 1.12
+    letterSpacing: -.02em
   title:
     fontFamily: '"Manrope Variable", "Manrope", sans-serif'
     fontSize: 1.25rem
     fontWeight: 650
-    letterSpacing: -.025em
+    lineHeight: 1.3
+    letterSpacing: -.02em
   body:
     fontFamily: '"Manrope Variable", "Manrope", sans-serif'
+    fontSize: 1rem
+    fontWeight: 400
+    lineHeight: 1.6
+  ui:
+    fontFamily: '"Manrope Variable", "Manrope", sans-serif'
+    fontSize: .875rem
+    fontWeight: 400
+    lineHeight: 1.45
   label:
     fontFamily: '"Manrope Variable", "Manrope", sans-serif'
-    fontSize: .85rem
+    fontSize: .875rem
     fontWeight: 650
+    lineHeight: 1.3
   button:
     fontFamily: '"Manrope Variable", "Manrope", sans-serif'
     fontSize: .875rem
     fontWeight: 650
+    lineHeight: 1.3
   field:
     fontFamily: '"Manrope Variable", "Manrope", sans-serif'
     fontSize: 1rem
-    lineHeight: 1.5
+    lineHeight: 1.45
   helper:
     fontFamily: '"Manrope Variable", "Manrope", sans-serif'
-    fontSize: .75rem
-    lineHeight: 1.6
+    fontSize: .8125rem
+    lineHeight: 1.45
   rating-value:
     fontFamily: '"Manrope Variable", "Manrope", sans-serif'
-    fontSize: 1.6rem
+    fontSize: 1.5rem
     fontWeight: 650
-    letterSpacing: -.025em
+    lineHeight: 1.12
+    letterSpacing: -.02em
+  brand:
+    fontFamily: '"Manrope Variable", "Manrope", sans-serif'
+    fontSize: 1.25rem
+    fontWeight: 700
+    letterSpacing: -.02em
 rounded:
+  sm: 8px
   control: 12px
   container: 16px
   brand-mark: 10px
-  password-toggle: 9px
+  board-frame: 14px
   avatar: 50%
 spacing:
-  space-8: 8px
-  space-16: 16px
-  space-24: 24px
-  space-28: 28px
-  space-32: 32px
-  space-40: 40px
-  space-56: 56px
-  space-72: 72px
+  space-1: 4px
+  space-2: 8px
+  space-3: 12px
+  space-4: 16px
+  space-5: 24px
+  space-6: 32px
+  space-7: 48px
+  space-8: 64px
+  space-9: 96px
+  gutter: 40px
+  page-top: 32px
+  page-top-board: 16px
+  page-bottom: 48px
+  control-height: 48px
+  control-height-small: 40px
+  header-height: 64px
 components:
   button-primary:
     backgroundColor: '{colors.accent}'
     textColor: '{colors.on-accent}'
     typography: '{typography.button}'
     rounded: '{rounded.control}'
-    padding: 12px 22px
+    padding: 0 24px
+    height: 48px
   button-primary-hover:
     backgroundColor: '{colors.accent-hover}'
   button-quiet:
     textColor: '{colors.text}'
+    borderColor: '{colors.field-line}'
     typography: '{typography.button}'
     rounded: '{rounded.control}'
-    padding: 10px 17px
+    padding: 0 24px
+    height: 48px
   button-quiet-hover:
     backgroundColor: '{colors.subtle}'
   text-field:
@@ -203,26 +244,20 @@ components:
     textColor: '{colors.text}'
     typography: '{typography.field}'
     rounded: '{rounded.control}'
-    padding: 12px 15px
+    padding: 8px 16px
+    height: 48px
     width: 100%
-  account-card:
-    backgroundColor: '{colors.subtle}'
-    textColor: '{colors.text}'
-    rounded: '{rounded.container}'
-    padding: 28px
   error-banner:
     backgroundColor: '{colors.error-surface}'
     textColor: '{colors.error}'
     rounded: '{rounded.control}'
-    padding: 14px 16px
+    padding: 12px 16px
   avatar:
     backgroundColor: '{colors.accent}'
     textColor: '{colors.on-accent}'
     rounded: '{rounded.avatar}'
     width: 52px
     height: 52px
-  account-status:
-    textColor: '{colors.accent}'
   button-primary-dark:
     backgroundColor: '{colors.dark-accent}'
     textColor: '{colors.dark-on-accent}'
@@ -235,17 +270,12 @@ components:
   text-field-dark:
     backgroundColor: '{colors.dark-surface}'
     textColor: '{colors.dark-text}'
-  account-card-dark:
-    backgroundColor: '{colors.dark-subtle}'
-    textColor: '{colors.dark-text}'
   error-banner-dark:
     backgroundColor: '{colors.dark-error-surface}'
     textColor: '{colors.dark-error}'
   avatar-dark:
     backgroundColor: '{colors.dark-accent}'
     textColor: '{colors.dark-on-accent}'
-  account-status-dark:
-    textColor: '{colors.dark-accent}'
 ---
 
 # Design System: Chess Room
@@ -256,7 +286,7 @@ components:
 
 The focused chess club is the working implementation assumption behind the current account interface. It was stated after an optional preference question received no answer; it is not a user-selected identity or a saved personal Taste preference. This document records the account interface, the board and game screens, the themes, and the animated effects. All styling is hand-written CSS (no Tailwind) built on the tokens below; the board, game, history, and computer screens are styled in `frontend/src/board.css` and `frontend/src/history.css` (see docs/PHASE5.md, PHASE9.md, and PHASE10.md).
 
-By default (the Classic theme), Chess Room pairs a single green accent with green-tinted neutral surfaces, self-hosted Manrope, and a small set of flat controls. Two optional themes, Gilded and Nitro, swap the same semantic tokens for gold and neon-violet values; they are chosen on `/appearance` and described in Themes below. Spacing gives headings and forms room to breathe while rating rows remain compact. A generated knight photograph is decorative context. No visual anti-reference was confirmed.
+By default (the Classic theme), Chess Room pairs a single green accent with green-tinted neutral surfaces, self-hosted Manrope, and a small set of flat controls. Two optional themes, Gilded and Nitro, swap the same semantic tokens for gold and neon-violet values; they are chosen on `/appearance` and described in Themes below. Spacing follows a 4px scale: groups stay tight, sections are separated generously. A generated knight photograph is decorative context on the public home and the sign-in pages. No visual anti-reference was confirmed.
 
 **Key Characteristics:**
 
@@ -283,7 +313,7 @@ The default Classic palette uses forest green in light mode and pale green in da
 | --- | --- | --- |
 | `page` | `dark-page` | Full-page background |
 | `surface` | `dark-surface` | Input fill |
-| `subtle` | `dark-subtle` | Account card, skeleton blocks, quiet hover fills |
+| `subtle` | `dark-subtle` | Skeleton blocks, quiet hover fills, current Appearance icon |
 | `text` | `dark-text` | Primary text |
 | `muted` | `dark-muted` | Explanations, hints, metadata, footer |
 | `line` | `dark-line` | Header and rating dividers, quiet-button borders, link underlines |
@@ -408,34 +438,38 @@ A selected king in check shows both inset rings, check outermost, each ending in
 
 **Body Font:** The same stack. It is self-hosted through `@fontsource-variable/manrope`, imported once in the frontend entry point. There is no separate serif or monospaced interface font.
 
-**Character:** The implemented hierarchy relies on moderately heavy headings, compact labels, and lighter supporting copy. Headings use balanced wrapping and slightly negative tracking. The code uses discrete responsive sizes, not a fluid type clamp or a single mathematical scale.
+**Character:** Moderately heavy headings, compact labels and lighter supporting copy. Headings use balanced wrapping and slightly negative tracking. Every size, weight and line height comes from the tokens in `frontend/src/styles.css` (`--text-*`, `--weight-*`, `--leading-*`, `--tracking-*`), recorded in the frontmatter.
 
 ### Hierarchy
 
-- **Display:** The public-home heading uses the display token; its size steps down at the wide, compact, and phone breakpoints (3.1rem, 3rem, and 2.55rem).
-- **Headline:** Authentication and account headings use the headline token. The base heading reduces on compact screens (2.25rem); the account heading reduces further (2rem). Session failure and not-found headings also use that smaller size.
-- **Title:** Section headings use the title token; the account-card title is smaller (1rem). Rating row labels use a compact size (.95rem) and semibold weight (600).
-- **Body:** Paragraph sizes are contextual. Authentication introductions are compact (.925rem, line-height 1.65); the public introduction is larger (1.025rem, line-height 1.8), becoming smaller on compact screens (.95rem). Muted copy is paired with primary text, not substituted for it.
-- **Label / button / field / helper:** These exact reusable roles are in the frontmatter. Inputs retain normal-size text; hints and errors share the helper role. Labels and buttons use weight to remain legible at smaller sizes.
-- **Rating value:** The rating-value token is paired with tabular numerals and right-aligned metadata. The artwork caption uses its own larger, medium-weight treatment (2.8rem, weight 550, line-height 1.13), reducing at the wide breakpoint (2.3rem).
+The type scale has eight steps and nothing below 13px: `--text-xs` 13px (metadata, table heads, hints, errors, footer), `--text-sm` 14px (UI copy: labels, buttons, table cells, sidebars), `--text-md` 16px (body, intros, fields, desktop navigation), `--text-lg` 20px (section titles, the brand), `--text-xl` 24px (board-page titles, clocks, rating values), `--text-2xl` 32px (app page titles), `--text-3xl` 40px (sign-in and register) and `--text-display` 60px (public home only; 48px at 1100px and narrower, 40px at 479px and narrower). The one exception is the on-board coordinate letters, which scale with the board.
+
+- **One page-title size per surface type:** app pages 2rem (the base `h1`), board pages 1.5rem, authentication 2.5rem, public home display. Pages do not set their own heading sizes. Headings have no trailing full stop.
+- **Weights:** three. Regular (400) for copy, medium (500) for navigation links and secondary data, strong (650) for headings, labels, buttons, the current item and clocks. The wordmark is the one 700.
+- **Line heights:** four. Tight (1.12) for headings at 24px and up, snug (1.3) for titles, labels and buttons, UI (1.45) for 13–14px copy, body (1.6) for 16px prose. Small UI copy is never double-spaced.
+- **Muted copy** is paired with primary text, not substituted for it.
 
 **The Single Family Rule.** Keep interface text in the self-hosted Manrope stack; distinguish headings, labels, and data through the implemented sizes and weights.
 
 ## Layout
 
-The shell is a vertical flex layout with a minimum viewport height (`100dvh`), a growing main region, and a footer. The shared content width is capped (1200px) with horizontal gutters (40px per side); compact screens use smaller gutters (20px per side). At 1100px and wider the header is one row with a minimum height (80px; 64px on board pages). Narrower, it has two rows (99px at default text size): the brand with the account links on its right, then the main links. It is a wrapping flex row, not positioned boxes, so with enlarged text (125-150%) on a narrow phone the account links and then the main links wrap onto further rows instead of overlapping the brand or scrolling sideways. The footer uses the same shared width.
+The shell is a vertical flex layout with a minimum viewport height (`100dvh`), a growing main region and a footer. The shared content width is capped (1200px) with 40px gutters per side; compact screens use 20px. At 1100px and wider the header is one row, **64px high on every page** (board pages no longer differ). In the one-row header the main links follow the brand (24px after the row's 32px gap), so brand and destinations read as one group, and the account group is pushed to the right edge. Narrower, it has two rows: the brand with the account links on its right, then the main links. It is a wrapping flex row, not positioned boxes, so enlarged text (125–150%) wraps onto further rows instead of overlapping. The footer is one muted line (`© year Chess Room`) on the same width, 64px high.
 
-Authentication uses equal columns with a generous gap (72px) and a centered form panel capped at a comfortable width (390px). At the wide breakpoint the gap and form cap tighten (40px and 350px). Below the compact breakpoint the layout becomes one column, the form cap expands (420px), and its decorative artwork is hidden. The public home uses a slightly wider text column (1.1fr / 1fr); its image remains as a shorter block below the copy on compact screens.
+**Page frame.** Every app page starts its content `--page-top` (32px; 24px at 767px and narrower) below the header and ends `--page-bottom` (48px) above the footer; board pages (practice, play, game, watch, replay) use `--page-top-board` (16px) so the board stays high. The session check, page-loading, page-failed and not-found states use the same frame and left edge as the page they stand in for, with copy capped at 40rem.
 
-The authenticated account uses a flexible ratings column and a fixed details column (320px), separated by a large gap (80px). Those reduce at the wide breakpoint (290px and 40px), then stack at the compact breakpoint. Rating rows are a three-column grid (36px / flexible / auto), with a minimum row height (96px). Long usernames and account details wrap; the navigation username truncates when needed.
+**Spacing scale.** A 4px base: `--space-1` 4, `--space-2` 8, `--space-3` 12, `--space-4` 16, `--space-5` 24, `--space-6` 32, `--space-7` 48, `--space-8` 64, `--space-9` 96. Groups are tight (label to field 8px, form rows 24px) and sections are separated generously (48–64px); a heading always has more space above it than below. The only off-scale values are 1px borders, the board-coordinate insets and the password toggle's 4px inset.
 
-Responsive thresholds are inclusive `max-width` queries: wide (1100px), compact (767px), and phone (479px). At compact width the navigation username is visually hidden (the avatar link keeps it as its accessible name). At phone width, the secondary registration navigation action is hidden and the Leaderboard and Appearance links show only their icons (44px targets); the account flow remains reachable from the main content. Primary-button horizontal padding and the rating-row gap reduce. The footer can wrap. Two extra queries keep slack for a wider fallback font (before Manrope loads, or where it can't): at 359px and narrower the header gutters shrink to 12px and the brand and nav spacing tighten, and from 1100px to 1279px a long username ends in an ellipsis after 140px.
+**Photograph height.** On the public home and the sign-in pages the photograph fills the first screen below the header: `--hero-h`, the viewport minus header, footer and page frame, clamped to 560–760px. The copy beside it is placed against that height rather than floating at the top.
 
-The spacing frontmatter records recurring observed distances, not an existing utility-only scale. Preserve component-specific spacing where it serves a purpose: form groups have a small internal gap (9px), form rows have a larger gap (24px), and the form starts below its introduction (32px). Keep these relationships when extending the account surfaces.
+Authentication puts the form (320–400px) on the page's left edge, aligned with the brand and footer, vertically centred on the photograph in the remaining column, with a fluid gap (56–120px). Below the compact breakpoint the layout is one column and the photograph is hidden. The public home uses a slightly wider text column (1.1fr / 1fr): the heading, lead, actions and a note on what works without an account sit centred in the upper part, and the time-controls list sits on the photograph's bottom edge, so the column ends on the same line as the image. On compact screens the order is copy, photograph (a 320px block), time controls.
+
+The signed-in home leads with the task: the heading, a "Member since" line, then one primary action (Find a rated game), one quiet action (Play the computer) and a text link (Practice board). Below it, the ratings (3fr) and the account (2fr, at least 280px) are two ruled lists separated by 64px (32px at the wide breakpoint): same heading step, same top rule, same 80px rows, three rows each, so both columns start and end on the same lines. They stack at the compact breakpoint. Rating rows are a four-column grid (32px icon / label and games / record / rating).
+
+Responsive thresholds are inclusive `max-width` queries: wide (1100px), compact (767px) and phone (479px). At compact width the navigation username is visually hidden (the avatar link keeps it as its accessible name) and navigation drops to `--text-sm`. At phone width the header's Create account button is hidden (the public home and sign-in page still offer it) and the signed-in home's primary action spans the row. Navigation is text at every width; Appearance is the only icon-only link, in the account group, with a 44px target and an accessible name. Two extra queries keep slack for a wider fallback font: at 359px and narrower the header gutters shrink to 12px, and from 1100px to 1279px a long username ends in an ellipsis after 140px.
 
 ## Elevation & Depth
 
-Classic has no box shadows. Page, input, and subtle surfaces provide tonal separation; thin dividers organize the header and rating rows. The account card is distinguished by its fill, while the photograph gains depth from the image itself. Focus is an outline, not a shadow or glow, in every theme.
+Classic has no box shadows. Page, input, and subtle surfaces provide tonal separation; thin dividers organize the header, rating, account and time-control rows, while the photograph gains depth from the image itself. Focus is an outline, not a shadow or glow, in every theme.
 
 Gilded and Nitro add a framed board: the 1px border becomes a 6px gradient frame (`--fx-gold` or `--fx-neon`) with 14px outer and 8px inner corners, and a soft drop shadow (Gilded) or violet halo (Nitro) beneath it. The brand mark takes the same gradient. These frames are static and show whether or not effects are on. The `/appearance` page uses an inset ring to mark the chosen theme card.
 
@@ -453,51 +487,57 @@ Motion animates only `transform`, `opacity`, `filter`, background position, or t
 
 ## Shapes
 
-Controls, error banners, and skeleton blocks use the shared control radius. Larger containers and the artwork use the container radius. The brand mark and password-visibility control have their own smaller corner radii; the avatar is circular. These exact values are in the frontmatter. Borders are thin (1px), with a stronger semantic color for fields and errors rather than a thicker default stroke.
+Three radii: `--radius-sm` (8px) for inner pieces (move buttons, swatches, the file-picker button, the password toggle), `--radius` (12px) for controls, banners, skeleton blocks and option groups, and `--radius-lg` (16px) for containers (dialog, photograph). The brand mark (10px), the Gilded and Nitro board frame (14px outer, 8px inner) and the circular avatar are documented exceptions. Borders are thin (1px), with a stronger semantic color for fields, quiet buttons and errors rather than a thicker stroke.
 
-The photograph is clipped to its container and covers the available area. It is a decorative, locally bundled WebP with explicit intrinsic dimensions. It is hidden from assistive technology, including its caption. It is not a gameplay preview.
+The photograph is clipped to its container, covers the available area and has a 1px inset edge in the line color so its corners stay visible on dark pages. It is a decorative, locally bundled WebP with explicit intrinsic dimensions, hidden from assistive technology, with no caption. It is not a gameplay preview.
 
 ## Components
 
 ### Buttons
 
-Primary actions are filled, comfortably sized controls. Their minimum height is generous (48px), with inline arrow icons separated from the label. Authentication submit buttons fill the form width, use a slightly taller minimum (50px), and distribute the label and arrow across the row. Quiet actions use a transparent fill, the quiet divider border, and a smaller minimum height (42px).
+Two heights: `--control-h` (48px) for buttons and fields everywhere, and `--control-h-sm` (40px) for dense rows (game actions, pagination, replay controls, the history filter, the header's Create account). A button placed beside a field matches the field's height. Primary actions are filled; quiet actions are transparent with a **field-line border** (the same ≥3:1 boundary as fields, in every theme), turning muted on hover. Labels are 14px at weight 650. Icons sit 8px from the label and only where they add meaning (retry, eye); buttons carry no routine arrows. The sign-in and register submit fills the form width with its label centred.
 
-Hover changes the primary fill or adds the subtle fill to a quiet action. Pressing an enabled button translates it slightly downward (1px). Those changes use short CSS transitions (160ms, ease). Disabled buttons use a wait cursor and reduced opacity (.64); the label explains the busy state. No spinner is required by the implemented pattern. The narrowest breakpoint reduces primary-button horizontal padding (18px).
+Hover changes the primary fill or adds the subtle fill to a quiet action. Pressing an enabled button translates it 1px down. Those changes use short CSS transitions (160ms, ease). Disabled buttons use a wait cursor and reduced opacity (.64); the label explains the busy state ("Signing in…", with a single ellipsis character).
 
-Global keyboard focus uses an offset outline (3px with 4px offset). Reduced-motion preferences remove transitions. The password toggle is an icon-only exception with a meaningful accessible name and a pressed state.
+Global keyboard focus is a 3px outline with a 3px offset. Reduced-motion preferences remove transitions. The password toggle is an icon-only exception with a meaningful accessible name and a pressed state.
 
 ### Inputs / Fields
 
-Inputs use the surface fill, field-line border, shared control radius, full width, and a minimum height (50px). Their padding is in the frontmatter. Hover changes the boundary to accent. Keyboard focus uses an accent border and a closer focus outline (2px with 2px offset). Invalid fields use the error boundary, with associated text feedback; disabled inputs reduce opacity (.72).
+Inputs use the surface fill, field-line border, shared control radius, full width and the 48px control height (8px 16px padding). Hover changes the boundary to accent. Keyboard focus uses an accent border and a closer outline (2px with 2px offset). Invalid fields use the error boundary with associated text; disabled inputs reduce opacity (.72). Selects use the same `.field` frame with the OS arrow removed and a small chevron drawn in the muted ink, 44px of end padding keeping it clear of the border.
 
-Labels remain visible above the fields. Hints and inline errors are connected through `aria-describedby`; invalid fields set `aria-invalid`. The password input reserves right-hand space (52px) for its visibility control, whose target is comfortably sized (42px square). Form submission disables the fields and controls and sets `aria-busy`.
+Labels remain visible above the fields (14px, 650). Hints and inline errors are 13px with 1.45 line height, connected through `aria-describedby`; invalid fields set `aria-invalid`. The password input reserves right-hand space (52px) for its 40px visibility control. Form submission disables the fields and controls and sets `aria-busy`.
 
 After failed submission, focus moves to the first invalid field, or to the error summary for a general failure. Route navigation focuses the new page heading. This behavior is scoped so typing and background session refreshes do not pull focus away.
 
 ### Error summaries
 
-The summary combines the error surface, border, text, and an inline Phosphor warning icon. It uses the shared control radius and compact readable copy (.825rem, line-height 1.65). Form summaries are alerts and can receive programmatic focus. Logout failure uses the same pattern above the page content. Text explains the problem; color is additional feedback.
+The summary combines the error surface, border, text and an inline Phosphor warning icon, at 14px with 1.45 line height. Form summaries are alerts and can receive programmatic focus. Logout failure uses the same pattern above the page content. Text explains the problem; color is additional feedback.
 
 ### Navigation
 
-The header combines the filled knight brand mark and Chess Room wordmark with a compact right-side navigation row. Anonymous navigation shows relevant sign-in and create-account routes; authenticated navigation shows a username and sign-out action. The account links are their own navigation landmark ("Account") after the main navigation ("Main navigation"). Below 1100px they sit at the right of the brand row and come last in tab order. Text links underline on hover and use the global focus treatment. The small-screen visibility changes are described in Layout. There are no dead menu items or placeholders for later features.
+The header combines the brand mark (a knight drawn for the mark on a 24px grid, with an eye cut out and a plinth, in the on-accent ink on an accent tile; it fills 72% of the 36px tile, 32px on phones; the board's knight is drawn to be stroked and turns to a blob when filled at this size) and the "Chess Room" wordmark with no trailing period. Main navigation is Practice, Play, Leaderboard and, signed in, History: text links in the muted ink at weight 500 that turn to the text ink on hover. **Every main link marks the current page** with `aria-current="page"` (React Router `NavLink`; History stays current on imports and replays) shown as the text ink with a 2px accent underline 8px below. The account group ("Account" landmark, after the main navigation) holds the Appearance icon link, then either the avatar and username plus a text-style Sign out, or Sign in and a quiet Create account. Below 1100px it sits at the right of the brand row and comes last in tab order. There are no dead menu items.
 
 A skip link becomes visible when focused. The main region is programmatically focusable, while heading and main focus do not add a decorative outline; ordinary interactive elements retain visible keyboard focus.
 
-### Cards / Containers
+### Account list
 
-The account-details card is a flat subtle surface with the container radius and roomy internal padding, reducing on compact screens (24px). It contains a circular initial avatar, a small heading, and a definition list of actual account data. It has neither a border nor a shadow. Account values wrap instead of expanding the page width.
+The signed-in home's account section is a ruled list like the ratings, not a card: email address, public profile (small avatar plus link) and appearance (the current theme's name, linking to `/appearance`). Each row is a muted 14px label over a 16px value. The username already appears in the header and page heading, so the list does not repeat it. Values wrap instead of widening the page.
 
-### Rating rows and account status
+### Time controls (public home)
 
-Ratings use a divided list, not separate cards. Each row pairs a Phosphor pace icon, a readable pace label, and a right-aligned tabular rating with compact metadata. The metadata distinguishes starting ratings from completed rated games. The account-ready indicator is plain accent-colored text with a check icon; it is not a filled chip or a control.
+A ruled definition list: pace icon and label in a 9rem column, then the clock settings in chess notation (`1+0`, `3+2`, `5+0`, `10+0`, `15+10`; each has its spelled-out label as a tooltip) in tabular figures. The heading carries the key on its right ("Minutes + seconds added per move"). Rows are 52px. The values come from the same `timeControls` table the Play page uses.
 
-The empty-state copy explains that online play is being built. No play action, match feed, testimonial, or fabricated statistic is included in the delivered account scope.
+### Rating rows
+
+Ratings use a divided list, not separate cards. Each row pairs a Phosphor pace icon, the pace label over 14px metadata (a starting rating, or the number of rated games), the score in chess notation (`+2 −0 =1`, muted, tabular; screen readers get "2 wins, 0 losses, 1 draw"; only after a rated game) and a right-aligned tabular rating (24px). On phones the score moves under the label. There is no status chip or badge.
 
 ### Session feedback
 
-Session restoration uses a short status message and three static skeleton bars; the final bar is shorter (65% width). The loading region is busy, and the skeleton is hidden from assistive technology. Session failure supplies an alert and a real retry action. The not-found surface uses the same limited-width message-and-action pattern. These states introduce no new visual vocabulary or animated shimmer.
+Session restoration uses a short status line ("Loading your account…") and three static skeleton bars at the control height; the final bar is shorter (65%). The loading region is busy and the skeleton is hidden from assistive technology. Session failure supplies an alert and a real retry action. The not-found page names the missing address, offers the home page as its one button, and the practice board and the leaderboard as inline links in a note below (the same pattern as the public home's note). These states introduce no new visual vocabulary or animated shimmer.
+
+### Copy
+
+Plain and factual. Headings name the page or task; leads add a fact the heading does not (the anonymous home lists what an account gets; the register page says the username is public). No taglines, mood captions, footer sign-offs, eyebrows or decorative rules. "Private game" for a game played by invitation; "Unrated" only describes a game type.
 
 ## Do's and Don'ts
 
@@ -508,7 +548,8 @@ Session restoration uses a short status message and three static skeleton bars; 
 - Do keep form labels, inline error descriptions, busy feedback, and keyboard focus visible.
 - Do use the Phosphor icon family and hide decorative icons from assistive technology.
 - Do let long account values wrap and allow header actions to adapt at small widths.
-- Do describe stored initial ratings as starting ratings and unfinished play as being built.
+- Do describe stored initial ratings as starting ratings.
+- Do take sizes, spacing, radii and control heights from the tokens; add a token before adding a one-off value.
 
 ### Don't:
 
@@ -518,4 +559,5 @@ Session restoration uses a short status message and three static skeleton bars; 
 - Don't keep the desktop authentication photograph beside the form below the compact breakpoint.
 - Don't add looping, entrance, or parallax animation outside the Gilded and Nitro effects described under Animated effects, and never run it without `data-effects="on"` and `prefers-reduced-motion: no-preference`.
 - Don't add a piece set whose licence is non-commercial, copyleft (GPL/AGPL), share-alike, or personal-use only.
+- Don't patch a shared component per page (for example a quiet-button border on one screen); fix the component.
 - Don't present this working direction as a learned personal preference.

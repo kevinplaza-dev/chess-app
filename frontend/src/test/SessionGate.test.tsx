@@ -40,7 +40,7 @@ function page(path: string) {
 
 it.each(paths)("%s offers a retry instead of a sign-in link when the session restore fails", async path => {
   page(path);
-  expect(screen.getByRole("heading", { name: "We couldn't check your session." })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "We couldn't load your account" })).toBeVisible();
   expect(screen.getByRole("alert")).toHaveTextContent("Could not reach the server.");
   expect(screen.queryByRole("link", { name: /sign in/i })).toBeNull();
   expect(screen.queryByRole("heading", { name: "Sign in page" })).toBeNull();
@@ -53,5 +53,5 @@ it.each(paths)("%s offers a retry instead of a sign-in link when the session res
 it.each(paths)("%s shows the shared session check while restoring", path => {
   auth.status = "loading";
   page(path);
-  expect(screen.getByRole("status")).toHaveTextContent("Checking your session...");
+  expect(screen.getByRole("status")).toHaveTextContent("Loading your account…");
 });

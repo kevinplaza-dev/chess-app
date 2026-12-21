@@ -5,7 +5,7 @@ import type { RatingPoint } from "../api/players";
 import { ChessArtwork } from "../components/ChessArtwork";
 import { formatClock, GameClock } from "../components/GameClock";
 import { Piece, piecePaths, pieceUrl } from "../components/Piece";
-import { chartSummary, RatingChart } from "../components/RatingChart";
+import { chartSummary, RatingChart, ratingTicks } from "../components/RatingChart";
 import { mostPlayedSpeed, Provisional, shortDate, SPEED_ICONS } from "../components/ratings";
 
 afterEach(() => { vi.useRealTimers(); });
@@ -18,7 +18,8 @@ describe("GameClock", () => {
     expect(timer).not.toHaveClass("running");
     view.rerender(<GameClock milliseconds={65_000} running receivedAt={performance.now()} color="Black" label="Your clock" />);
     expect(screen.getByRole("timer", { name: "Your clock" })).toHaveClass("running");
-    expect(screen.getByRole("timer")).toHaveTextContent("▶");
+    expect(screen.getByRole("timer")).toHaveTextContent(/^1:05$/);
+    expect(screen.getByRole("timer")).not.toHaveClass("low");
     expect(screen.getByRole("timer")).toHaveAttribute("aria-live", "off");
   });
 
@@ -27,6 +28,7 @@ describe("GameClock", () => {
     render(<GameClock milliseconds={1500} running receivedAt={performance.now()} color="White" />);
     act(() => vi.advanceTimersByTime(5000));
     expect(screen.getByRole("timer")).toHaveTextContent(/0:00$/);
+    expect(screen.getByRole("timer")).toHaveClass("low");
   });
 
   it("does not add time when the snapshot's timestamp is in the future", () => {
@@ -66,13 +68,28 @@ describe("RatingChart", () => {
     const { container } = render(<RatingChart speed="blitz" points={[point(1500, 1), point(1500, 2)]} />);
     expect(container.querySelector("polyline")?.getAttribute("points")).toBe("8.0,100.0 592.0,100.0");
     const scale = container.querySelector(".rating-chart-scale");
-    expect(scale?.textContent).toBe("15001500");
+    // One round step of room either side of a flat line.
+    expect(scale?.textContent).toBe("151015001490");
     expect(scale).toHaveAttribute("aria-hidden", "true");
   });
 
   it("puts the highest rating at the top and lowest at the bottom", () => {
     const { container } = render(<RatingChart speed="blitz" points={[point(1000, 1), point(1100, 2), point(1050, 3)]} />);
-    expect(container.querySelector("polyline")?.getAttribute("points")).toBe("8.0,184.0 300.0,16.0 592.0,100.0");
+    expect(container.querySelector("polyline")?.getAttribute("points")).toBe("8.0,188.0 300.0,12.0 592.0,100.0");
+  });
+
+  it("labels round gridlines that cover the ratings in at most three steps", () => {
+    expect(ratingTicks(1154, 1195)).toEqual([1200, 1180, 1160, 1140]);
+    expect(ratingTicks(1184, 1195)).toEqual([1200, 1190, 1180]);
+    expect(ratingTicks(1500, 1500)).toEqual([1510, 1500, 1490]);
+    expect(ratingTicks(900, 1700)).toEqual([2000, 1500, 1000, 500]);
+  });
+
+  it("marks the latest rating and dates the ends once when every game was on one day", () => {
+    const sameDay = (rating: number, minute: number): RatingPoint => ({ ...point(rating, 5), at: `2026-11-05T12:${minute}0:00Z`, game_id: `g${minute}` });
+    const { container } = render(<RatingChart speed="blitz" points={[sameDay(1200, 1), sameDay(1216, 2)]} />);
+    expect(container.querySelector(".rating-chart-now")).toHaveAttribute("aria-hidden", "true");
+    expect(container.querySelectorAll(".rating-chart-dates span")).toHaveLength(1);
   });
 
   it("lists each game in the data table, oldest first", async () => {
@@ -128,10 +145,10 @@ describe("Piece and artwork", () => {
     expect(container.querySelector("svg")).toBeNull();
   });
 
-  it("hides the decorative artwork and drops the caption when compact", () => {
+  it("hides the decorative artwork, has no caption and marks the compact size", () => {
     const { container, rerender } = render(<ChessArtwork />);
     expect(container.querySelector("figure")).toHaveAttribute("aria-hidden", "true");
-    expect(container.querySelector("figcaption")).toHaveTextContent(/A little space\s*to think\./);
+    expect(container.querySelector("figcaption")).toBeNull();
     rerender(<ChessArtwork compact />);
     expect(container.querySelector("figure")).toHaveClass("chess-artwork-compact");
     expect(container.querySelector("figcaption")).toBeNull();

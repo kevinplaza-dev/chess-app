@@ -40,8 +40,8 @@ const gameId = "33333333-3333-4333-8333-333333333333";
 
 describe("AuthForm validation", () => {
   it.each([
-    ["a short username", "ab", "kevin@example.com", "a long enough passphrase", /username/i, "Use 3-24 letters"],
-    ["a username with symbols", "kev!n", "kevin@example.com", "a long enough passphrase", /username/i, "Use 3-24 letters"],
+    ["a short username", "ab", "kevin@example.com", "a long enough passphrase", /username/i, "Use 3–24 letters"],
+    ["a username with symbols", "kev!n", "kevin@example.com", "a long enough passphrase", /username/i, "Use 3–24 letters"],
     ["a malformed email", "kevin", "not-an-email", "a long enough passphrase", /email/i, "Enter a valid email address."],
     ["a short password", "kevin", "kevin@example.com", "short", /^password$/i, "Use at least 12 characters"],
     ["a password over 72 bytes", "kevin", "kevin@example.com", "é".repeat(40), /^password$/i, "too long"],
@@ -113,7 +113,7 @@ describe("AuthForm submission", () => {
     auth.value.session.login.mockRejectedValue("nope");
     form("login");
     await signIn();
-    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong. Please try again.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong. Try again.");
   });
 
   it("shows the busy label while signing in", async () => {
@@ -121,7 +121,7 @@ describe("AuthForm submission", () => {
     auth.value.session.login.mockReturnValue(pending.promise);
     form("login");
     await signIn();
-    expect(screen.getByRole("button", { name: "Signing in..." })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Signing in…" })).toBeDisabled();
     pending.resolve(undefined);
     expect(await screen.findByRole("heading", { name: "At /" })).toBeInTheDocument();
   });
@@ -194,8 +194,8 @@ describe("SessionStatus", () => {
   it("announces the check while loading", () => {
     auth.value.status = "loading";
     render(<SessionStatus />);
-    expect(screen.getByRole("status")).toHaveTextContent("Checking your session...");
-    expect(screen.getByRole("heading", { name: "Checking your session" })).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Loading your account…");
+    expect(screen.getByRole("heading", { name: "Loading your account" })).toBeInTheDocument();
   });
 
   it("shows the error and retries on request", async () => {
@@ -218,8 +218,8 @@ describe("Layout", () => {
   }
 
   it.each([
-    ["/", "Welcome"], ["/login", "Sign in"], ["/register", "Create account"], ["/history/import", "Game history"],
-    ["/practice", "Practice board"], ["/play", "Rated play"], ["/games/x", "Online rooms"],
+    ["/login", "Sign in"], ["/register", "Create account"], ["/history/import", "Game history"],
+    ["/practice", "Practice board"], ["/play", "Rated play"], ["/games/x", "New game"],
     ["/appearance", "Appearance"], ["/watch/x", "Watching a game"], ["/nowhere", "Page not found"],
   ])("titles %s as %s and focuses the page heading", (path, title) => {
     layout(path);
@@ -227,11 +227,16 @@ describe("Layout", () => {
     expect(screen.getByRole("heading", { name: "Page" })).toHaveFocus();
   });
 
+  it("titles the public home with the product name alone", () => {
+    layout("/");
+    expect(document.title).toBe("Chess Room");
+  });
+
   it("titles the home page for a signed-in player", () => {
     auth.value.status = "authenticated";
     auth.value.user = authResult.user;
     layout("/");
-    expect(document.title).toBe("Your account | Chess Room");
+    expect(document.title).toBe("Home | Chess Room");
   });
 
   it("uses the wide board layout only on board pages", () => {
@@ -250,7 +255,7 @@ describe("Layout", () => {
   it("shows no account links while the session is loading", () => {
     auth.value.status = "loading";
     const { account } = layout("/");
-    expect(account).toBeNull();
+    expect(account!.getAllByRole("link").map(link => link.getAttribute("href"))).toEqual(["/appearance"]);
     expect(screen.queryByRole("link", { name: "Sign in" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
   });
@@ -263,7 +268,7 @@ describe("Layout", () => {
     const { nav, account } = layout("/");
     expect(nav.getByRole("link", { name: "History" })).toHaveAttribute("href", "/history");
     await userEvent.click(account!.getByRole("button", { name: "Sign out" }));
-    expect(account!.getByRole("button", { name: "Signing out..." })).toBeDisabled();
+    expect(account!.getByRole("button", { name: "Signing out…" })).toBeDisabled();
     pending.reject(new ApiError(0, "Could not reach the server."));
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not reach the server.");
     expect(account!.getByRole("button", { name: "Sign out" })).toBeEnabled();

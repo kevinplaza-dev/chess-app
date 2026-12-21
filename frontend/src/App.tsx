@@ -1,6 +1,6 @@
 import { ArrowClockwise } from "@phosphor-icons/react";
 import { lazy, Suspense, useLayoutEffect } from "react";
-import { Link, Outlet, Route, Routes } from "react-router-dom";
+import { Link, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import { Layout } from "./components/Layout";
 import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
@@ -12,7 +12,7 @@ import { RegisterPage } from "./pages/RegisterPage";
  */
 function PageFailed() {
   return <section className="session-status page-width">
-    <h1 tabIndex={-1}>This page didn't load.</h1>
+    <h1 tabIndex={-1}>This page didn't load</h1>
     <p>Check your connection, then try again.</p>
     <button type="button" className="button-primary" onClick={() => location.reload()}>
       Try again<ArrowClockwise size={18} aria-hidden="true" />
@@ -53,9 +53,22 @@ export const prefetchPages = () => Promise.allSettled(Object.values(pageModules)
 /** Same look as the session check (DESIGN.md: status line and three static skeleton bars). */
 function PageLoading() {
   return <section className="session-status page-width" aria-busy="true">
-    <p role="status">Loading the page...</p>
+    <p role="status">Loading…</p>
     <div className="session-skeleton" aria-hidden="true"><span /><span /><span /></div>
   </section>;
+}
+
+function NotFound() {
+  const { pathname } = useLocation();
+  return <div className="not-found page-width">
+    <h1 tabIndex={-1}>Page not found</h1>
+    <p>Nothing is at <code>{pathname}</code>. Check the address for a typo.</p>
+    <div className="hero-actions">
+      <Link className="button-primary" to="/">Go to the home page</Link>
+    </div>
+    <p className="not-found-more">Or open the <Link className="text-link" to="/practice">practice board</Link> or
+      the <Link className="text-link" to="/leaderboard">leaderboard</Link>.</p>
+  </div>;
 }
 
 /** Layout focuses the page heading on navigation; a page that was still loading then had none yet. */
@@ -91,11 +104,7 @@ export function App() {
         <Route path="watch/:id" element={<WatchPage />} />
         <Route path="leaderboard" element={<LeaderboardPage />} />
         <Route path="players/:username" element={<ProfilePage />} />
-        <Route path="*" element={<div className="not-found page-width">
-          <h1 tabIndex={-1}>That page isn't on the board.</h1>
-          <p>Check the address or head back to Chess Room.</p>
-          <Link className="button-primary" to="/">Back to the room</Link>
-        </div>} />
+        <Route path="*" element={<NotFound />} />
       </Route>
     </Route>
   </Routes>;

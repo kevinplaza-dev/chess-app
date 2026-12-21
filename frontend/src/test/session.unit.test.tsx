@@ -240,8 +240,8 @@ describe("AuthSession", () => {
 describe("errorMessage", () => {
   it("uses an Error's message and a fallback for anything else", () => {
     expect(errorMessage(new Error("Boom"))).toBe("Boom");
-    expect(errorMessage("Boom")).toBe("Something went wrong. Please try again.");
-    expect(errorMessage(undefined)).toBe("Something went wrong. Please try again.");
+    expect(errorMessage("Boom")).toBe("Something went wrong. Try again.");
+    expect(errorMessage(undefined)).toBe("Something went wrong. Try again.");
   });
 });
 

@@ -24,14 +24,18 @@ describe("ReplayBoard", () => {
     const heading = screen.getByRole("heading", { level: 1 });
     expect(heading).toHaveTextContent("Ada vs Grace");
     expect(heading).toHaveFocus();
-    expect(screen.getByText(/White wins · 1-0 · rules infraction/)).toBeInTheDocument();
+    expect(screen.getByText("White wins by rules infraction")).toBeInTheDocument();
+    expect(screen.getByText("1-0")).toHaveClass("replay-meta");
   });
 
   it("labels aborted, imported and nameless games", () => {
     render(<ReplayBoard game={{ ...game, headers: {}, source: "import", result: "*", termination: "aborted" }} />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("? vs ?");
-    expect(screen.getByText(/Aborted · \* · aborted · Imported, unrated/)).toBeInTheDocument();
-    // Unknown players get no letter avatar.
+    expect(screen.getByText("Aborted")).toHaveClass("replay-outcome");
+    expect(screen.getByText("* · Imported, unrated")).toBeInTheDocument();
+    // No result, so no score boxes on the strips.
+    expect(document.querySelector(".replay-score")).toBeNull();
+    // Strips show a side disc, never a letter avatar.
     expect(document.querySelector(".avatar")).toBeNull();
   });
 
@@ -87,9 +91,10 @@ describe("ReplayBoard", () => {
   it("flips the board and the player strips", async () => {
     render(<ReplayBoard game={game} />);
     const strips = () => [...document.querySelectorAll(".player-strip")].map(strip => strip.textContent);
-    expect(strips()).toEqual(["GGrace1450", "AAda1500"]);
+    // Name, Elo, then the side's points from the result (1-0).
+    expect(strips()).toEqual(["Grace14500", "Ada15001"]);
     await userEvent.click(screen.getByRole("button", { name: "Flip board" }));
-    expect(strips()).toEqual(["AAda1500", "GGrace1450"]);
+    expect(strips()).toEqual(["Ada15001", "Grace14500"]);
     expect(screen.getByRole("group", { name: "Chessboard" }).firstElementChild).toHaveAttribute("data-square", "h1");
   });
 
@@ -116,5 +121,19 @@ describe("ReplayBoard", () => {
     create.mockImplementation(() => { throw new Error("blocked"); });
     await userEvent.click(screen.getByRole("button", { name: "Download PGN" }));
     expect(screen.getByRole("alert")).toHaveTextContent("Could not download the PGN. Try again.");
+  });
+});
+
+describe("ReplayBoard results", () => {
+  it("names a draw and gives each side half a point", () => {
+    render(<ReplayBoard game={{ ...game, result: "1/2-1/2", termination: "agreement" }} />);
+    expect(screen.getByText("Draw by agreement")).toHaveClass("replay-outcome");
+    expect([...document.querySelectorAll(".replay-score")].map(score => score.textContent)).toEqual(["½", "½"]);
+    expect(document.querySelector(".replay-score.won")).toBeNull();
+  });
+
+  it("puts the back link in the title row", () => {
+    render(<ReplayBoard game={game} backLink={<a href="/history">Back to your games</a>} />);
+    expect(screen.getByRole("link", { name: "Back to your games" }).closest(".replay-heading")).not.toBeNull();
   });
 });

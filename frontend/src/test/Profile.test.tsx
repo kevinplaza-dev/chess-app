@@ -133,9 +133,14 @@ it("switches the chart speed and refetches its history", async () => {
 it("shows empty states for a player without games", async () => {
   serve(profile({ ratings: [rating("bullet", 0), rating("blitz", 0), rating("rapid", 0)], recent_games: [] }), {});
   page("/players/ada");
-  expect(await screen.findByText("No rated blitz games yet")).toBeVisible();
-  expect(screen.getByText("@ada hasn't finished a rated game yet.")).toBeVisible();
+  expect(await screen.findByText("@ada hasn't finished a rated game yet.")).toBeVisible();
   expect(screen.getAllByText("No rated games yet")).toHaveLength(3);
+  // One empty state under the ratings: no chart section, history request or empty games list of its own.
+  expect(screen.queryByRole("region", { name: "Rating history" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Recent games" })).toBeNull();
+  expect(authorized.mock.calls.some(([path]) => String(path).includes("rating-history"))).toBe(false);
+  expect(screen.queryByRole("group", { name: "Speed" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Find a rated game" })).toBeNull();
 });
 
 it("redirects mixed-case usernames to the lowercase URL", async () => {
@@ -171,6 +176,7 @@ it("offers the avatar editor on your own profile, then reloads the user and prof
   page("/players/kevin");
   expect(await screen.findByRole("heading", { name: "Avatar" })).toBeVisible();
   expect(screen.getByText("You haven't finished a rated game yet.")).toBeVisible();
+  expect(screen.getByRole("link", { name: "Find a rated game" })).toHaveAttribute("href", "/play");
   expect(screen.queryByRole("button", { name: "Remove" })).toBeNull();
   const profileLoads = () => authorized.mock.calls.filter(([path]) => path === "/users/kevin").length;
   expect(profileLoads()).toBe(1);

@@ -20,7 +20,7 @@ beforeEach(() => { vi.stubGlobal("BroadcastChannel", undefined); });
 it("shows a focused retry message inside the app when a page cannot load, instead of a blank page", async () => {
   mockServer({ signedIn: false });
   renderApp("/leaderboard");
-  const heading = await screen.findByRole("heading", { level: 1, name: "This page didn't load." });
+  const heading = await screen.findByRole("heading", { level: 1, name: "This page didn't load" });
   await waitFor(() => expect(heading).toHaveFocus());
   expect(screen.getByText("Check your connection, then try again.")).toBeVisible();
   expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
@@ -31,9 +31,9 @@ it("shows a focused retry message inside the app when a page cannot load, instea
 it("keeps the header and shows the message when a page fails during in-app navigation", async () => {
   mockServer({ signedIn: false });
   renderApp("/");
-  await screen.findByRole("heading", { name: /Your next move/ });
+  await screen.findByRole("heading", { name: "Find a game at your rating" });
   await userEvent.click(nav().getByRole("link", { name: "Leaderboard" }));
-  const heading = await screen.findByRole("heading", { level: 1, name: "This page didn't load." });
+  const heading = await screen.findByRole("heading", { level: 1, name: "This page didn't load" });
   await waitFor(() => expect(heading).toHaveFocus());
   expect(nav().getByRole("link", { name: "Leaderboard" })).toHaveAttribute("aria-current", "page");
 });
@@ -41,16 +41,16 @@ it("keeps the header and shows the message when a page fails during in-app navig
 it("focuses the heading of a page that finishes loading while nothing else has focus", async () => {
   mockServer({ signedIn: false });
   renderApp("/practice");
-  expect(await screen.findByText("Loading the page...")).toBeVisible();
+  expect(await screen.findByText("Loading…")).toBeVisible();
   await act(async () => { gates.board.open(); });
-  const heading = await screen.findByRole("heading", { level: 1, name: "Your next move." });
+  const heading = await screen.findByRole("heading", { level: 1, name: "Practice board" });
   await waitFor(() => expect(heading).toHaveFocus());
 });
 
 it("leaves focus where the user moved it while the page was still loading", async () => {
   mockServer({ signedIn: false });
   renderApp("/appearance");
-  expect(await screen.findByText("Loading the page...")).toBeVisible();
+  expect(await screen.findByText("Loading…")).toBeVisible();
   const practice = await nav().findByRole("link", { name: "Practice" });
   practice.focus();
   await act(async () => { gates.appearance.open(); });

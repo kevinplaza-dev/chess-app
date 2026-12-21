@@ -143,7 +143,7 @@ describe("openGameSocket", () => {
   it("uses a generic message for non-Error failures", async () => {
     const socket = open({ auth: () => Promise.reject("nope") });
     await settle();
-    expect(socket.onError).toHaveBeenCalledWith("Something went wrong. Please try again.");
+    expect(socket.onError).toHaveBeenCalledWith("Something went wrong. Try again.");
     socket.stop();
   });
 

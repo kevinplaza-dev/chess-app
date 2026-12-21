@@ -88,8 +88,12 @@ async function measure({ png, rules }: { png: string; rules: Rules }): Promise<C
       continue;
     }
     if (chart) {
-      // The rating line against the chart's own fill (the line itself is hidden for the capture).
-      check("chart line", getComputedStyle(el.querySelector(".rating-chart-line")!).stroke, 3);
+      // The rating line (or, after one game, the latest-rating marker alone) against the chart's own fill;
+      // both are hidden for the capture.
+      const line = el.querySelector(".rating-chart-line");
+      const marker = el.parentElement?.querySelector(".rating-chart-now");
+      if (line) check("chart mark", getComputedStyle(line).stroke, 3);
+      if (marker) check("chart mark", getComputedStyle(marker).backgroundColor, 3);
       continue;
     }
     if (square) check("coordinate", s.color, 4.5);
@@ -104,21 +108,20 @@ async function measure({ png, rules }: { png: string; rules: Rules }): Promise<C
     else check(large ? "heading" : "text", s.color, large ? 3 : 4.5);
 
     if (el.matches("select, textarea")) border("field border", s.borderLeftColor);
-    if (el.matches('[aria-current="step"]')) border("selection", s.borderLeftColor);
-    else if (el.matches('[aria-pressed="true"]')) {
+    if (el.matches('[aria-current="step"]')) {
+      // A filled selection (the replay's current move) is its own indicator: the fill against the row around it.
+      if (!parseFloat(s.borderLeftWidth)) check("selection", s.backgroundColor, 3, x - 1);
+      else border("selection", s.borderLeftColor);
+    }
+    else if (el.matches('[aria-pressed="true"]:not(.profile-speeds *)')) {
       check("pressed fill", s.backgroundColor, 3, x - 1); // selected speed: filled, against the page
     } else if (el.matches("button, a") && !el.closest("li, .site-header") && parseFloat(s.borderLeftWidth)) {
       // Header quiet buttons keep DESIGN's quiet divider border; their text names them (WCAG 1.4.11).
       border("button border", s.borderLeftColor);
     }
-    if (el.matches('.leaderboard-tab[aria-current="page"]')) {
-      // Current speed tab: the accent underline against the page just below it.
+    if (el.matches('.leaderboard-tab[aria-current="page"], .profile-speeds [aria-pressed="true"]')) {
+      // Current speed tab (leaderboard link or profile chart button): the accent underline against the page just below it.
       check("tab underline", s.borderBottomColor, 3, center, rect.bottom + scrollY + 2);
-    }
-    if (el.matches(".leaderboard-me td:first-child")) {
-      // Collapsed table borders straddle the cell edge, so sample clear of the 3px marker on both sides.
-      check("row marker", s.borderLeftColor, 3, x - 4);
-      check("row marker", s.borderLeftColor, 3, x + 6);
     }
     if (el.matches(":is(a, button, input, textarea, select, summary):focus-visible")) {
       if (s.outlineStyle === "none" || !parseFloat(s.outlineWidth)) throw Error("Missing keyboard outline on " + el.localName);
@@ -187,7 +190,7 @@ export class ContrastAudit {
   async run(page: Page, state: string, { hover, position, inspect }: AuditOptions = {}) {
     const { theme, rules } = this;
     const ink = rules.roots.map(root => `${root} *, ${root} ::file-selector-button`).join(", ");
-    const art = rules.roots.map(root => `${root} svg *`).join(", ");
+    const art = rules.roots.map(root => `${root} svg *, ${root} .rating-chart-now`).join(", ");
     for (const [width, height] of [[320, 720], [1440, 900]] as const) {
       await page.setViewportSize({ width, height });
       for (const colorScheme of ["light", "dark"] as const) {

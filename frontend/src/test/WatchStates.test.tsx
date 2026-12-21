@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { START_FEN } from "../api/board";
@@ -37,7 +37,7 @@ function renderWatch(id = gameId, hash = "") {
 it("treats a link without a key as invalid and never connects", async () => {
   renderWatch();
   expect(screen.getByRole("heading", { name: "Watch a game" })).toBeVisible();
-  expect(screen.getByRole("alert")).toHaveTextContent("This watch link is no longer valid");
+  expect(screen.getByRole("alert")).toHaveTextContent("This watch link was turned off or replaced.");
   expect(screen.getByText("Ask a player for a new link.")).toBeVisible();
   await act(async () => {});
   expect(accessTokenNow).not.toHaveBeenCalled();
@@ -46,7 +46,7 @@ it("treats a link without a key as invalid and never connects", async () => {
 
 it("treats a malformed game id as invalid even with a key", () => {
   renderWatch("not-a-game", "#k=watch-secret");
-  expect(screen.getByRole("alert")).toHaveTextContent("This watch link is no longer valid");
+  expect(screen.getByRole("alert")).toHaveTextContent("This watch link was turned off or replaced.");
   expect(sessionStorage.getItem("chess-watch-key:not-a-game")).toBeNull();
 });
 
@@ -59,7 +59,7 @@ it("reuses a key kept from before sign-in when the address has none", async () =
 
 it("shows the empty move list, unrated seats and the read-only help", async () => {
   renderWatch(gameId, "#k=watch-secret");
-  expect(screen.getByRole("heading", { name: "Watching game" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Watching a game" })).toBeVisible();
   expect(screen.getByRole("heading", { name: "Loading game…" })).toBeVisible();
   const ws = await FakeSocket.opened();
   ws.receive(state);
@@ -86,7 +86,7 @@ it("keeps the newer state when an older frame arrives late", async () => {
   const ws = await FakeSocket.opened();
   ws.receive({ ...state, version: 3, moves: [{ uci: "e2e4", san: "e4" }, { uci: "e7e5", san: "e5" }, { uci: "g1f3", san: "Nf3" }] });
   ws.receive({ ...state, version: 1, moves: [{ uci: "e2e4", san: "e4" }] });
-  expect(screen.getByText("White: Nf3")).toBeVisible();
+  expect(within(screen.getByRole("list", { name: "Move history" })).getAllByRole("listitem")[2]).toHaveTextContent("White: Nf3");
 });
 
 it("labels an aborted game as game over", async () => {

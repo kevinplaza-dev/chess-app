@@ -11,6 +11,7 @@ import "@fontsource-variable/manrope";
 // Every stylesheet, once, in cascade order: base, then pages, then theme overrides.
 import "./styles.css";
 import "./board.css";
+import "./game.css";
 import "./history.css";
 import "./appearance.css";
 import "./leaderboard.css";

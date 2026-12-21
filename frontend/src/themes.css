@@ -114,13 +114,13 @@
 :root[data-theme="gilded"] .chessboard { background: var(--fx-gold); box-shadow: 0 1px 0 #fff8 inset, 0 10px 30px -18px #6f500c; }
 :root[data-theme="nitro"] .chessboard { background: var(--fx-neon); box-shadow: 0 0 36px -10px var(--accent); }
 :root[data-theme="gilded"] .chessboard > .square:nth-child(1),
-:root[data-theme="nitro"] .chessboard > .square:nth-child(1) { border-top-left-radius: 8px; }
+:root[data-theme="nitro"] .chessboard > .square:nth-child(1) { border-top-left-radius: var(--radius-sm); }
 :root[data-theme="gilded"] .chessboard > .square:nth-child(8),
-:root[data-theme="nitro"] .chessboard > .square:nth-child(8) { border-top-right-radius: 8px; }
+:root[data-theme="nitro"] .chessboard > .square:nth-child(8) { border-top-right-radius: var(--radius-sm); }
 :root[data-theme="gilded"] .chessboard > .square:nth-child(57),
-:root[data-theme="nitro"] .chessboard > .square:nth-child(57) { border-bottom-left-radius: 8px; }
+:root[data-theme="nitro"] .chessboard > .square:nth-child(57) { border-bottom-left-radius: var(--radius-sm); }
 :root[data-theme="gilded"] .chessboard > .square:nth-child(64),
-:root[data-theme="nitro"] .chessboard > .square:nth-child(64) { border-bottom-right-radius: 8px; }
+:root[data-theme="nitro"] .chessboard > .square:nth-child(64) { border-bottom-right-radius: var(--radius-sm); }
 :root[data-theme="gilded"] .brand-mark { background: var(--fx-gold); color: var(--piece-black-fill); }
 :root[data-theme="nitro"] .brand-mark { background: var(--fx-neon); color: var(--page); }
 :root[data-theme="nitro"] .button-primary { background: linear-gradient(135deg, var(--accent), #f0abfc); }

@@ -54,25 +54,27 @@ function SoundSettings() {
 
   return <fieldset className="appearance-section">
     <legend><h2>Sound</h2></legend>
-    <label className="effects-toggle">
-      <span className="piece-text">
-        <span className="option-name" id="music-label">Outcome music</span>
-        <span className="option-description" id="music-help">
-          Music plays once when a game you played ends: triumphant for a win, calm for a draw or a loss. Leaving the game stops it.
+    <div className="sound-group">
+      <label className="effects-toggle">
+        <span className="piece-text">
+          <span className="option-name" id="music-label">Outcome music</span>
+          <span className="option-description" id="music-help">
+            Music plays once when a game you played ends: one tune for a win, another for a draw or a loss. Leaving the game stops it.
+          </span>
         </span>
-      </span>
-      <input type="checkbox" role="switch" checked={music.enabled} aria-labelledby="music-label" aria-describedby="music-help"
-        onChange={event => { if (!event.target.checked) stopPreview.current?.(); update({ enabled: event.target.checked }); }} />
-    </label>
-    <div className="field-group music-volume">
-      <label htmlFor="music-volume">Music volume <span aria-hidden="true">{music.volume}%</span></label>
-      <input id="music-volume" type="range" min={0} max={100} step={5} value={music.volume} disabled={off}
-        aria-valuetext={`${music.volume}%`} onChange={event => update({ volume: Number(event.target.value) })} />
-    </div>
-    <div className="board-actions" role="group" aria-label="Preview outcome music">
-      {previews.map(outcome => <button key={outcome} type="button" className="button-quiet" disabled={off || music.volume === 0}
-        onClick={() => { stopPreview.current = playOutcomeMusic(outcome, music.volume); }}>Preview {outcome}</button>)}
-      <button type="button" className="button-quiet" disabled={off} onClick={() => stopPreview.current?.()}>Stop</button>
+        <input type="checkbox" role="switch" checked={music.enabled} aria-labelledby="music-label" aria-describedby="music-help"
+          onChange={event => { if (!event.target.checked) stopPreview.current?.(); update({ enabled: event.target.checked }); }} />
+      </label>
+      <div className="field-group music-volume">
+        <label htmlFor="music-volume">Music volume <span aria-hidden="true">{music.volume}%</span></label>
+        <input id="music-volume" type="range" min={0} max={100} step={5} value={music.volume} disabled={off}
+          aria-valuetext={`${music.volume}%`} onChange={event => update({ volume: Number(event.target.value) })} />
+      </div>
+      <div className="board-actions" role="group" aria-label="Preview outcome music">
+        {previews.map(outcome => <button key={outcome} type="button" className="button-quiet" disabled={off || music.volume === 0}
+          onClick={() => { stopPreview.current = playOutcomeMusic(outcome, music.volume); }}>Preview {outcome}</button>)}
+        <button type="button" className="button-quiet" disabled={off} onClick={() => stopPreview.current?.()}>Stop</button>
+      </div>
     </div>
   </fieldset>;
 }
@@ -85,12 +87,12 @@ export function AppearancePage() {
   return <div className="appearance-page page-width">
     <div className="appearance-intro">
       <h1 tabIndex={-1}>Appearance</h1>
-      <p>Make the board yours. Choices save on this device and apply to every board, game and replay.</p>
+      <p>Saved on this device. Applies to every board, game and replay.</p>
     </div>
     <div className="appearance-layout">
       <figure className="appearance-preview">
         <PreviewBoard />
-        <figcaption>Preview of your board. <Link className="text-link" to="/practice">Try a move in Practice</Link> to see pieces slide.</figcaption>
+        <figcaption><Link className="text-link" to="/practice">Try a move on the practice board</Link> to see pieces slide.</figcaption>
       </figure>
 
       <div className="appearance-settings">
@@ -130,10 +132,11 @@ export function AppearancePage() {
               <span className="radio-mark" aria-hidden="true" />
             </label>)}
           </div>
+          {/* Each row already names the artist and licence, so this line only carries the links. */}
           <p className="piece-credits">
-            Piece art: {licensed.map((set, index) => <span key={set.id}>
-              {index > 0 && "; "}{set.name} by {set.author} (<a className="text-link" href={set.licenseUrl ?? undefined}
-                target="_blank" rel="noreferrer">{set.license}</a>)
+            Licences: {licensed.map((set, index) => <span key={set.id}>
+              {index > 0 && ", "}<a className="text-link" href={set.licenseUrl ?? undefined}
+                target="_blank" rel="noreferrer">{set.license}</a>
             </span>)}. Full notices: {licensed.map((set, index) => <span key={set.id}>
               {index > 0 && ", "}<a className="text-link" href={`/licenses/pieces-${set.id}.txt`}
                 target="_blank" rel="noreferrer">{set.name}</a>

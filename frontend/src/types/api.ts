@@ -130,22 +130,22 @@ const drawReasons: Record<string, string> = {
 
 /** Result heading for a finished game. `gone` names the side that left, when known. */
 export function resultHeading(result: string, termination: string | null | undefined, gone?: "w" | "b" | null): string {
-  if (termination === "aborted") return "Game aborted — first move missed";
+  if (termination === "aborted") return "Game aborted: no first move in time";
   const winner = result === "1-0" ? "w" : result === "0-1" ? "b" : null;
   if (termination === "abandoned") {
     const leaver = winner ? (winner === "w" ? "b" : "w") : gone;
-    const left = leaver ? `${sideName[leaver]} left the game` : "a player left the game";
-    return winner ? `${sideName[winner]} wins — ${left}` : `Draw — ${left}`;
+    const left = leaver ? `${sideName[leaver]} left the game` : "A player left the game";
+    return winner ? `${sideName[winner]} wins. ${left}` : `Draw. ${left}`;
   }
   if (winner) {
     const name = sideName[winner];
     if (termination === "checkmate") return `${name} wins by checkmate`;
     if (termination === "resignation") return `${name} wins by resignation`;
     if (termination === "timeout") return `${name} wins on time`;
-    return termination ? `${name} wins — ${termination.replaceAll("_", " ")}` : `${name} wins`;
+    return termination ? `${name} wins by ${termination.replaceAll("_", " ")}` : `${name} wins`;
   }
   if (result === "1/2-1/2") {
-    return (termination && drawReasons[termination]) ?? (termination ? `Draw — ${termination.replaceAll("_", " ")}` : "Draw");
+    return (termination && drawReasons[termination]) ?? (termination ? `Draw by ${termination.replaceAll("_", " ")}` : "Draw");
   }
   return "Game over";
 }

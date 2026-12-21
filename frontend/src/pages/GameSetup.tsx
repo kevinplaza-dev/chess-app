@@ -8,7 +8,7 @@ import { levelSchema, timeControls } from "../types/api";
 export const difficulties = { 1: "Easy", 2: "Medium", 3: "Hard" };
 const colorSchema = z.enum(["w", "b"]);
 
-/** The /games screen: start a computer game or create a private room, then open it. */
+/** The /games screen: start a computer game or create a private game, then open it. */
 export function GameSetup() {
   const { session } = useAuth();
   const [opponent, setOpponent] = useState("");
@@ -45,12 +45,12 @@ export function GameSetup() {
 
   if (gameId) return <Navigate to={`/games/${gameId}`} />;
   return <section className="practice page-width">
-    <div className="practice-heading"><h1 tabIndex={-1}>Create a room</h1><span>Unrated</span></div>
+    <div className="practice-heading"><div className="game-title"><h1 tabIndex={-1}>New game</h1><span className="game-meta">Unrated</span></div></div>
     {error && <p ref={alert} className="error-banner" role="alert" tabIndex={-1}>{error}</p>}
     <div className="room-options">
       <form className="room-form" aria-labelledby="computer-title" aria-busy={creating === "computer"}
         onSubmit={event => { void create(event, "computer"); }}>
-        <h2 id="computer-title">Computer</h2>
+        <h2 id="computer-title">Play the computer</h2>
         <div className="field-group">
           <label htmlFor="difficulty">Difficulty</label>
           <select className="field" id="difficulty" value={level} disabled={busy}
@@ -65,12 +65,12 @@ export function GameSetup() {
             <option value="b">Black</option>
           </select>
         </div>
-        <button className="button-primary" disabled={busy}>{creating === "computer" ? "Starting game…" : "Play computer"}</button>
+        <button className="button-primary" disabled={busy}>{creating === "computer" ? "Starting game…" : "Start game"}</button>
         <p className="field-hint">No clock. {color === "w" ? "You move first." : "The computer moves first."}</p>
       </form>
       <form className="room-form" aria-labelledby="private-title" aria-busy={creating === "private"}
         onSubmit={event => { void create(event, "private"); }}>
-        <h2 id="private-title">Private room</h2>
+        <h2 id="private-title">Private game</h2>
         <div className="field-group">
           <label htmlFor="opponent">Opponent’s username</label>
           <input className="field" id="opponent" value={opponent} disabled={busy} onChange={event => setOpponent(event.target.value)}
@@ -83,7 +83,7 @@ export function GameSetup() {
           </select>
         </div>
         <button className="button-primary" disabled={busy}>{creating === "private" ? "Creating game…" : "Create game"}</button>
-        <p className="field-hint">You play White. Share the room link with your opponent. Each player has 30 seconds for their first move or the game is aborted. Clocks start after both players move.</p>
+        <p className="field-hint">You play White and send your opponent the game link. Each side has 30 seconds for a first move or the game is aborted. Clocks start once both sides have moved.</p>
       </form>
     </div>
   </section>;

@@ -12,7 +12,7 @@ test("practice board", async ({ page }, testInfo) => {
   }
   async function load(fen: string) {
     await page.locator("details").evaluate(node => { (node as HTMLDetailsElement).open = true; });
-    await page.getByLabel("FEN position").fill(fen);
+    await page.getByLabel("FEN", { exact: true }).fill(fen);
     await button(page, "Load position").click();
     await page.waitForFunction(() =>
       !document.querySelector('[aria-label="Chessboard"]')?.getAttribute("aria-busy")?.includes("true"));
@@ -66,7 +66,7 @@ test("practice board", async ({ page }, testInfo) => {
   await move("a7", "a8");
   await page.getByRole("dialog").waitFor();
   await button(page, "knight").click();
-  await page.getByRole("heading", { name: "Draw — insufficient material", exact: true }).waitFor();
+  await page.getByRole("heading", { name: "Draw by insufficient material", exact: true }).waitFor();
   await expectLabel("a8", /White knight/);
   await load("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1");
   await move("e1", "g1");
@@ -86,13 +86,13 @@ test("practice board", async ({ page }, testInfo) => {
   await move("g2", "g4");
   await waitTurn("Black");
   await move("d8", "h4");
-  await page.getByRole("heading", { name: "Checkmate — Black wins", exact: true }).waitFor();
+  await page.getByRole("heading", { name: "Black wins by checkmate", exact: true }).waitFor();
   await expectLabel("e1", /in check/);
 
   await page.setViewportSize({ width: 390, height: 844 });
   await square("e1").scrollIntoViewIfNeeded();
   for (const locator of [
-    page.getByRole("heading", { name: "Checkmate — Black wins" }),
+    page.getByRole("heading", { name: "Black wins by checkmate" }),
     page.getByRole("button", { name: "Undo move" }),
   ]) {
     const bounds = await locator.boundingBox();

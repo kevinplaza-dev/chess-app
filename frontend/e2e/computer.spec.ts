@@ -19,7 +19,7 @@ test("computer games by keyboard", async ({ page, context, base }, testInfo) => 
   async function start(white: boolean, scheme: "light" | "dark") {
     await page.goto("/play");
     await page.getByRole("button", { name: "Find opponent" }).waitFor();
-    await activate(page, page.getByRole("link", { name: /play computer/i }), keys);
+    await activate(page, page.getByRole("link", { name: /play the computer/i }), keys);
     await page.waitForURL(`${base}/games`);
     const difficulty = page.getByRole("combobox", { name: "Difficulty" });
     const color = page.getByRole("combobox", { name: "Play as" });
@@ -32,7 +32,7 @@ test("computer games by keyboard", async ({ page, context, base }, testInfo) => 
     await color.selectOption(white ? "w" : "b");
     await expect(color).toHaveValue(white ? "w" : "b");
     await expect(color, "Play as lost focus").toBeFocused();
-    await tab(page.getByRole("button", { name: "Play computer", exact: true }));
+    await tab(page.getByRole("button", { name: "Start game", exact: true }));
     const { width, height } = page.viewportSize()!;
     await checkLayouts(page, testInfo, "setup", [[width, height]], { schemes: [scheme] });
     const created = page.waitForResponse(`${base}/api/v1/games/computer`);

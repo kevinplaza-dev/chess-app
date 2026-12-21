@@ -28,7 +28,7 @@ it("reaches computer setup from Play and keeps rated and private play available"
   session.authorized.mockResolvedValueOnce({ state: "idle" });
   setup("/play");
   expect(await screen.findByRole("button", { name: "Find opponent" })).toBeEnabled();
-  await userEvent.click(screen.getByRole("link", { name: /play computer/i }));
+  await userEvent.click(screen.getByRole("link", { name: /play the computer/i }));
   const difficulty = screen.getByRole("combobox", { name: "Difficulty" });
   const side = screen.getByRole("combobox", { name: "Play as" });
   expect(within(difficulty).getAllByRole("option").map(o => o.textContent)).toEqual(["Easy", "Medium", "Hard"]);
@@ -45,7 +45,7 @@ it.each([
   setup();
   await userEvent.selectOptions(screen.getByLabelText("Difficulty"), String(level));
   await userEvent.selectOptions(screen.getByLabelText("Play as"), color);
-  await userEvent.click(screen.getByRole("button", { name: "Play computer" }));
+  await userEvent.click(screen.getByRole("button", { name: "Start game" }));
   expect(await screen.findByRole("heading", { name: "Game created" })).toBeVisible();
   expect(session.authorized).toHaveBeenCalledExactlyOnceWith("/games/computer", expect.anything(),
     { method: "POST", body: expect.any(String) });
@@ -59,7 +59,7 @@ it("prevents duplicate creation and preserves the selection for retry after fail
   setup();
   await userEvent.selectOptions(screen.getByLabelText("Difficulty"), "3");
   await userEvent.selectOptions(screen.getByLabelText("Play as"), "b");
-  const submit = screen.getByRole("button", { name: "Play computer" });
+  const submit = screen.getByRole("button", { name: "Start game" });
   await userEvent.click(submit);
   expect(submit).toBeDisabled();
   await userEvent.click(submit);
@@ -68,7 +68,7 @@ it("prevents duplicate creation and preserves the selection for retry after fail
   expect(screen.getByRole("alert")).toHaveTextContent("Too many games.");
   expect(screen.getByLabelText("Difficulty")).toHaveValue("3");
   expect(screen.getByLabelText("Play as")).toHaveValue("b");
-  await userEvent.click(screen.getByRole("button", { name: "Play computer" }));
+  await userEvent.click(screen.getByRole("button", { name: "Start game" }));
   expect(await screen.findByRole("heading", { name: "Game created" })).toBeVisible();
 });
 

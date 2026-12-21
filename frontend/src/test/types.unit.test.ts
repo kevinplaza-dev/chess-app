@@ -31,20 +31,20 @@ describe("isNewer", () => {
 
 describe("resultHeading", () => {
   it.each([
-    ["1-0", "aborted", undefined, "Game aborted — first move missed"],
+    ["1-0", "aborted", undefined, "Game aborted: no first move in time"],
     ["1-0", "checkmate", undefined, "White wins by checkmate"],
     ["0-1", "resignation", undefined, "Black wins by resignation"],
     ["0-1", "timeout", undefined, "Black wins on time"],
-    ["1-0", "rules_infraction", undefined, "White wins — rules infraction"],
+    ["1-0", "rules_infraction", undefined, "White wins by rules infraction"],
     ["1-0", null, undefined, "White wins"],
-    ["1-0", "abandoned", "w", "White wins — Black left the game"],
-    ["0-1", "abandoned", null, "Black wins — White left the game"],
-    ["1/2-1/2", "abandoned", "b", "Draw — Black left the game"],
-    ["1/2-1/2", "abandoned", null, "Draw — a player left the game"],
+    ["1-0", "abandoned", "w", "White wins. Black left the game"],
+    ["0-1", "abandoned", null, "Black wins. White left the game"],
+    ["1/2-1/2", "abandoned", "b", "Draw. Black left the game"],
+    ["1/2-1/2", "abandoned", null, "Draw. A player left the game"],
     ["1/2-1/2", "stalemate", undefined, "Draw by stalemate"],
     ["1/2-1/2", "insufficient_material", undefined, "Draw by insufficient material"],
     ["1/2-1/2", "timeout", undefined, "Draw on time"],
-    ["1/2-1/2", "dead_position", undefined, "Draw — dead position"],
+    ["1/2-1/2", "dead_position", undefined, "Draw by dead position"],
     ["1/2-1/2", undefined, undefined, "Draw"],
     ["*", null, undefined, "Game over"],
   ] as const)("%s by %s reads %j", (result, termination, gone, heading) => {
