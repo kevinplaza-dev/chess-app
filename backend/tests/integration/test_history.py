@@ -1,4 +1,5 @@
 import json
+from typing import Any
 from uuid import uuid4
 
 import pytest
@@ -8,11 +9,14 @@ from app.chess.pgn import parse_pgn
 from tests.integration.helpers import (
     HISTORY,
     bearer,
+    create,
     execute,
     history,
     moves,
     player,
+    queue,
     ranked_room,
+    room,
     sockets,
 )
 
@@ -32,6 +36,7 @@ def test_import_is_private_persistent_unrated_and_replayable(auth_client: TestCl
     assert listing["items"][0]["white"] == "Outside White"
     assert listing["items"][0]["rated"] is False
     assert listing["items"][0]["rating_after"] is None
+    assert listing["items"][0]["final_fen"] is None
     assert history(auth_client, bob)["items"] == []
     for suffix in ("", "/pgn"):
         assert (
@@ -55,14 +60,14 @@ def test_import_is_private_persistent_unrated_and_replayable(auth_client: TestCl
 def test_rated_history_exports_actual_result_positions_and_historical_elo(
     auth_client: TestClient,
 ) -> None:
-    room = ranked_room(auth_client)
-    game_id, first, second = room
+    game = ranked_room(auth_client)
+    game_id, first, second = game
     execute("UPDATE games SET created_at='2026-11-02T00:30:00Z' WHERE id=:id", id=game_id)
     stranger = player(auth_client, "stranger")
     # Live rooms cannot be read through the archive as a spectator shortcut.
     assert auth_client.get(f"{HISTORY}/online/{game_id}", headers=bearer(first)).status_code == 404
     assert history(auth_client, first)["items"] == []
-    with sockets(auth_client, room) as (white, black):
+    with sockets(auth_client, game) as (white, black):
         final, _, _ = moves(white, black, ["f2f3", "e7e5", "g2g4", "d8h4"])
     # Keep the archive independent from players' subsequent rating changes.
     execute("UPDATE user_ratings SET rating=rating+100")
@@ -71,6 +76,7 @@ def test_rated_history_exports_actual_result_positions_and_historical_elo(
         assert item["rated"] and item["time_control"] == "3+2"
         assert item["rating_before"] == 1200
         assert item["rating_after"] in (1184, 1216)
+        assert item["final_fen"] == final["position"]["fen"]
         detail = auth_client.get(f"{HISTORY}/online/{game_id}", headers=bearer(token)).json()
         assert detail["result"] == "0-1" and detail["termination"] == "checkmate"
         assert detail["moves"][-1]["fen_after"] == final["position"]["fen"]
@@ -193,8 +199,67 @@ def test_import_daily_limit_bounds_storage_per_player(auth_client: TestClient) -
     assert execute(day) == [(50,)]
 
 
+def active(client: TestClient, token: str) -> list[dict[str, Any]]:
+    response = client.get(f"{HISTORY}/active", headers=bearer(token))
+    assert response.status_code == 200, response.text
+    assert set(response.json()) == {"games"}
+    return list(response.json()["games"])
+
+
+def test_active_games_lists_every_unfinished_game_of_the_viewer(auth_client: TestClient) -> None:
+    private, white, black = room(auth_client)
+    assert active(auth_client, player(auth_client, "stranger")) == []
+    # Rated first although it is the oldest, then newest first.
+    queue(auth_client, white)
+    rated = queue(auth_client, black)["game_id"]
+    execute("UPDATE games SET created_at=created_at-interval '1 day' WHERE id=:id", id=rated)
+    computer = create(auth_client, white, color="b")
+    games = active(auth_client, white)
+    assert [game["id"] for game in games] == [rated, computer, private]
+    assert games[0]["rated"] and games[0]["time_control"] == "3+2"
+    assert games[1] == {
+        "id": computer,
+        "white": "Computer",
+        "black": "whiteplayer",
+        "color": "b",
+        "rated": False,
+        "time_control": None,
+        "fen": parse_pgn("*").initial_fen,
+    }
+    assert games[2] == {
+        "id": private,
+        "white": "whiteplayer",
+        "black": "blackplayer",
+        "color": "w",
+        "rated": False,
+        "time_control": "10+0",
+        "fen": parse_pgn("*").initial_fen,
+    }
+    assert [(game["id"], game["color"]) for game in active(auth_client, black)][1:] == [
+        (private, "b")
+    ]
+    execute(
+        "UPDATE games SET status='aborted',termination='aborted',ended_at=clock_timestamp(),"
+        "first_move_deadline=NULL WHERE id=:id",
+        id=private,
+    )
+    assert [game["id"] for game in active(auth_client, black)] == [rated]
+
+
+def test_active_games_are_capped_at_ten(auth_client: TestClient) -> None:
+    token = player(auth_client, "collector")
+    oldest = create(auth_client, token)
+    for _ in range(9):
+        create(auth_client, token)
+    execute("UPDATE auth_throttles SET attempts=1")
+    create(auth_client, token)
+    games = active(auth_client, token)
+    assert len(games) == 10 and oldest not in {game["id"] for game in games}
+
+
 def test_auth_required_and_revoked_sessions_cannot_read_history(auth_client: TestClient) -> None:
     assert auth_client.get(HISTORY).status_code == 401
+    assert auth_client.get(f"{HISTORY}/active").status_code == 401
     assert auth_client.post(f"{HISTORY}/import", json={"pgn": "*"}).status_code == 401
     token = player(auth_client, "collector")
     execute("UPDATE refresh_sessions SET revoked_at=clock_timestamp()")

@@ -8,7 +8,7 @@ from anyio import CapacityLimiter, to_thread
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import String, cast, func, literal, or_, select, union_all
+from sqlalchemy import String, case, cast, func, literal, or_, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -39,12 +39,27 @@ class HistoryItem(BaseModel):
     created_at: datetime
     rating_before: int | None
     rating_after: int | None
+    final_fen: str | None  # null for imports
 
 
 class HistoryPage(BaseModel):
     items: list[HistoryItem]
     page: int
     has_more: bool
+
+
+class ActiveGame(BaseModel):
+    id: UUID
+    white: str
+    black: str
+    color: Literal["w", "b"]
+    rated: bool
+    time_control: str | None
+    fen: str
+
+
+class ActiveGames(BaseModel):
+    games: list[ActiveGame]
 
 
 class ReplayMove(BaseModel):
@@ -91,6 +106,7 @@ async def history(
             Game.created_at,
             RatingChange.rating_before,
             RatingChange.rating_after,
+            Game.current_fen.label("final_fen"),
         )
         .outerjoin(white, white.id == Game.white_user_id)
         .outerjoin(black, black.id == Game.black_user_id)
@@ -115,6 +131,7 @@ async def history(
         ImportedGame.created_at,
         literal(None).label("rating_before"),
         literal(None).label("rating_after"),
+        literal(None, String).label("final_fen"),
     ).where(ImportedGame.owner_id == user.id)
     query = (
         union_all(online, imported)
@@ -145,6 +162,39 @@ async def history(
         page=page,
         has_more=len(rows) > 20,
     )
+
+
+@router.get("/active", response_model=ActiveGames)
+async def active_games(user: UserDep, session: SessionDep) -> ActiveGames:
+    """The viewer's unfinished games of any kind, so each can be found and continued."""
+    white, black = aliased(User), aliased(User)
+    async with session.begin():
+        rows = (
+            (
+                await session.execute(
+                    select(
+                        Game.id,
+                        func.coalesce(white.username, "Computer").label("white"),
+                        func.coalesce(black.username, "Computer").label("black"),
+                        case((Game.white_user_id == user.id, "w"), else_="b").label("color"),
+                        Game.rated,
+                        time_control_label().label("time_control"),
+                        Game.current_fen.label("fen"),
+                    )
+                    .outerjoin(white, white.id == Game.white_user_id)
+                    .outerjoin(black, black.id == Game.black_user_id)
+                    .where(
+                        or_(Game.white_user_id == user.id, Game.black_user_id == user.id),
+                        Game.status == GameStatus.ACTIVE,
+                    )
+                    .order_by(Game.rated.desc(), Game.created_at.desc(), Game.id.desc())
+                    .limit(10)
+                )
+            )
+            .mappings()
+            .all()
+        )
+    return ActiveGames(games=[ActiveGame.model_validate(row) for row in rows])
 
 
 @router.post("/import", status_code=201, response_model=Replay)
