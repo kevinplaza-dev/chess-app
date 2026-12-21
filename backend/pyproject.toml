@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=75,<83"]
+requires = ["setuptools>=75,<85"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -12,7 +12,7 @@ dependencies = [
   # [standard] supplies websockets (WS serving and the scripts/*_smoke.py clients)
   # and watchfiles (--reload); keep the extra.
   "uvicorn[standard]>=0.34,<1",
-  "SQLAlchemy[asyncio]>=2.0.38,<2.1",
+  "SQLAlchemy[asyncio]>=2.0.38,<2.2",
   "alembic>=1.14,<2",
   "psycopg[binary]>=3.2,<4",
   "pydantic-settings>=2.7,<3",
@@ -30,7 +30,7 @@ dev = [
   "pytest-cov>=7,<8",
   "httpx2>=2,<3",
   "ruff>=0.9,<1",
-  "mypy>=1.15,<2",
+  "mypy>=1.15,<3",
 ]
 
 [tool.setuptools.packages.find]
