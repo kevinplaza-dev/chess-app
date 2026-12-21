@@ -79,7 +79,7 @@ it("asks a signed-out visitor to sign in before opening rooms", () => {
   auth.user = null;
   renderAt(`/games/${gameId}`);
   expect(screen.getByRole("heading", { name: "Game" })).toBeVisible();
-  expect(screen.getByRole("link", { name: "Sign in to play" })).toHaveAttribute("href", "/login");
+  expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
   expect(sockets).toHaveLength(0);
 });
 
@@ -278,14 +278,14 @@ function renderSignedOut(path: string) {
 
 it("passes the room as the return path on the sign-in link", async () => {
   renderSignedOut(`/games/${gameId}`);
-  expect(screen.getByRole("link", { name: "Sign in to play" })).toHaveAttribute("href", "/login");
-  await userEvent.click(screen.getByRole("link", { name: "Sign in to play" }));
+  expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
+  await userEvent.click(screen.getByRole("link", { name: "Sign in" }));
   expect(screen.getByTestId("login-from")).toHaveTextContent(`/games/${gameId}`);
 });
 
 it("omits the return path on the sign-in link for an invalid room id", async () => {
   renderSignedOut("/games/not-a-game");
-  await userEvent.click(screen.getByRole("link", { name: "Sign in to play" }));
+  await userEvent.click(screen.getByRole("link", { name: "Sign in" }));
   expect(screen.getByTestId("login-from")).toBeEmptyDOMElement();
 });
 
@@ -582,7 +582,7 @@ it("redirects an uppercase room link to the lowercase room and loads it", async 
 
 it("passes the lowercase room as the return path for an uppercase room link", async () => {
   renderSignedOut(`/games/${gameId.toUpperCase()}`);
-  await userEvent.click(screen.getByRole("link", { name: "Sign in to play" }));
+  await userEvent.click(screen.getByRole("link", { name: "Sign in" }));
   expect(screen.getByTestId("login-from")).toHaveTextContent(`/games/${gameId}`);
 });
 

@@ -9,9 +9,11 @@ import { SessionStatus } from "./SessionStatus";
 
 type FormError = { message: string; fields: FieldErrors };
 
-/** Same-site paths a redirect may hand over: a game room, a watched game, the leaderboard (with its query) or a profile. */
+/** Same-site paths a redirect may hand over. This list is the open-redirect guard: anchored patterns only. */
 const returnPaths = [
   /^\/games\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+  /^\/(play|games)$/,
+  /^\/history(\/import|\/(online|import)\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?(\?[A-Za-z0-9=&_-]*)?$/,
   /^\/watch\/[0-9a-f-]{36}$/,
   /^\/leaderboard(\?[A-Za-z0-9=&_-]*)?$/,
   /^\/players\/[A-Za-z0-9_]{3,24}$/,

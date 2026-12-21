@@ -131,6 +131,13 @@ describe("AuthForm submission", () => {
     ["/leaderboard?speed=rapid&page=2", "/leaderboard"],
     ["/players/grace_h", "/players/grace_h"],
     [`/games/${gameId}`, `/games/${gameId}`],
+    ["/play", "/play"],
+    ["/games", "/games"],
+    ["/history", "/history"],
+    ["/history?page=2&source=online", "/history"],
+    ["/history/import", "/history/import"],
+    [`/history/online/${gameId}`, `/history/online/${gameId}`],
+    [`/history/import/${gameId}?page=2`, `/history/import/${gameId}`],
   ])("returns to the allowed path %s after signing in", async (from, pathname) => {
     form("login", { from });
     await signIn();
@@ -138,10 +145,12 @@ describe("AuthForm submission", () => {
   });
 
   it.each([
-    "https://evil.example/", "//evil.example", "/history", "/players/a", 42,
+    "https://evil.example/", "//evil.example", "/players/a", 42,
     "/\\evil.example", "javascript:alert(1)", "/games/%2F%2Fevil.example", `/games/${gameId}/../../evil`,
     `/games/${gameId}?next=//evil.example`, "/games/D34B8367-7AB5-4E6F-B55A-613562B9C9F1", `/games/${gameId}0`,
     `/games/${gameId.slice(1)}`, `/games/${"-".repeat(36)}`, `//games/${gameId}`, ` /games/${gameId}`,
+    "//play", "/play/", "/play?next=//evil.example", "/play\n", "//history", "/history/../evil", "/history//evil.example",
+    "/history?next=//evil.example", "/history/import/evil", `/history/evil/${gameId}`, `/history/online/${gameId}0`,
   ])(
     "ignores the unsafe return path %j", async (from) => {
       form("login", { from });

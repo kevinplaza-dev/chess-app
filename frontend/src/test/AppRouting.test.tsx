@@ -65,17 +65,35 @@ it("renders no account links while the session is still being checked", async ()
 });
 
 it.each([
-  ["/history", "Sign in to view your games"],
-  ["/history/import", "Sign in to import a game"],
-  ["/history/online/33333333-3333-4333-8333-333333333333", "Sign in to view this game"],
-])("keeps member-only page %s behind a sign-in link when logged out", async (path, link) => {
+  ["/history", "Sign in or create an account to see your games."],
+  ["/history/import", "Sign in or create an account to import a game."],
+  ["/history/online/33333333-3333-4333-8333-333333333333", "Sign in or create an account to see this game."],
+])("keeps member-only page %s behind a sign-in link when logged out", async (path, lead) => {
   const fetchMock = mockServer({ signedIn: false });
   renderApp(path);
-  expect(await screen.findByRole("link", { name: link })).toHaveAttribute("href", "/login");
+  expect(await screen.findByText(lead)).toBeVisible();
+  expect(within(screen.getByRole("main")).getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
   expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/history?") || String(url).includes("/history/online"))).toBe(false);
 });
 
-it("offers a retry when the server is unreachable during session restore", async () => {
+it.each([
+  ["/play", "Rated play"], ["/games", "New game"], ["/history?page=2&source=online", "Your games"],
+])("comes back to %s after signing in from its gate", async (path, heading) => {
+  const fetchMock = mockServer({ signedIn: false });
+  renderApp(path);
+  await screen.findByRole("heading", { level: 1, name: heading });
+  await userEvent.click(within(screen.getByRole("main")).getByRole("link", { name: "Sign in" }));
+  await userEvent.type(await screen.findByLabelText(/email/i), "kevin@example.com");
+  await userEvent.type(screen.getByLabelText(/^password$/i), "a long enough passphrase");
+  await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  expect(await screen.findByRole("heading", { level: 1, name: heading })).toBeVisible();
+  expect(account().getByRole("button", { name: "Sign out" })).toBeVisible();
+  if (path.startsWith("/history")) {
+    await waitFor(() => expect(fetchMock.mock.calls.map(([url]) => String(url))).toContain(`/api/v1${path}`));
+  }
+});
+
+it("offers a retry when the session restore fails", async () => {
   let attempts = 0;
   mockServer({
     signedIn: true,
@@ -161,7 +179,8 @@ it.each([
   vi.stubGlobal("WebSocket", FakeSocket);
   const fetchMock = mockServer({ signedIn: false });
   renderApp(`/games/${gameId}`);
-  await userEvent.click(await screen.findByRole("link", { name: "Sign in to play" }));
+  await screen.findByText("Sign in or create an account to join this game.");
+  await userEvent.click(within(screen.getByRole("main")).getByRole("link", { name: "Sign in" }));
   if (switchLink) {
     await userEvent.click((where === "main" ? within(screen.getByRole("main")) : account()).getByRole("link", { name: switchLink }));
     if (submit === "Sign in") {

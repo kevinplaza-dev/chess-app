@@ -149,13 +149,13 @@ describe("lobby states", () => {
   const settle = () => act(async () => {});
   const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 
-  it("asks a signed-out visitor to sign in and still offers unrated play", () => {
+  it("asks a signed-out visitor to sign in", () => {
     auth.user = null;
     renderLobby();
     expect(screen.getByRole("heading", { name: "Rated play" })).toBeVisible();
-    expect(screen.getByRole("link", { name: "Sign in to play" })).toHaveAttribute("href", "/login");
-    expect(screen.getByRole("link", { name: "Play the computer" })).toHaveAttribute("href", "/games");
-    expect(screen.getByRole("complementary", { name: "Unrated games" })).toHaveTextContent("Both are unrated.");
+    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
+    // The unrated games need an account too, so the lead names them instead of linking to a second gate.
+    expect(screen.getByText("Sign in or create an account to play rated games, the computer or a friend.")).toBeVisible();
     expect(authorized).not.toHaveBeenCalled();
   });
 

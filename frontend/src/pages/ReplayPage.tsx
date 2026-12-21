@@ -5,6 +5,7 @@ import { replaySchema, sourceSchema, type Replay } from "../api/history";
 import { useAuth } from "../auth/AuthProvider";
 import { errorMessage } from "../auth/session";
 import { SessionStatus } from "../components/SessionStatus";
+import { SignInGate } from "../components/SignInGate";
 import { ReplayBoard } from "../components/ReplayBoard";
 
 export function ReplayPage() {
@@ -31,7 +32,7 @@ export function ReplayPage() {
   const game = loaded?.owner === user?.id && loaded?.path === path ? loaded.game : null;
   const error = failure?.owner === user?.id && failure?.path === path ? failure.message : null;
   if (status === "loading" || status === "error") return <SessionStatus />;
-  if (!user) return <section className="history-page page-width"><h1 tabIndex={-1}>Game replay</h1><Link to="/login">Sign in to view this game</Link></section>;
+  if (!user) return <SignInGate title="Game replay" lead="Sign in or create an account to see this game." from={`${path}${search}`} />;
   const back = <Link className="history-back" to={`/history${search}`}>Back to your games</Link>;
   // A loaded replay puts the link in its title row; every other state keeps it above the heading.
   return <div className="history-page replay-page page-width">

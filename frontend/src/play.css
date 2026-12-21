@@ -76,8 +76,7 @@
   .matchmaking-page { display: grid; grid-template-columns: minmax(15rem, 20rem) minmax(0, 1fr); grid-template-rows: auto auto 1fr;
     column-gap: clamp(var(--space-7), 6vw, var(--space-9)); align-items: start; }
   .matchmaking-page > h1, .matchmaking-page > .matchmaking-intro, .matchmaking-page > .play-crosslink { grid-column: 1; }
-  .matchmaking-page > .matchmaking-panel, .matchmaking-page > .button-primary { grid-column: 2; grid-row: 1 / -1; }
-  .matchmaking-page > .button-primary { justify-self: start; }
+  .matchmaking-page > .matchmaking-panel { grid-column: 2; grid-row: 1 / -1; }
   .matchmaking-page .matchmaking-panel { max-width: none; padding-top: var(--space-2); }
   .matchmaking-page .play-crosslink { margin-top: 0; }
 }

@@ -5,6 +5,7 @@ import { useAuth } from "../auth/AuthProvider";
 import { errorMessage } from "../auth/session";
 import { FilePicker } from "../components/FilePicker";
 import { SessionStatus } from "../components/SessionStatus";
+import { SignInGate } from "../components/SignInGate";
 
 const LIMIT = 65_536;
 const PLACEHOLDER = '[White "Ada"]\n[Black "Grace"]\n\n1. e4 e5 2. Nf3 Nc6 *';
@@ -12,7 +13,7 @@ const PLACEHOLDER = '[White "Ada"]\n[Black "Grace"]\n\n1. e4 e5 2. Nf3 Nc6 *';
 export function ImportPage() {
   const { user, status } = useAuth();
   if (status === "loading" || status === "error") return <SessionStatus />;
-  if (!user) return <section className="history-page page-width"><h1 tabIndex={-1}>Import a game</h1><Link to="/login">Sign in to import a game</Link></section>;
+  if (!user) return <SignInGate title="Import a game" lead="Sign in or create an account to import a game." from="/history/import" />;
   // Keyed by account: a switch unmounts the form, so a late file read or import result is dropped.
   return <ImportForm key={user.id} />;
 }

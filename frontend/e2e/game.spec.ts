@@ -58,10 +58,10 @@ test("timed room between two accounts", async ({ players }) => {
   }
 });
 
-/** Opens `room` signed out, follows "Sign in to play" and signs in through the form. */
+/** Opens `room` signed out, follows the page's Sign in link and signs in through the form. */
 async function signInFromRoom(page: Page, room: string, email: string, password: string) {
   await page.goto(room);
-  await page.getByRole("link", { name: "Sign in to play" }).click();
+  await page.getByRole("main").getByRole("link", { name: "Sign in" }).click();
   await heading(page, "Sign in").waitFor();
   await page.getByLabel("Email address").fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
@@ -88,7 +88,7 @@ test("registering from a room link returns to that room", async ({ players, newC
   const room = await createRoom(host.page, invited.account.username);
   const page = await (await newContext({ role: "newcomer" })).newPage();
   await page.goto(room);
-  await page.getByRole("link", { name: "Sign in to play" }).click();
+  await page.getByRole("main").getByRole("link", { name: "Sign in" }).click();
   await page.getByRole("main").getByRole("link", { name: "Create account" }).click();
   await heading(page, "Create account").waitFor();
   const username = `new_${randomBytes(6).toString("hex")}`;
