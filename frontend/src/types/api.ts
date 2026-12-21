@@ -12,7 +12,8 @@ const ratingSchema = z.object({
 export const userSchema = z.object({
   id: z.string().uuid(),
   username: z.string(),
-  email: z.string().email(),
+  // Shown only, never checked: the server accepts and rewrites addresses that stricter patterns refuse (a&b@…, bücher.…).
+  email: z.string(),
   avatar_key: z.string().nullable(),
   created_at: z.string().datetime({ offset: true }),
   ratings: z.array(ratingSchema),
