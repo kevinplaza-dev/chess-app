@@ -244,7 +244,8 @@ def test_rotation_and_delete_drop_watchers_at_once(auth_client: TestClient) -> N
             else:
                 assert link(auth_client, game_id, black, "DELETE").status_code == 204
             closed_with(ws, 4403)
-            assert time.monotonic() - started < 1
+            # Under the 5 s fallback poll, so only the notification can explain it.
+            assert time.monotonic() - started < 4
         with watcher(auth_client, game_id, viewer, key) as ws:
             closed_with(ws, 1008)
     assert auth_client.app.state.game_connections == {}

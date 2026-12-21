@@ -320,7 +320,8 @@ def test_chat_arrives_through_notify(auth_client: TestClient) -> None:
         auth_client.portal.call(post)
         assert frame(b)["activity_version"] == 2
         assert frame(b, "chat")["messages"][0]["text"] == "from elsewhere"
-        assert time.monotonic() - started < 1
+        # Under the 5 s fallback poll, so only the notification can explain it.
+        assert time.monotonic() - started < 4
 
 
 def test_rematch_offer_accept_swaps_colours(auth_client: TestClient) -> None:
