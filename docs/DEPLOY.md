@@ -1,7 +1,8 @@
-# Deploy Chess Room on Render
+# Deploy Chess Room on Render (paid, two services)
 
-Nothing has been deployed. This guide and [`render.yaml`](../render.yaml)
-are written and checked on paper only; every step that needs a real deploy
+The live site does **not** use this layout; it runs on the free one in
+[DEPLOY_FREE.md](DEPLOY_FREE.md). This layout has never been applied. This
+guide and [`render.yaml`](../render.yaml) are written and checked on paper only; every step that needs a real deploy
 is marked **UNCONFIRMED**. Applying the Blueprint creates one **paid**
 service. Settings are listed in [ENVIRONMENT.md](ENVIRONMENT.md).
 
@@ -243,8 +244,10 @@ can rate-limit everyone. See "Behind Render" in
 [SECURITY.md](../SECURITY.md).
 
 The header layout below comes from a Render founder's comment, a
-third-party write-up and Cloudflare's docs, not from Render's docs. It is
-**UNCONFIRMED**. Check it before trusting anything.
+third-party write-up and Cloudflare's docs, not from Render's docs. The free
+site showed the same client and Cloudflare part ([DEPLOY_FREE.md](DEPLOY_FREE.md#trusted-proxies)),
+but this layout has one more hop and is **UNCONFIRMED**. Check it before
+trusting anything.
 
 1. Note your public IP:
 
@@ -394,12 +397,9 @@ For a portfolio link that must outlive a month, change one line in
 
 Render's docs do not say whether a free database keeps its data when
 upgraded (**UNCONFIRMED**). Take a dump first:
-
-1. `chess-db` is private (`ipAllowList: []`). In `chess-db` > **Info** >
-   access control, add your IP temporarily.
-2. On the Mac: `brew install libpq`, then
-   `"$(brew --prefix libpq)/bin/pg_dump" "<External Database URL>" > chess.sql`.
-3. Remove your IP from the list again.
+follow part 1 of [Before the database expires](DEPLOY_FREE.md#before-the-database-expires)
+(suspend `chess-api` instead of `chess-room`), which also tests that the dump
+restores.
 
 ## Stop paying
 

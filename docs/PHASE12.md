@@ -455,8 +455,6 @@ cd ..
    the avatar request. Expect `image/webp`, `immutable`, `nosniff` and the
    sandbox CSP.
 
-The smokes create real accounts and games in your development database.
-
 ## Checks
 
 <!-- RESULTS -->

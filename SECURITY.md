@@ -1,6 +1,7 @@
 # Security
 
-Chess Room is a portfolio project, not a production service.
+Chess Room is a portfolio project, not a production service. The live site,
+<https://chess-room-vudp.onrender.com>, runs on a free server. Please do not load-test it.
 
 If you find a vulnerability, please report it privately through
 [GitHub security advisories](https://github.com/kevinplaza-dev/chess-app/security/advisories/new)
@@ -90,8 +91,9 @@ Per-address limits use `client_address()` in
   not the bridge network: a network would also trust every other container
   and the bridge gateway, which is where a host-published API port arrives
   from.
-- **Behind Render (unverified).** The intended chain is visitor, Cloudflare,
-  Render's load balancer, nginx, then the API as a private service.
+- **Behind Render, paid two-service layout (unverified, never deployed).** The
+  intended chain is visitor, Cloudflare, Render's load balancer, nginx, then
+  the API as a private service.
   Render's docs do not describe the header layout or address ranges; the
   layout used here comes from public reports and has not been checked on a
   real deploy. Private addresses change between deploys, so an exact nginx
@@ -104,6 +106,15 @@ Per-address limits use `client_address()` in
   checks the chain with a forged `X-Forwarded-For` before the value is set;
   until someone runs that check on a real deploy, the layout stays
   unconfirmed.
+- **Behind Render, live site (checked).** The free layout runs nginx and the
+  API in one container. On 20 Dec 2026 a request with a forged
+  `X-Forwarded-For` showed the chain: the forged value, the real client, a
+  Cloudflare address, a `10.x.x.x` address. nginx's peer and the API's peer are
+  both `127.0.0.1`. `TRUSTED_PROXY_IPS` is therefore set to `127.0.0.1`,
+  `10.0.0.0/8` and Cloudflare's ranges in
+  [`deploy/render-free/render.yaml`](deploy/render-free/render.yaml); the API
+  then keyed on the real client and ignored the forged value
+  ([details](docs/DEPLOY_FREE.md#trusted-proxies)).
 - **IPv6.** An IPv6 client counts as its /64, so rotating addresses inside
   one allocation does not reset a limit. An IPv4-mapped IPv6 address counts
   as the IPv4 address.
@@ -112,9 +123,10 @@ Per-address limits use `client_address()` in
 
 ## Rate limits
 
-Until `TRUSTED_PROXY_IPS` is set (see Known limits), every limit keyed by
-address below, and the unauthenticated socket cap, is one budget shared by
-the whole site, not a limit per visitor.
+The live site sets `TRUSTED_PROXY_IPS`, so a limit keyed by address counts per
+visitor. In a deployment behind a proxy that leaves it empty, every such limit
+below, and the unauthenticated socket cap, is one budget shared by the whole
+site (see Known limits).
 
 Limits are stored in PostgreSQL (`auth_throttles`), keyed by an HMAC of the
 bucket and identifier, and use a fixed window. A refusal is 429 with
@@ -326,13 +338,12 @@ as untrusted input (see [`docs/PHASE12.md`](docs/PHASE12.md) for details):
 
 ## Known limits
 
-- **Proxy hops on Render are unverified.** Until a real deploy confirms
-  which proxy addresses sit in front of the API and `TRUSTED_PROXY_IPS` is
-  set, every per-address limit is a site-wide budget. Then 10 wrong
-  guesses by anyone lock an email out of new sign-ins for up to 5 minutes,
+- **An empty `TRUSTED_PROXY_IPS` behind a proxy.** The live site sets it. In a
+  deployment that does not, every per-address limit is a site-wide
+  budget. Then 10 wrong guesses by anyone lock an email out of new sign-ins for up to 5 minutes,
   and 30 sign-in attempts a minute by anyone block every sign-in on the
   site (both reproduced in Phase 15).
-- **Socket opens are one site-wide budget until then.** While
+- **Socket opens are then one site-wide budget too.** While
   `TRUSTED_PROXY_IPS=[]`, every socket open comes from nginx's address, so
   the whole site gets 60 game and watch socket opens per minute and 8
   unauthenticated handshakes at once (checked locally through nginx:
@@ -381,12 +392,13 @@ as untrusted input (see [`docs/PHASE12.md`](docs/PHASE12.md) for details):
 - **One signing key.** `JWT_SECRET` signs access and refresh tokens and
   has no key ID, so rotating it signs everyone out.
 - **Logins share the bcrypt slots.** Every login and sign-up runs bcrypt in
-  one of 4 slots per API process (`backend/app/services/security.py:49`).
-  One check at 12 rounds takes about 0.3 s, so a process handles about 14 a
-  second. Once `TRUSTED_PROXY_IPS` is set, about 30 addresses at the allowed
-  30 logins a minute (fewer if each sends its fixed window's budget at once)
-  can queue real logins past the client's 10 s timeout. Design decision, not
-  fixed.
+  a small fixed number of slots per API process
+  (`backend/app/services/security.py`). One check at 12 rounds takes about
+  0.3 s of a full CPU core, but about 3 s on the live site's tenth of a CPU
+  (measured locally with that limit). There, a handful of sign-ins at the same
+  moment is enough to push some past the client's 10 s timeout, and one address
+  can send that many within its limit. Design decision: weaker hashes would be
+  worse.
 - **Sign-up reveals taken names.** `POST /auth/register` answers 409 for a
   taken email or username, so it shows that an account exists. Accepted
   product choice; the register rate limit bounds how fast anyone can probe.

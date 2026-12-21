@@ -5,11 +5,13 @@
 
 **A real-time multiplayer chess web app built with React, TypeScript, Python, FastAPI and PostgreSQL.**
 
+**Play it: <https://chess-room-vudp.onrender.com>.** It runs on a free server that sleeps when nobody is using it, so the first page can take about a minute to load.
+
 Chess Room is a portfolio project for playing chess with other people in the browser. It has its own **chess engine written in Python (no `python-chess`)**, accounts, persistent online games with server-side clocks, rated matchmaking, a computer opponent built on its own minimax search, public profiles and a leaderboard.
 
 ![A rated 10+0 game in the Classic theme, seen by White after 1.e4 e5 2.Nf3 Nc6 3.Bc4 Bc5 4.c3 Nf6: the d2 pawn is selected with its two legal moves marked, Black's last move is highlighted, and the page shows both players' avatars, clocks and ratings, Offer draw and Resign buttons, the move list and a short chat exchange](docs/images/game-classic.png)
 
-> **Status:** All 16 phases and a final engineering review are complete; see [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md) and [`docs/FINAL_REVIEW.md`](docs/FINAL_REVIEW.md). **Not deployed.** The Render deployment guide ([`docs/DEPLOY.md`](docs/DEPLOY.md)) and [`render.yaml`](render.yaml) are ready, but applying them creates one paid service ($7/month), so they have not been applied yet.
+> **Status:** All 16 phases and a final engineering review are complete; see [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md) and [`docs/FINAL_REVIEW.md`](docs/FINAL_REVIEW.md). The live site runs on Render's free plan ([`docs/DEPLOY_FREE.md`](docs/DEPLOY_FREE.md)).
 
 ## Screenshots
 
@@ -33,13 +35,13 @@ All screenshots come from the app running locally, with fictional players and ga
 
 ## Features
 
-- **Own chess engine:** Legal move generation, check and checkmate, castling, en passant, promotion, stalemate, repetition, move-count draws and insufficient material. Perft tests check node counts against published values: depths 0 to 3 in every test run, and deeper trees, including 4,865,609 at depth 5 from the start position, in the weekly and `--runslow` runs.
+- **Own chess engine:** Legal move generation, check and checkmate, castling, en passant, promotion, stalemate, repetition, move-count draws and insufficient material. Perft tests check node counts against published values: depths 0 to 3 in every test run, 4,865,609 nodes at depth 5 from the start position on every pull request, and the other deep trees weekly.
 - **Interactive board:** Click, drag or use the keyboard (arrow keys and Enter); legal destinations are marked; promotion picker; local practice at `/practice`.
 - **Accounts and sessions:** Registration, login, logout and session restore; bcrypt password hashes; a short-lived access token in memory and a rotating `HttpOnly` refresh cookie.
 - **Online multiplayer:** Private rooms and rated matchmaking. Moves travel over authenticated WebSockets, are versioned and persisted, and survive a reconnect or reload.
 - **Timed games:** Bullet, blitz and rapid with server-side clocks (PostgreSQL time), increments and timeout adjudication. In rated games, a player who leaves for 60 seconds while the opponent stays loses.
 - **Rated matchmaking and Elo:** A PostgreSQL-backed queue pairs players on the same time control within a widening rating window. Separate bullet, blitz and rapid ratings are settled in one transaction with the result.
-- **Computer opponent:** Minimax with alpha-beta pruning and iterative deepening at three levels; Hard also plays out captures (quiescence) and remembers positions it has already searched. Games are private, untimed and unrated. The search runs in a separate, low-priority worker process with a 15-second timeout, so it does not run on the API's event loop.
+- **Computer opponent:** Minimax with alpha-beta pruning and iterative deepening at three levels; Hard also plays out captures (quiescence) and remembers positions it has already searched. Games are private, untimed and unrated. The search runs in a separate, low-priority worker process with a timeout, so it does not run on the API's event loop.
 - **Social play:** In-game chat with a basic word filter, draw offers, two-step resignation, rematch with colours swapped, opponent online status, and spectators who follow a game through a secret watch link.
 - **Leaderboard:** Paginated rankings per speed with tied ranks, provisional marks under five games, and a "Show my row" shortcut.
 - **Public profiles:** Ratings, peak and rank per speed, a rating history chart with a text summary, and the last ten rated games. Profiles do not show email addresses or private games.
@@ -60,7 +62,7 @@ Each number below links to the record that holds the command and its output.
 | Computer opponent | Easy and Medium reply within 0.1 s and 0.45 s, usually at full depth (Medium can stop on time); Hard stops at 1.5 s, also on the first search, because the worker process starts with the API. Before that change, a move in another game was delivered in 28.8 to 52.7 ms during a Hard search on 4 unthrottled cores; with the API limited to 0.5 CPU (local `docker --cpus` test) warm runs took 25 to 144 ms and the first 188 to 248 ms | [`docs/perf/ENGINE_AI.md`](docs/perf/ENGINE_AI.md) |
 | Database queries | Each action runs a fixed number of SQL statements whatever the length of the game or the size of the tables (no N+1; per-move work grows with the sockets in the room, by design); query plans checked with `EXPLAIN ANALYZE` on 6,040 seeded games | [`docs/perf/DATABASE_WEBSOCKET.md`](docs/perf/DATABASE_WEBSOCKET.md) |
 | Game-room rendering | A clock tick re-renders only the clock (0.27 ms with 4x CPU throttling); the largest React commit in an 82-ply game was 22.8 ms | [`docs/perf/FRONTEND_RENDERS.md`](docs/perf/FRONTEND_RENDERS.md) |
-| Engine correctness | Perft depth 5 from the start position must equal 4,865,609 nodes (a slow case, run weekly and with `--runslow`) | [`backend/engine_tests/test_perft.py`](backend/engine_tests/test_perft.py) |
+| Engine correctness | Perft depth 5 from the start position must equal 4,865,609 nodes (run on every pull request) | [`backend/engine_tests/test_perft.py`](backend/engine_tests/test_perft.py) |
 
 Timings come from one shared container and are indicative; byte counts are exact. The latest verified test counts and the commands that produced them are in [`docs/FINAL_REVIEW.md`](docs/FINAL_REVIEW.md).
 
@@ -74,16 +76,16 @@ Timings come from one shared container and are indicative; byte counts are exact
 | Authentication | JWT access tokens, rotating refresh cookie, bcrypt |
 | Chess logic | Own Python engine; no third-party chess-rules library |
 | Testing | pytest, Vitest, React Testing Library, Playwright, perft, Ruff, mypy |
-| Running it | Docker Compose locally; nginx production image; Render Blueprint (not applied) |
+| Running it | Docker Compose locally; one nginx + API container on Render's free plan |
 
 ## Architecture
 
-One FastAPI process serves the REST API, two WebSocket endpoints (players and spectators), two background tasks (the clock sweep and a PostgreSQL `LISTEN` connection), and a computer-player process pool that starts on the first computer move. PostgreSQL holds all state, including rate-limit counters, and its `NOTIFY` wakes the sockets of every process subscribed to a game. There is no Redis or separate queue.
+One FastAPI process serves the REST API, two WebSocket endpoints (players and spectators), two background tasks (the clock sweep and a PostgreSQL `LISTEN` connection), and one computer-player worker process that starts with the API. PostgreSQL holds all state, including rate-limit counters, and its `NOTIFY` wakes the sockets of every process subscribed to a game. There is no Redis or separate queue.
 
 ```mermaid
 flowchart LR
     browser["Browser: React SPA"] -->|"HTTPS / WSS, same origin"| front["nginx (production) or Vite (development)"]
-    front -->|"/api/ and WebSockets"| api["FastAPI: REST, game and watch sockets, clock sweep, computer worker pool"]
+    front -->|"/api/ and WebSockets"| api["FastAPI: REST, game and watch sockets, clock sweep, computer worker"]
     api -->|"SQL, row locks, pg_notify"| pg[("PostgreSQL 17")]
     pg -.->|"NOTIFY chess_games"| api
 ```
@@ -98,9 +100,10 @@ flowchart LR
 - Python 3, for the local configuration helper
 - Node.js 22.12 or later, only for the Playwright browser tests (CI and the frontend image use Node 24)
 
-From the project root (the folder containing `compose.yaml`):
-
 ```bash
+git clone https://github.com/kevinplaza-dev/chess-app.git
+cd chess-app
+
 # 1. Create .env from .env.example and fill JWT_SECRET with a random 64-character key.
 #    Never overwrites a value that is already set.
 python3 scripts/configure_env.py
@@ -133,7 +136,9 @@ Every setting, its default and where it is set is listed in [`docs/ENVIRONMENT.m
 
 ## Deployment
 
-[`docs/DEPLOY.md`](docs/DEPLOY.md) is a step-by-step guide for Render using [`render.yaml`](render.yaml): a free nginx web service, a free PostgreSQL database and a paid private API service ($7/month per Render's pricing page, accessed 2026-12-20). It covers the secrets to set, `APP_ENV=production`, how to confirm the proxy chain before setting `TRUSTED_PROXY_IPS`, how nginx follows API redeploys (it re-resolves the API's private name every 10 seconds), and that the free database expires after 30 days. Nothing has been deployed; steps that need a real deploy are marked UNCONFIRMED in the guide.
+The live site is one free Render web service, with nginx and the API in the same container, plus a free PostgreSQL database. [`docs/DEPLOY_FREE.md`](docs/DEPLOY_FREE.md) covers creating it, the settings, the free plan's limits, and moving the data before the database expires after 30 days.
+
+[`docs/DEPLOY.md`](docs/DEPLOY.md) and [`render.yaml`](render.yaml) describe a larger layout with a private API service ($7/month per Render's pricing page, accessed 2026-12-20). It has not been applied.
 
 ## Tests and quality checks
 
@@ -164,7 +169,7 @@ docker compose -p chess-e2e -f compose.e2e.yaml down -v
 
 The tests refuse a non-loopback `E2E_BASE_URL` (default `http://127.0.0.1:5180`). Set `E2E_SCREENSHOTS=1` to save review screenshots under `frontend/test-results/`, and `APPEARANCE` to a saved appearance JSON to run the contrast tests in one theme, for example (from `frontend/`) `APPEARANCE='{"theme":"gilded","pieces":"classic","effects":true}' npx playwright test history-contrast` (see [`docs/THEMES.md`](docs/THEMES.md)). The full local gate, including the network and delivery smokes, is step 6 of [`docs/DOCKER_MAC.md`](docs/DOCKER_MAC.md). The smokes also refuse a non-loopback API or origin URL unless `SMOKE_ALLOW_REMOTE=1`.
 
-**CI** runs the backend tests (pytest with engine/perft and PostgreSQL integration tests), Ruff, mypy, an Alembic check and the `scripts/` helper tests, plus the frontend type check, Vitest suite, production build, bundle-size budget and documentation link check, on every push to `main`, every pull request, manual runs and a weekly run. A third job starts the e2e stack and runs the Playwright tests in `frontend/e2e/` and the network smokes in `backend/scripts/`. The 100 ms delivery smoke stays a local step because shared runners are too noisy. Deep perft trees run only in the weekly and manual runs. A separate security workflow audits the Python and npm dependencies and scans the git history for secrets. Exact commands, counts and measurements for each phase are in the phase records.
+**CI** runs the backend tests (pytest with engine/perft and PostgreSQL integration tests), Ruff, mypy, an Alembic check and the `scripts/` helper tests, plus the frontend type check, Vitest suite, production build, bundle-size budget and documentation link check, on every push to `main`, every pull request, manual runs and a weekly run. A third job starts the e2e stack and runs the Playwright tests in `frontend/e2e/` and the network smokes in `backend/scripts/`. A fourth job builds the production images, including the one the live site runs, and checks that it never shows a page before the API answers. The 100 ms delivery smoke stays a local step because shared runners are too noisy. The deep perft trees beyond start position depth 5 run only in the weekly and manual runs. A separate security workflow audits the Python and npm dependencies and scans the git history for secrets. Exact commands, counts and measurements for each phase are in the phase records.
 
 ## Repository layout
 
@@ -185,19 +190,20 @@ chess-app/
 │   ├── src/pages/         # Practice, matchmaking, game, auth, leaderboard, profile
 │   ├── src/test/          # UI and client tests (Vitest)
 │   └── e2e/               # Browser tests (Playwright) for the e2e stack
-├── scripts/               # Environment setup, config tests, nginx redeploy check
+├── scripts/               # Environment setup, config tests, production image checks
 ├── docs/                  # Architecture, deployment, settings, phase records, images
 ├── .github/workflows/     # CI, browser tests, dependency and secret scans
+├── deploy/render-free/    # Image and Blueprint of the live site (Render free plan)
 ├── compose.yaml           # Development and test services
 ├── compose.e2e.yaml       # Disposable e2e stack for browser tests and network smokes
-├── render.yaml            # Render Blueprint (not applied)
+├── render.yaml            # Blueprint for the paid two-service layout (not used)
 └── .env.example           # Example configuration (safe to commit)
 ```
 
 ## Current limitations
 
-- Not deployed. The Render proxy chain, cold starts and delivery times on Render are unconfirmed until a real deploy ([`docs/DEPLOY.md`](docs/DEPLOY.md#still-unconfirmed-until-a-real-deploy)).
-- Until a deployment sets `TRUSTED_PROXY_IPS`, per-address rate limits act as one site-wide budget. Login lockout across many addresses and private-room spam against another account are documented limits with proposals, not fixes ([`SECURITY.md`](SECURITY.md#known-limits), [`docs/PHASE15.md`](docs/PHASE15.md#abuse-measurements)).
+- The live site sleeps when idle, runs on about a tenth of a CPU, has no database backups, and its free database expires every 30 days ([`docs/DEPLOY_FREE.md`](docs/DEPLOY_FREE.md#before-the-database-expires)). A deploy or a sleep drops live games' connections.
+- Login lockout across many addresses and private-room spam against another account are documented limits with proposals, not fixes ([`SECURITY.md`](SECURITY.md#known-limits), [`docs/PHASE15.md`](docs/PHASE15.md#abuse-measurements)).
 - PGN import keeps one main line; comments and variations are dropped, and size limits apply.
 - Matchmaking favours correctness over high queue throughput.
 - Each spectator adds about 3 to 9.5 ms of server work to every move in its game (measured with 4, 16 and 48 spectators); rooms with more than a few spectators can push move delivery past 100 ms on a busy host ([`docs/perf/DATABASE_WEBSOCKET.md`](docs/perf/DATABASE_WEBSOCKET.md#spectator-fan-out-found-and-partly-fixed)).
@@ -215,7 +221,8 @@ The assistants' working notes (`AGENTS.md`, `docs/CODEX_HANDOFF.md`) are kept ou
 **Start here**
 
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — components, a move end to end, authentication, production layout
-- [`docs/DEPLOY.md`](docs/DEPLOY.md) — Render deployment guide (not yet applied) and costs
+- [`docs/DEPLOY_FREE.md`](docs/DEPLOY_FREE.md) — how the live site is deployed, and what to do before its database expires
+- [`docs/DEPLOY.md`](docs/DEPLOY.md) — the paid two-service layout on Render (not used) and its costs
 - [`docs/ENVIRONMENT.md`](docs/ENVIRONMENT.md) — every setting, its default and where it is set
 - [`SECURITY.md`](SECURITY.md) — reporting a vulnerability, the protections in place and known limits
 - [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) — piece art, font and icon credits; the build also ships `licenses/THIRD_PARTY_LICENSES.txt`

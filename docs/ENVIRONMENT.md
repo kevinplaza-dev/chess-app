@@ -3,7 +3,7 @@
 Every setting the app reads, where it is set, and what each environment
 expects. The API settings come from `backend/app/config.py` (`Settings`);
 this table lists every field there. Deployment steps are in
-[DEPLOY.md](DEPLOY.md).
+[DEPLOY_FREE.md](DEPLOY_FREE.md) (the live site) and [DEPLOY.md](DEPLOY.md) (the paid layout).
 
 ## How the API reads settings
 
@@ -33,7 +33,9 @@ this table lists every field there. Deployment steps are in
 "Set in" lists where the repo sets the variable: `.env` (from
 `.env.example`), `compose` (`compose.yaml`), `e2e` (`compose.e2e.yaml`),
 `CI` (`.github/workflows/ci.yml`), `image` (`backend/Dockerfile`),
-`render` (`render.yaml`).
+`render` (`render.yaml`, the paid layout). The live site's Blueprint, `deploy/render-free/render.yaml`,
+sets `DATABASE_URL`, `JWT_SECRET`, `CORS_ORIGINS` and `TRUSTED_PROXY_IPS` the same way, except that the
+last one has its real value in the file; its image sets `APP_ENV=production`.
 
 | Variable | Default | Rules | What it does | Set in |
 | --- | --- | --- | --- | --- |
@@ -59,7 +61,7 @@ this table lists every field there. Deployment steps are in
 
 | Variable | Default | Where | What it does |
 | --- | --- | --- | --- |
-| `PORT` | `8000` (`${PORT:-8000}` in the Dockerfile `CMD`) | render sets `8000` on `chess-api` | Port uvicorn binds. Compose's port mapping and health check assume 8000, so do not set it in `.env` |
+| `PORT` | `8000` (`${PORT:-8000}` in the Dockerfile `CMD`) | render sets `8000` on `chess-api` | Port uvicorn binds (in the free image uvicorn is fixed to `127.0.0.1:8000` and `PORT` is nginx's). Compose's port mapping and health check assume 8000, so do not set it in `.env` |
 | `UVICORN_RELOAD` | unset | compose `api` (`true`) | Development auto-reload through uvicorn's own env var |
 | `PYTHONDONTWRITEBYTECODE`, `PYTHONUNBUFFERED`, `PIP_NO_CACHE_DIR` | `1` | image | Image hygiene; not app settings |
 
