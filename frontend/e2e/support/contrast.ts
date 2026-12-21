@@ -47,6 +47,8 @@ async function measure({ png, rules }: { png: string; rules: Rules }): Promise<C
     const rect = el.getBoundingClientRect();
     // Ignore collapsed details and visually hidden labels.
     if (!el.checkVisibility({ visibilityProperty: true }) || rect.width < 2 || rect.height < 2) continue;
+    // The file picker's real input is transparent over its button; the button (the input's label) is measured instead.
+    if (el.matches(".file-picker-input")) continue;
     const s = getComputedStyle(el);
     const x = rect.left + scrollX;
     const y = rect.top + scrollY + rect.height / 2;
@@ -98,13 +100,16 @@ async function measure({ png, rules }: { png: string; rules: Rules }): Promise<C
     }
     if (square) check("coordinate", s.color, 4.5);
     else if (el.matches("svg")) check("icon", s.color, 3);
-    else if (el.matches("input[type=file]")) {
-      const file = getComputedStyle(el, "::file-selector-button");
-      const edge = x + parseFloat(s.borderLeftWidth) + parseFloat(s.paddingLeft) + parseFloat(file.marginLeft);
-      check("file text", file.color, 4.5, edge + parseFloat(file.borderLeftWidth) + 3);
-      check("filename", s.color, 4.5, x + rect.width - parseFloat(s.borderRightWidth) - 2);
-      border("file border", file.borderLeftColor, edge);
-    } else if (el.matches(".avatar")) check("avatar letter", s.color, 4.5);
+    else if (el.matches(".file-picker-control > label")) {
+      check("file text", s.color, 4.5);
+      border("file border", s.borderLeftColor);
+      if (el.previousElementSibling?.matches(":focus-visible")) {
+        // Keyboard focus is on the input; its ring is drawn on this button.
+        if (s.outlineStyle === "none" || !parseFloat(s.outlineWidth)) throw Error("Missing keyboard outline on the file picker");
+        check("focus", s.outlineColor, 3, x - parseFloat(s.outlineOffset) - parseFloat(s.outlineWidth) - 1);
+      }
+    } else if (el.matches(".file-picker-name")) check("filename", s.color, 4.5);
+    else if (el.matches(".avatar")) check("avatar letter", s.color, 4.5);
     else check(large ? "heading" : "text", s.color, large ? 3 : 4.5);
 
     if (el.matches("select, textarea")) border("field border", s.borderLeftColor);

@@ -26,7 +26,7 @@ it("shows a focused not-found page for unknown addresses with a way back", async
 it("restores a signed-in session on load and shows the member navigation", async () => {
   mockServer({ signedIn: true });
   renderApp("/");
-  expect(await screen.findByRole("heading", { name: "Welcome, kevin" })).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "kevin", level: 1 })).toBeVisible();
   expect(document.title).toBe("Home | Chess Room");
   expect(nav().getByRole("link", { name: "History" })).toHaveAttribute("href", "/history");
   expect(account().getByRole("link", { name: "@kevin" })).toHaveAttribute("href", "/players/kevin");
@@ -85,7 +85,7 @@ it("offers a retry when the server is unreachable during session restore", async
   expect(await screen.findByRole("alert")).toHaveTextContent("Could not reach the server.");
   expect(document.title).toBe("Chess Room");
   await userEvent.click(screen.getByRole("button", { name: "Try again" }));
-  expect(await screen.findByRole("heading", { name: "Welcome, kevin" })).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "kevin", level: 1 })).toBeVisible();
 });
 
 it("treats a 5xx refresh failure as a session error rather than signing out", async () => {
@@ -98,18 +98,18 @@ it("treats a 5xx refresh failure as a session error rather than signing out", as
 it("keeps the user signed in and explains why when signing out fails", async () => {
   mockServer({ signedIn: true, extra: path => path.endsWith("/logout") ? json({ detail: "Sign-out failed. Try again." }, 500) : undefined });
   renderApp("/");
-  await screen.findByRole("heading", { name: "Welcome, kevin" });
+  await screen.findByRole("heading", { name: "kevin", level: 1 });
   await userEvent.click(account().getByRole("button", { name: "Sign out" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Sign-out failed. Try again.");
   expect(account().getByRole("button", { name: "Sign out" })).toBeEnabled();
-  expect(screen.getByRole("heading", { name: "Welcome, kevin" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "kevin", level: 1 })).toBeVisible();
 });
 
 it("disables the sign-out button while the request is pending", async () => {
   const logout = deferred<Response>();
   mockServer({ signedIn: true, extra: path => path.endsWith("/logout") ? logout.promise : undefined });
   renderApp("/");
-  await screen.findByRole("heading", { name: "Welcome, kevin" });
+  await screen.findByRole("heading", { name: "kevin", level: 1 });
   await userEvent.click(account().getByRole("button", { name: "Sign out" }));
   expect(account().getByRole("button", { name: "Signing out…" })).toBeDisabled();
   logout.resolve(json({ message: "Signed out" }));
@@ -130,6 +130,16 @@ it.each([
   const leaderboard = nav().getByRole("link", { name: "Leaderboard" });
   if (path === "/leaderboard") expect(leaderboard).toHaveAttribute("aria-current", "page");
   else expect(leaderboard).not.toHaveAttribute("aria-current");
+});
+
+it.each([
+  ["/play", true], ["/games", true], ["/games/123e4567-e89b-42d3-a456-426614174000", true], ["/practice", false],
+])("marks Play as current on %s: %s", async (path, current) => {
+  mockServer({ signedIn: false, extra: url => url.includes("/board/position") || url.includes("/games") ? new Promise<Response>(() => { /* pending */ }) : undefined });
+  renderApp(path);
+  const play = nav().getByRole("link", { name: "Play" });
+  await waitFor(() => expect(play.getAttribute("aria-current")).toBe(current ? "page" : null));
+  expect(play).toHaveAttribute("href", "/play");
 });
 
 it("provides a skip link to the main content", async () => {

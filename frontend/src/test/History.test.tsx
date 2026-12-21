@@ -173,6 +173,7 @@ it("reads an uploaded PGN file into the editor", async () => {
   Object.defineProperty(file, "text", { value: async () => "1. e4 *" });
   await userEvent.upload(screen.getByLabelText("Choose a PGN file"), file);
   expect(await screen.findByDisplayValue("1. e4 *")).toBeVisible();
+  expect(screen.getByText("game.pgn")).toBeVisible();
 });
 
 it("rejects oversized files and focuses server validation errors", async () => {
@@ -181,6 +182,7 @@ it("rejects oversized files and focuses server validation errors", async () => {
   const file = new File(["a".repeat(65537)], "large.pgn", { type: "text/plain" });
   await userEvent.upload(screen.getByLabelText("Choose a PGN file"), file);
   expect(screen.getByRole("alert")).toHaveTextContent("64 KiB");
+  expect(screen.queryByText("large.pgn")).toBeNull();
   fireEvent.change(screen.getByLabelText("Or paste PGN"), { target: { value: "1. e4 e5 2. e4 *" } });
   await userEvent.click(screen.getByRole("button", { name: "Import and replay" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("ply 3");

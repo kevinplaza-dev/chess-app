@@ -53,7 +53,7 @@ export function HomePage() {
   const theme = themes.find((entry) => entry.id === appearance.theme) ?? themes[0];
   return <section className="account-page page-width">
     <header className="account-heading">
-      <h1 tabIndex={-1}>Welcome, {user.username}</h1>
+      <h1 tabIndex={-1}>{user.username}</h1>
       <p>Member since {monthYear(user.created_at)}</p>
       <div className="hero-actions account-actions">
         <Link className="button-primary" to="/play">Find a rated game</Link>
@@ -68,17 +68,20 @@ export function HomePage() {
           {speeds.map(({ name, label, icon: Icon }) => {
             const rating = user.ratings.find((entry) => entry.speed === name);
             const games = rating ? rating.wins + rating.losses + rating.draws : 0;
+            // As on the profile: before the first rated game the stored 1200 is only a starting point, so no number.
             return <article className="rating-row" key={name} aria-label={`${label} rating`}>
               <Icon className="rating-icon" size={24} aria-hidden="true" />
               <div className="rating-name">
                 <h3>{label}</h3>
-                <span>{games === 0 ? "Starting rating" : plural(games, "rated game")}</span>
+                <span>{rating && games > 0 ? plural(games, "rated game") : "No rated games yet"}</span>
               </div>
-              {rating && games > 0 && <p className="rating-record">
-                <span aria-hidden="true">+{rating.wins} −{rating.losses} ={rating.draws}</span>
-                <span className="visually-hidden">{plural(rating.wins, "win")}, {plural(rating.losses, "loss", "losses")}, {plural(rating.draws, "draw")}</span>
-              </p>}
-              <strong className="rating-value">{rating?.rating ?? "No rating"}</strong>
+              {rating && games > 0 && <>
+                <p className="rating-record">
+                  <span aria-hidden="true">+{rating.wins} −{rating.losses} ={rating.draws}</span>
+                  <span className="visually-hidden">{plural(rating.wins, "win")}, {plural(rating.losses, "loss", "losses")}, {plural(rating.draws, "draw")}</span>
+                </p>
+                <strong className="rating-value">{rating.rating}</strong>
+              </>}
             </article>;
           })}
         </div>

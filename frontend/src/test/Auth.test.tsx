@@ -14,8 +14,8 @@ it("registers an account and renders the authenticated dashboard", async () => {
   await user.type(screen.getByLabelText("Email address"), "kevin@example.com");
   await user.type(screen.getByLabelText("Password"), "a safe passphrase");
   await user.click(screen.getByRole("button", { name: "Create account" }));
-  expect(await screen.findByRole("heading", { name: "Welcome, kevin" })).toBeInTheDocument();
-  expect(screen.getAllByText("1200")).toHaveLength(3);
+  expect(await screen.findByRole("heading", { name: "kevin", level: 1 })).toBeInTheDocument();
+  expect(screen.getAllByText("No rated games yet")).toHaveLength(3);
   const registration = fetchMock.mock.calls.find(([path]) => String(path).endsWith("/register"));
   expect(registration?.[1]?.credentials).toBe("same-origin");
   expect(new Headers(registration?.[1]?.headers).get("X-CSRF-Token")).toBe("test-csrf");
@@ -66,7 +66,7 @@ it("signs out through the server and returns to the public homepage", async () =
   await user.type(screen.getByLabelText("Password"), "a safe passphrase");
   await user.click(screen.getByRole("button", { name: "Sign in" }));
   await user.click(await screen.findByRole("button", { name: "Sign out" }));
-  await waitFor(() => expect(screen.queryByText("Welcome, kevin")).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.queryByRole("heading", { level: 1, name: "kevin" })).not.toBeInTheDocument());
   expect(screen.getByRole("heading", { name: "Find a game at your rating" })).toBeInTheDocument();
 });
 
@@ -112,7 +112,7 @@ it("disables the form while a login is pending", async () => {
   expect(screen.getByLabelText("Password")).toBeDisabled();
   expect(screen.getByRole("button", { name: "Show password" })).toBeDisabled();
   delayed.resolve(json(authResult));
-  expect(await screen.findByRole("heading", { name: "Welcome, kevin" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "kevin", level: 1 })).toBeInTheDocument();
 });
 
 it("moves focus to the heading after keyboard navigation between auth pages", async () => {

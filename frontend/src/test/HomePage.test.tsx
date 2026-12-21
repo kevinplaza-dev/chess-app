@@ -43,11 +43,19 @@ it("summarises each speed, including unrated and single-game speeds", () => {
   expect(within(blitz).getByText("2 wins, 0 losses, 1 draw")).toBeInTheDocument();
   expect(within(bullet).getByText("0 wins, 1 loss, 0 draws")).toBeInTheDocument();
   const rapid = screen.getByRole("article", { name: "Rapid rating" });
-  expect(within(rapid).getByText("No rating")).toBeVisible();
-  expect(within(rapid).getByText("Starting rating")).toBeVisible();
+  expect(within(rapid).getByText("No rated games yet")).toBeVisible();
+  expect(within(rapid).queryByText(/\d{3,4}/)).toBeNull();
   expect(screen.getByRole("link", { name: "Find a rated game" })).toHaveAttribute("href", "/play");
   expect(screen.getByRole("link", { name: "Play the computer" })).toHaveAttribute("href", "/games");
   expect(screen.getByRole("link", { name: "Practice board" })).toHaveAttribute("href", "/practice");
+});
+
+it("shows no number for a speed with a stored rating but no rated games, like the profile", () => {
+  auth.user = { ...authResult.user, ratings: [{ speed: "blitz", rating: 1200, wins: 0, losses: 0, draws: 0 }] };
+  page();
+  const blitz = screen.getByRole("article", { name: "Blitz rating" });
+  expect(within(blitz).getByText("No rated games yet")).toBeVisible();
+  expect(within(blitz).queryByText("1200")).toBeNull();
 });
 
 it("refreshes the account on entry and keeps the shown details if that fails", async () => {
@@ -55,7 +63,7 @@ it("refreshes the account on entry and keeps the shown details if that fails", a
   page();
   expect(reloadUser).toHaveBeenCalledOnce();
   await Promise.resolve();
-  expect(screen.getByRole("heading", { level: 1, name: "Welcome, kevin" })).toBeVisible();
+  expect(screen.getByRole("heading", { level: 1, name: "kevin" })).toBeVisible();
   expect(screen.getByText(authResult.user.email)).toBeVisible();
   expect(screen.getByText("Member since October 2026")).toBeVisible();
   expect(screen.getByRole("link", { name: "View public profile" })).toHaveAttribute("href", "/players/kevin");

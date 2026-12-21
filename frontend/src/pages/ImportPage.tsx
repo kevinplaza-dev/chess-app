@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { replaySchema } from "../api/history";
 import { useAuth } from "../auth/AuthProvider";
 import { errorMessage } from "../auth/session";
+import { FilePicker } from "../components/FilePicker";
 import { SessionStatus } from "../components/SessionStatus";
 
 const LIMIT = 65_536;
@@ -21,6 +22,7 @@ function ImportForm() {
   const navigate = useNavigate();
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [fileName, setFileName] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const alert = useRef<HTMLParagraphElement>(null);
   const active = useRef(true);
@@ -33,10 +35,11 @@ function ImportForm() {
     const version = ++fileVersion.current;
     if (!file) return;
     setError(null);
+    setFileName(null);
     if (file.size > LIMIT) { setError("Choose a PGN file no larger than 64 KiB."); return; }
     try {
       const value = await file.text();
-      if (active.current && fileVersion.current === version) setText(value);
+      if (active.current && fileVersion.current === version) { setText(value); setFileName(file.name); }
     } catch { if (active.current && fileVersion.current === version) setError("Could not read that file. Try again or paste its PGN."); }
   }
   async function submit(event: FormEvent) {
@@ -57,8 +60,8 @@ function ImportForm() {
     <h1 tabIndex={-1}>Import a game</h1>
     <p className="history-intro">Imported games are private and unrated.</p>
     <form className="pgn-form" aria-busy={busy} onSubmit={event => { void submit(event); }}>
-      <label htmlFor="pgn-file">Choose a PGN file</label>
-      <input id="pgn-file" type="file" accept=".pgn,.txt,application/x-chess-pgn,text/plain" disabled={busy} onChange={event => { void choose(event); }} />
+      <FilePicker id="pgn-file" label="Choose a PGN file" fileName={fileName} accept=".pgn,.txt,application/x-chess-pgn,text/plain"
+        disabled={busy} onChange={event => { void choose(event); }} />
       <label htmlFor="pgn-text">Or paste PGN</label>
       <textarea className="field" id="pgn-text" value={text} rows={10} placeholder={PLACEHOLDER} disabled={busy} maxLength={LIMIT}
         aria-describedby="pgn-help" spellCheck={false} onChange={event => { fileVersion.current++; setText(event.target.value); }} />
