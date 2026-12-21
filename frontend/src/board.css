@@ -35,18 +35,17 @@
 .chessboard > .square:is(.selected, .checked):focus-visible { outline-offset: -9px; }
 .chessboard > .square.selected.checked:focus-visible { outline-offset: -14px; }
 .piece { width: 86%; height: 86%; z-index: 1; pointer-events: none; }
-.rank, .file { position: absolute; font-size: clamp(9px, 1vw, 12px); font-weight: 700; pointer-events: none; }
+.rank, .file { position: absolute; font-size: clamp(11px, 1vw, 12px); font-weight: 700; pointer-events: none; }
 .rank { top: 3px; left: 4px; }.file { bottom: 2px; right: 4px; }
 /* Keep the labels clear of the 5px selection and check bands. */
 .square:is(.selected, .checked) .rank { top: 6px; left: 7px; }.square:is(.selected, .checked) .file { bottom: 5px; right: 7px; }
 .square.selected.checked .rank { top: 11px; left: 12px; }.square.selected.checked .file { bottom: 10px; right: 12px; }
 .move-dot { position: absolute; width: 23%; height: 23%; border-radius: 50%; background: var(--board-dot); pointer-events: none; }
 .capture-ring { position: absolute; inset: 4%; border: 5px solid var(--board-ring); border-radius: 50%; pointer-events: none; }
-/* Forced colours drop box shadows and author backgrounds, so the rings and dots use borders and system colours. */
+/* Forced colours would drop the squares, rings and dots. The board is a picture whose own colours carry its meaning
+   and are checked at 3:1 against each other, so it keeps them, as do the small boards and samples made of the same squares. */
 @media (forced-colors: active) {
-  .square.selected { border: 4px solid Highlight; }
-  .square.checked::after { content: ""; position: absolute; inset: 0; border: 6px double CanvasText; border-radius: inherit; pointer-events: none; }
-  .move-dot { background: CanvasText; }
+  .square, .mini-square, .piece-sample > span, .material-tray, .player-disc { forced-color-adjust: none; }
 }
 .dragging { opacity: .25; }.drag-piece { position: fixed; width: 64px; height: 64px; transform: translate(-50%, -50%); z-index: 100; }
 .player-strip { display: flex; align-items: center; gap: var(--space-3); padding-block: var(--space-3); font-size: var(--text-sm); font-weight: var(--weight-strong); }
@@ -59,7 +58,8 @@
 .player-info { display: flex; flex-direction: column; min-width: 0; }
 .material { display: flex; align-items: center; gap: var(--space-2); min-height: 22px; overflow: hidden; white-space: nowrap; }
 @media (min-width: 480px) {
-  .player-info { flex-direction: row; align-items: center; gap: var(--space-3); }
+  /* Captures that do not fit beside the name take the second line, as on phones, instead of cutting the name. */
+  .player-info { flex-flow: row wrap; align-items: center; gap: 0 var(--space-3); }
   .player-info > :first-child { min-width: 0; }
   .material { flex: none; min-height: 0; }
 }
@@ -101,7 +101,6 @@
 .board-sidebar .actions-reason { font-size: var(--text-xs); line-height: var(--leading-ui); }
 .presence-line, .forfeit-timer { color: var(--muted); }
 .forfeit-timer { font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; }
-.watch-result { color: var(--muted); font-size: var(--text-sm); margin-top: 2px; }
 .watch-page .practice-heading h1 { overflow-wrap: anywhere; min-width: 0; }
 .game-chat, .spectator-panel { display: grid; gap: var(--space-2); min-width: 0; }
 .chat-log { max-height: 30dvh; min-height: 48px; overflow-y: auto; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); font-size: var(--text-sm); line-height: var(--leading-ui); overflow-wrap: anywhere; scrollbar-color: var(--field-line) var(--surface); }

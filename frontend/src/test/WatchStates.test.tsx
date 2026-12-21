@@ -89,10 +89,9 @@ it("keeps the newer state when an older frame arrives late", async () => {
   expect(within(screen.getByRole("list", { name: "Move history" })).getAllByRole("listitem")[2]).toHaveTextContent("White: Nf3");
 });
 
-it("labels an aborted game as game over", async () => {
+it("states an aborted game in the heading", async () => {
   renderWatch(gameId, "#k=watch-secret");
   const ws = await FakeSocket.opened();
   ws.receive({ ...state, status: "aborted" });
-  expect(screen.getByRole("heading", { name: "Game over" })).toBeVisible();
-  expect(screen.getByText(/aborted/i, { selector: ".watch-result" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: /aborted/i })).toBeVisible();
 });

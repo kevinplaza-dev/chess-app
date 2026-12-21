@@ -22,7 +22,8 @@ type GameSocketOptions = {
 
 /**
  * Opens a game WebSocket and keeps it alive: auth in the first message, a 10 s open and 45 s idle
- * watchdog, heartbeats skipped, and reconnects with capped, jittered backoff. Returns a stop function.
+ * watchdog, heartbeats skipped, and reconnects with capped, jittered backoff (at once when the browser is
+ * back online). Returns a stop function.
  */
 export function openGameSocket(options: GameSocketOptions): () => void {
   let stopped = false;
@@ -34,7 +35,14 @@ export function openGameSocket(options: GameSocketOptions): () => void {
     options.onRetry();
     retry = setTimeout(() => { void connect(); }, Math.min(1000 * 2 ** attempts++, 15000) + Math.random() * 500);
   };
+  // Back online: a player's clock is running, so do not sit out the rest of the backoff.
+  const online = () => {
+    if (retry === undefined) return;
+    clearTimeout(retry);
+    void connect();
+  };
   async function connect() {
+    retry = undefined;
     try {
       const auth = await options.auth();
       if (stopped) return;
@@ -65,6 +73,7 @@ export function openGameSocket(options: GameSocketOptions): () => void {
       if (!options.onConnectFailure?.(failure)) schedule();
     }
   }
+  window.addEventListener("online", online);
   void connect();
-  return () => { stopped = true; clearTimeout(retry); clearTimeout(watchdog); socket?.close(); };
+  return () => { stopped = true; window.removeEventListener("online", online); clearTimeout(retry); clearTimeout(watchdog); socket?.close(); };
 }

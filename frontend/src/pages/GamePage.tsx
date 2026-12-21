@@ -12,7 +12,7 @@ import { formatClock, GameClock } from "../components/GameClock";
 import { GameChat } from "../components/GameChat";
 import { MoveList } from "../components/MoveList";
 import { CapturedPieces } from "../components/Piece";
-import { START_BOARD, materialFromMoves } from "../chess/material";
+import { START_BOARD, materialFromMoves, playMoves } from "../chess/material";
 import { SessionStatus } from "../components/SessionStatus";
 import { SignInGate } from "../components/SignInGate";
 import { difficulties, GameSetup } from "./GameSetup";
@@ -39,6 +39,9 @@ function progressMark(action: Action, state: GameStateFrame | null): string {
   return state.result;
 }
 
+const isOver = (state: GameStateFrame) =>
+  state.result !== "*" || state.status === "aborted" || state.status === "finished";
+
 /** True when nothing useful holds focus: the body, a removed node or a control that just became disabled. */
 function focusLost(container: HTMLElement | null): boolean {
   const active = document.activeElement;
@@ -56,8 +59,20 @@ export function GamePage() {
     ? <SignInGate title="Game" lead="Sign in or create an account to join this game." from={`/games/${id}`} />
     : <SignInGate title="New game" lead="Sign in or create an account to play the computer or a friend." from="/games" />;
   if (!id) return <GameSetup key={user.id} />;
+  if (!z.uuid().safeParse(id).success) return <GameNotFound />;
   // A rematch navigates to a new id; keying resets every piece of per-game state.
   return <GameRoom key={`${user.id}-${id}`} id={id} />;
+}
+
+function GameNotFound() {
+  const heading = useRef<HTMLHeadingElement>(null);
+  // It can replace a room whose focused heading is gone; never take focus from anything else.
+  useEffect(() => { if (document.activeElement === document.body) heading.current?.focus(); }, []);
+  return <section className="not-found page-width">
+    <h1 tabIndex={-1} ref={heading}>Game not found</h1>
+    <p>Only the two players can open this game. Check the link, or ask one of them for a watch link.</p>
+    <div className="hero-actions"><Link className="button-primary" to="/games">New game</Link></div>
+  </section>;
 }
 
 function ForfeitTimer({ name, milliseconds, receivedAt }: { name: string; milliseconds: number; receivedAt: number }) {
@@ -117,7 +132,7 @@ function SpectatorPanel({ gameId, watchable, disabledReason }: { gameId: string;
         <input ref={input} id="watch-link" className="field" readOnly value={link} onFocus={event => event.currentTarget.select()} />
         <button type="button" className="button-quiet" onClick={() => { void copy(); }}>Copy</button>
       </div>
-      <p className="board-hint">Anyone signed in with this link can watch. They cannot see the chat.</p>
+      <p className="board-hint">Anyone signed in with this link can watch. They cannot see the chat. Your opponent can replace or turn off this link.</p>
     </div> : <p className="board-hint">{watchable
       ? "Watching is on. Create a new link to get one you can share; the old link stops working."
       : "Watching is off. Signed-in friends can follow with a private link."}</p>}
@@ -139,7 +154,9 @@ function GameRoom({ id }: { id: string }) {
   const [state, setState] = useState<GameState | null>(null);
   const [connection, setConnection] = useState("Connecting…");
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  /** The player's own move, shown on the board until the server confirms or refuses it. */
+  const [sentMove, setSentMove] = useState<{ uci: string; version: number } | null>(null);
+  const [flipped, setFlipped] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
   const [chat, setChat] = useState<ChatMessage[]>([]);
   const [chatBusy, setChatBusy] = useState(false);
@@ -173,9 +190,9 @@ function GameRoom({ id }: { id: string }) {
 
   useEffect(() => {
     if (!user) return;
-    if (!z.uuid().safeParse(id).success) { setError("Invalid game link"); return; }
+    // Keeps the sent move on the board: only the next snapshot can tell whether the server saved it.
     const reset = () => {
-      setBusy(false); setActionBusy(false); pending.current = null; endChatWait();
+      setActionBusy(false); pending.current = null; endChatWait();
     };
     const handleOffline = () => {
       setConnection("Reconnecting…"); reset();
@@ -226,8 +243,8 @@ function GameRoom({ id }: { id: string }) {
           setError(null);
           setConnection("Connected");
           setActionBusy(false);
-          if (!pending.current || parsed.data.version > pendingVersion.current) {
-            setBusy(false); pending.current = null; clearTimeout(moveTimer.current);
+          if (!pending.current || parsed.data.version > pendingVersion.current || isOver(parsed.data)) {
+            setSentMove(null); pending.current = null; clearTimeout(moveTimer.current);
           }
           return true;
         }
@@ -238,7 +255,11 @@ function GameRoom({ id }: { id: string }) {
           if (!failure.request_id || failure.request_id === chatRequest.current?.id) { setChatError(failure.message); endChatWait(); }
           return false;
         }
-        setBusy(false); setActionBusy(false); pending.current = null;
+        setActionBusy(false);
+        // A refused draw offer or resignation says nothing about a move still on its way.
+        if (action === "move" || !isAction(action)) { setSentMove(null); pending.current = null; }
+        // A move that lost the race with the end of the game: the result already says it all.
+        if (action === "move" && latest.current && isOver(latest.current)) return false;
         if (!isAction(action)) { setError(failure.message); return false; }
         errorAttempt.current += 1;
         setActionError({ action, message: failure.message, attempt: errorAttempt.current, mark: progressMark(action, latest.current) });
@@ -251,11 +272,11 @@ function GameRoom({ id }: { id: string }) {
           setError("Too many game tabs are open, or the server is busy. Close another game tab; retrying…"); return false;
         }
         if (code !== 1008) return false;
-        setConnection("Disconnected"); setError("Connection rejected. Reload to retry."); reset(); return true;
+        setConnection("Disconnected"); setError("Connection rejected. Reload to retry."); reset(); setSentMove(null); return true;
       },
       onConnectFailure: failure => {
         if (!(failure instanceof ApiError && [401, 403, 404].includes(failure.status))) return false;
-        setConnection("Unavailable"); return true;
+        setConnection("Unavailable"); setSentMove(null); return true;
       },
     });
     return () => {
@@ -345,12 +366,15 @@ function GameRoom({ id }: { id: string }) {
   }
 
   const turn = state?.position.turn === "w" ? "White" : "Black";
-  const gameOver = state != null && (state.result !== "*" || state.status === "aborted" || state.status === "finished");
+  const gameOver = state != null && isOver(state);
   const level = state?.ai_level;
   const multiplayer = state != null && level == null;
   const opponentTurn = state != null && state.position.turn !== state.color;
   const thinking = level != null && opponentTurn && !gameOver && connected;
-  const locked = busy || !connected || opponentTurn || gameOver;
+  const locked = sentMove !== null || !connected || opponentTurn || gameOver;
+  // Only ever drawn over the position it was played in, so it cannot be applied twice.
+  const sentBoard = state && sentMove?.version === state.version
+    ? playMoves(state.position.board, [sentMove.uci])?.board : undefined;
   const rating = state?.rating_change;
   const delta = rating ? rating.after - rating.before : 0;
   const findAgain = gameOver && state?.rated;
@@ -377,6 +401,13 @@ function GameRoom({ id }: { id: string }) {
   const rematchHint = gameOver && rematch && !rematch.game_id
     ? `Rematches are unrated. You swap colours and keep the ${clockLabel ? `${clockLabel} clock` : "same time control"}.` : null;
   const opponentPresent = presence ? presence[opponentColor === "w" ? "white" : "black"] : null;
+
+  // Layout names the page; during a game the tab says whose move it is.
+  const tabTitle = !state ? null : gameOver ? heading
+    : !opponentTurn && !sentMove ? "Your move" : level != null ? "Computer’s move" : `Waiting for ${state.opponent ?? "your opponent"}`;
+  useEffect(() => { if (tabTitle) document.title = `${tabTitle} · Chess Room`; }, [tabTitle]);
+
+  if (!state && connection === "Unavailable") return <GameNotFound />;
 
   function clock(color: "w" | "b") {
     if (!state?.clock?.timed) return null;
@@ -446,6 +477,24 @@ function GameRoom({ id }: { id: string }) {
   const turnCue = (color: "w" | "b") => state && !state.clock?.timed && !gameOver && state.position.turn === color
     ? <span className="turn-cue" aria-hidden="true">To move</span> : null;
 
+  const opponentStrip = <div key="opponent" className="player-strip">
+    <Avatar username={state?.opponent ?? "Opponent"} avatarKey={state?.opponent_avatar_key} size="sm" decorative />
+    <div className="player-info"><div className="game-player"><span>{gameOver && level == null && state?.opponent
+      ? <Link className="player-link" to={`/players/${state.opponent}`}>{state.opponent}</Link>
+      : state?.opponent ?? "Opponent"}</span>
+      {level != null && <span className="computer-level">{difficulties[level]}</span>}
+      {state?.opponent_rating != null && <span className="player-rating">{state.opponent_rating}</span>}
+    </div>{taken && <CapturedPieces material={taken[opponentColor]} />}</div>
+    {clock(opponentColor)}{turnCue(opponentColor)}
+  </div>;
+  const playerStrip = <div key="player" className="player-strip">
+    <Avatar username={user?.username ?? "You"} avatarKey={state?.player_avatar_key !== undefined ? state.player_avatar_key : user?.avatar_key} size="sm" decorative />
+    <div className="player-info"><div className="game-player"><span>You · {state?.color === "b" ? "Black" : "White"}</span>
+      {state?.player_rating != null && <span className="player-rating">{state.player_rating}</span>}
+    </div>{taken && state && <CapturedPieces material={taken[state.color]} />}</div>
+    {clock(state?.color ?? "w")}{turnCue(state?.color ?? "w")}
+  </div>;
+
   return <section className="practice page-width game-room">
     <div className="practice-heading">
       <div className="game-title"><h1 tabIndex={-1}>{title}</h1>
@@ -459,33 +508,20 @@ function GameRoom({ id }: { id: string }) {
       {state?.clock?.first_move_ms != null && <p className="first-move">First move in <GameClock label="First move deadline" color={turn} milliseconds={state.clock.first_move_ms} running receivedAt={state.receivedAt} /></p>}
     </div>
     <div className={level != null ? "practice-layout computer-game" : "practice-layout"}><div className="board-column">
-      <div className="player-strip">
-        <Avatar username={state?.opponent ?? "Opponent"} avatarKey={state?.opponent_avatar_key} size="sm" decorative />
-        <div className="player-info"><div className="game-player"><span>{gameOver && level == null && state?.opponent
-          ? <Link className="player-link" to={`/players/${state.opponent}`}>{state.opponent}</Link>
-          : state?.opponent ?? "Opponent"}</span>
-          {level != null && <span className="computer-level">{difficulties[level]}</span>}
-          {state?.opponent_rating != null && <span className="player-rating">{state.opponent_rating}</span>}
-        </div>{taken && <CapturedPieces material={taken[opponentColor]} />}</div>
-        {clock(opponentColor)}{turnCue(opponentColor)}
-      </div>
-      {state && <Chessboard state={state.position} flipped={state.color === "b"} describedBy="board-help"
+      {flipped ? playerStrip : opponentStrip}
+      {state && <Chessboard state={sentBoard ? { ...state.position, board: sentBoard, legal_moves: [], check: false } : state.position}
+        flipped={(state.color === "b") !== flipped} describedBy="board-help"
         busy={locked} busyMessage={thinking ? "Computer is thinking…" : ""}
-        lastMove={state.moves.at(-1)?.uci ?? null} onMove={uci => {
+        lastMove={sentBoard && sentMove ? sentMove.uci : state.moves.at(-1)?.uci ?? null} onMove={uci => {
           if (locked || pending.current || socket.current?.readyState !== WebSocket.OPEN) return;
           const requestId = crypto.randomUUID(); pending.current = requestId; pendingVersion.current = state.version;
-          setBusy(true); setError(null); setActionError(null);
+          setSentMove({ uci, version: state.version }); setError(null); setActionError(null);
           send("move", { type: "move", version: state.version, request_id: requestId, uci });
           // A missing acknowledgement triggers a fresh snapshot; never blindly replay a move.
           moveTimer.current = setTimeout(() => { if (pending.current === requestId) socket.current?.close(); }, 10000);
         }} />}
-      <div className="player-strip">
-        <Avatar username={user?.username ?? "You"} avatarKey={state?.player_avatar_key !== undefined ? state.player_avatar_key : user?.avatar_key} size="sm" decorative />
-        <div className="player-info"><div className="game-player"><span>You · {state?.color === "b" ? "Black" : "White"}</span>
-          {state?.player_rating != null && <span className="player-rating">{state.player_rating}</span>}
-        </div>{taken && state && <CapturedPieces material={taken[state.color]} />}</div>
-        {clock(state?.color ?? "w")}{turnCue(state?.color ?? "w")}
-      </div>
+      {flipped ? opponentStrip : playerStrip}
+      {state && <button type="button" className="flip-board text-link" onClick={() => setFlipped(!flipped)}>Flip board</button>}
       <p id="board-help" className="board-hint keyboard-help">Use the arrow keys to move between squares and Enter to select. Escape clears your selection.</p>
     </div><aside className="board-sidebar">
       {/* The result or the live actions lead the sidebar: above the fold on desktop, straight after the board on phones. */}
