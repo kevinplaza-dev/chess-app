@@ -1,5 +1,6 @@
 /* Rated play (/play) and the unrated setup (/games). Tokens only; the page frame lives in leaderboard.css. */
-.matchmaking-page .matchmaking-panel { max-width: 40rem; gap: var(--space-5); }
+/* The picker and the search card fill the page width, like the header and the other pages. */
+.matchmaking-page .matchmaking-panel { max-width: none; gap: var(--space-5); }
 .matchmaking-page .matchmaking-intro { margin-bottom: var(--space-6); }
 
 /* Time control: one radio group, a row per speed. Desktop rows read label | tile | tile so the clocks line up. */
@@ -28,9 +29,11 @@
 .tc-tile input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
 .tc-clock { grid-area: clock; font-size: var(--text-md); font-weight: var(--weight-strong); line-height: var(--leading-snug); font-variant-numeric: tabular-nums; }
 .tc-detail { grid-area: detail; color: var(--muted); font-size: var(--text-xs); line-height: var(--leading-ui); }
+.tc-detail > span { white-space: nowrap; }
 /* A drawn radio: an empty ring, filled with a dot when picked. Shape, not colour alone, marks the choice. */
 .tc-mark { grid-area: mark; align-self: center; width: 20px; height: 20px; border: 2px solid var(--field-line); border-radius: 50%; background: var(--surface); }
-.tc-tile:hover { border-color: var(--muted); background: var(--subtle); }
+/* No hover while the group is locked for a join: a lit tile would suggest it can still be picked. */
+.tc-picker:not(:disabled) .tc-tile:hover { border-color: var(--muted); background: var(--subtle); }
 .tc-tile:has(input:checked) { border-color: var(--accent); background: var(--subtle); box-shadow: inset 0 0 0 1px var(--accent); }
 .tc-tile:has(input:checked) .tc-mark { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 3px var(--surface); }
 .tc-tile:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 3px; }
@@ -42,14 +45,19 @@
 .play-stake strong { color: var(--text); font-weight: var(--weight-strong); }
 
 /* Searching: what is being searched for, the rating at stake, the time so far, a slow pulse and Cancel. */
-.search-card { display: grid; justify-items: start; gap: var(--space-5); width: 100%; max-width: 32rem; padding: var(--space-5);
+/* The card takes the picker's place at the picker's width, so the column doesn't jump on Find opponent. */
+.search-card { display: grid; justify-items: start; gap: var(--space-5); width: 100%; padding: var(--space-5);
   border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
 .search-head { display: grid; gap: var(--space-2); }
 .matchmaking-page .search-head h2 { display: flex; align-items: center; gap: var(--space-3); font-size: var(--text-lg); line-height: var(--leading-snug); }
 .search-pulse { position: relative; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
-.search-pulse::after { content: ""; position: absolute; inset: -5px; border: 2px solid var(--accent); border-radius: 50%; opacity: 0;
-  animation: search-pulse 2.4s cubic-bezier(.16, 1, .3, 1) infinite; }
+/* The ring only moves with effects on and no reduced-motion request (as the low-time clock in game.css);
+   otherwise the dot stays still. */
+.search-pulse::after { content: ""; position: absolute; inset: -5px; border: 2px solid var(--accent); border-radius: 50%; opacity: 0; }
 @keyframes search-pulse { 0% { transform: scale(.4); opacity: .7; } 100% { transform: scale(1.3); opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-effects="on"] .search-pulse::after { animation: search-pulse 2.4s cubic-bezier(.16, 1, .3, 1) infinite; }
+}
 .search-game { display: flex; align-items: center; gap: var(--space-2); font-variant-numeric: tabular-nums; }
 .search-game svg { flex: none; color: var(--muted); }
 .search-game strong { font-weight: var(--weight-strong); }
@@ -62,9 +70,10 @@
 .search-facts dd { font-size: var(--text-lg); font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; }
 
 /* From 1024px the page is two columns that fill the content width on purpose: what rated play is (title, intro,
-   the unrated alternative) on the left, the choice and the search on the right at a form's measure. */
+   the unrated alternative) on the left, the choice and the search on the right, out to the page's right edge
+   like the header. */
 @media (min-width: 1024px) {
-  .matchmaking-page { display: grid; grid-template-columns: minmax(15rem, 20rem) minmax(0, 42rem); grid-template-rows: auto auto 1fr;
+  .matchmaking-page { display: grid; grid-template-columns: minmax(15rem, 20rem) minmax(0, 1fr); grid-template-rows: auto auto 1fr;
     column-gap: clamp(var(--space-7), 6vw, var(--space-9)); align-items: start; }
   .matchmaking-page > h1, .matchmaking-page > .matchmaking-intro, .matchmaking-page > .play-crosslink { grid-column: 1; }
   .matchmaking-page > .matchmaking-panel, .matchmaking-page > .button-primary { grid-column: 2; grid-row: 1 / -1; }

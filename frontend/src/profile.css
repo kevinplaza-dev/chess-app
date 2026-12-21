@@ -11,9 +11,7 @@
 .profile-header > div { min-width: 0; }
 .profile-header .profile-muted { margin-top: var(--space-2); }
 .profile-section { margin-top: var(--space-7); }
-/* Same reading width as the leaderboard: rows of a few short values, kept on the page's left edge. */
-.profile-header, .profile-section, .profile-page > .profile-empty, .avatar-editor { max-width: 56rem; }
-.profile-page > .profile-empty { margin-top: var(--space-4); }
+/* The profile uses the full page width (.page-width), like every other page: no narrower measure of its own. */
 
 /* Three speeds side by side, divided by hairlines (no cards); stacked rows on phones. */
 .profile-ratings { list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: var(--space-4) 0 0; padding: 0; border-block: 1px solid var(--line); }

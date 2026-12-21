@@ -6,11 +6,10 @@
 .matchmaking-page .matchmaking-intro { max-width: 60ch; margin: var(--space-2) 0 var(--space-6); color: var(--muted); line-height: var(--leading-body); }
 .matchmaking-page .matchmaking-panel [role="status"] h2 { font-size: var(--text-lg); }
 
-/* Leaderboard page: follows history.css (divided table, quiet buttons, tokens only).
-   Five short columns read as rows only at a reading width: past ~56rem the name and its rating drift apart,
-   so the board keeps that measure and stays on the page's left edge. */
+/* Leaderboard page: follows history.css (divided table, quiet buttons, tokens only). It runs to the full page
+   width like every other page; the player column is capped at half the table (below) so the numbers stay near
+   the names instead of drifting to the far edge. */
 .leaderboard-heading { margin-bottom: var(--space-5); }
-.leaderboard-page > :not(.leaderboard-heading) { max-width: 56rem; }
 
 /* Speed tabs. Leaderboard: links marked with aria-current. Profile chart: buttons marked with aria-pressed.
    Both show the current speed the same way, with an accent underline. */
@@ -31,9 +30,9 @@ p.leaderboard-summary { display: block; }
 .leaderboard-table td, .leaderboard-table th { padding: 14px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 .leaderboard-table td:first-child, .leaderboard-table th:first-child { padding-left: 12px; width: 4.5rem; }
 .leaderboard-table td:nth-child(n+3), .leaderboard-table th:nth-child(n+3) { text-align: right; white-space: nowrap; }
-/* The player column takes what the number columns leave (max-width: 0 lets an auto table shrink it), and a
+/* The player column takes half the table (max-width: 0 lets an auto table shrink it on phones), and a
    long name ends in an ellipsis on one line (full name in the link's title) instead of breaking mid-word. */
-.leaderboard-table td:nth-child(2) { width: 100%; max-width: 0; }
+.leaderboard-table td:nth-child(2) { width: 50%; max-width: 0; }
 .leaderboard-player { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .leaderboard-player .avatar { flex-shrink: 0; }
 .leaderboard-player a { font-weight: 650; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;

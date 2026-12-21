@@ -15,6 +15,12 @@ export function clockDetail(control: TimeControl): string {
   return increment ? `${minutes} min + ${increment} s a move` : `${minutes} min`;
 }
 
+/** "15 min + 10 s a move" as "15 min" and "+ 10 s a move", each unbreakable, with the wrap point between them. */
+function DetailGroups({ text }: { text: string }) {
+  const [minutes, increment] = text.split(" + ");
+  return increment ? <><span>{minutes}</span> <span>+ {increment}</span></> : <span>{minutes}</span>;
+}
+
 /** m:ss, then h:mm:ss past an hour. */
 export function elapsedLabel(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
@@ -68,7 +74,8 @@ function TimeControlPicker({ value, onChange, ratings, provisional, disabled, de
               aria-labelledby={`tc-${control}-clock tc-${control}-detail`} onChange={() => onChange(control)} />
             <span className="tc-clock" id={`tc-${control}-clock`}>{control}</span>
             <span className="tc-mark" aria-hidden="true" />
-            <span className="tc-detail" id={`tc-${control}-detail`}>{clockDetail(control)}</span>
+            {/* "15 min" and "+ 10 s a move" each keep together, so a narrow tile wraps between them, never mid-phrase. */}
+            <span className="tc-detail" id={`tc-${control}-detail`}><DetailGroups text={clockDetail(control)} /></span>
           </label>)}
         </div>
       </div>;
