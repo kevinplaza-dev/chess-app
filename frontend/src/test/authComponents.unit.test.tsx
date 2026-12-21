@@ -227,11 +227,31 @@ describe("Layout", () => {
 
   it.each([
     ["/login", "Sign in"], ["/register", "Create account"], ["/history/import", "Game history"],
-    ["/practice", "Practice board"], ["/play", "Rated play"], ["/games/x", "New game"],
+    ["/practice", "Practice board"], ["/play", "Rated play"], ["/games", "New game"], ["/games/x", "Game"],
+    ["/history", "Game history"], ["/history/online/x", "Game replay"],
     ["/appearance", "Appearance"], ["/watch/x", "Watching a game"], ["/nowhere", "Page not found"],
   ])("titles %s as %s and focuses the page heading", (path, title) => {
     layout(path);
     expect(document.title).toBe(`${title} | Chess Room`);
+    expect(screen.getByRole("heading", { name: "Page" })).toHaveFocus();
+  });
+
+  it("leaves focus in a field when only the session check finishes", () => {
+    const tree = () => <MemoryRouter initialEntries={["/practice"]}><Routes><Route element={<Layout />}>
+      <Route path="*" element={<><h1 tabIndex={-1}>Page</h1><input aria-label="FEN" /></>} />
+    </Route></Routes></MemoryRouter>;
+    auth.value.status = "loading";
+    const { rerender } = render(tree());
+    const input = screen.getByLabelText("FEN");
+    input.focus();
+    auth.value.status = "anonymous";
+    rerender(tree());
+    expect(input).toHaveFocus();
+    // Nothing useful holds focus: the heading takes it, as after signing out.
+    input.blur();
+    auth.value.status = "authenticated";
+    auth.value.user = authResult.user;
+    rerender(tree());
     expect(screen.getByRole("heading", { name: "Page" })).toHaveFocus();
   });
 
