@@ -81,6 +81,16 @@ it("shows Game over with the result label when the game ends", async () => {
   expect(screen.getByText("Black wins by resignation")).toBeVisible();
 });
 
+it("shows captures and the material lead under each player", async () => {
+  renderWatch();
+  await waitFor(() => expect(sockets).toHaveLength(1));
+  // Black is missing its queen.
+  sockets[0]?.receive({ ...spectatorState, position: { ...spectatorState.position, board: startBoard.map(p => p === "q" ? "." : p) } });
+  const [black, white] = document.querySelectorAll(".player-strip");
+  expect(white).toHaveTextContent("Captured 1 queen. Up 9");
+  expect(black?.querySelector(".material")).toBeEmptyDOMElement();
+});
+
 it("stops after the server closes normally once the game has ended", async () => {
   vi.useFakeTimers();
   renderWatch();

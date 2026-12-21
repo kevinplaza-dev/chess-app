@@ -1,5 +1,6 @@
 import { useAppearance } from "../appearance/AppearanceProvider";
 import type { PieceSetId } from "../appearance/appearance";
+import { materialLabel, type Material } from "../chess/material";
 
 // Original vector artwork: same geometry on every browser, with no emoji fallback.
 export const piecePaths: Record<string, string> = {
@@ -36,4 +37,16 @@ export function Piece({ piece, set }: { piece: string; set?: PieceSetId }) {
       <path d="M16 35h16l3 6H13z" />
     </g>
   </svg>;
+}
+
+/** One player's captures in the active piece set, grouped by type, with "+N" when that side is ahead. */
+export function CapturedPieces({ material }: { material: Material }) {
+  const groups = [...new Set(material.captured)].map(piece => material.captured.filter(taken => taken === piece));
+  return <span className="material">
+    {(groups.length > 0 || material.lead > 0) && <span className="visually-hidden">{materialLabel(material)}</span>}
+    {groups.map(group => <span key={group[0]} className="material-group" aria-hidden="true">
+      {group.map((piece, index) => <span key={index} className="material-piece"><Piece piece={piece} /></span>)}
+    </span>)}
+    {material.lead > 0 && <span className="material-lead" aria-hidden="true">+{material.lead}</span>}
+  </span>;
 }
