@@ -98,8 +98,8 @@ test("registering from a room link returns to that room", async ({ players, newC
   await button(page, "Create account").click();
   await page.waitForURL(room);
   expect(new URL(page.url()).origin).toBe(base);
-  await text(page, "Unavailable").waitFor();
-  await expect(page.getByRole("alert")).toBeVisible();
+  await heading(page, "Game not found").waitFor();
+  await expect(page.getByRole("main").getByRole("link", { name: "New game" })).toBeVisible();
 });
 
 // FIRST_MOVE_WINDOW is a fixed 30 s with no test hook, so this waits it out: White never moves,

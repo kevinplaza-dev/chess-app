@@ -14,11 +14,13 @@
 .connection.connection-down::before { background: var(--error); }
 .game-room .board-toolbar { margin-bottom: var(--space-2); }
 .game-room .turn-status { font-size: var(--text-xl); letter-spacing: var(--tracking-title); line-height: var(--leading-snug); }
-.game-room .watch-result { margin-top: 0; }
 
 /* Board column: both player strips sit flush against the board; the selection line and keyboard help follow. */
-.game-room .board-column { display: flex; flex-direction: column; align-self: start; }
-.game-room .board-column > .board-selection { order: 2; min-height: 28px; padding-top: var(--space-1); }
+.game-room .board-column { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-3); align-self: start; }
+.game-room .board-column > * { grid-column: 1 / -1; min-width: 0; }
+.game-room .board-column > .board-selection { grid-column: 1; order: 2; min-height: 28px; padding-top: var(--space-1); }
+.game-room .board-column > .flip-board { grid-column: 2; order: 2; min-height: 28px; font-size: var(--text-xs); }
+@media (pointer: coarse) { .game-room .board-column > .flip-board { min-height: 44px; } }
 .game-room .board-column > .keyboard-help { order: 3; }
 .game-room .player-strip { min-height: 52px; padding-block: var(--space-1); }
 .game-room .game-player { flex-wrap: nowrap; min-width: 0; }

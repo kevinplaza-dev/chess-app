@@ -14,7 +14,7 @@ const SCALE = /^(var\(--text-[a-z0-9]+\)|inherit|initial|unset|revert|1em|100%)$
 // Documented exceptions, by path under src and exact selector. Keep this short; each needs a reason in DESIGN.md.
 const FONT_SIZE_ALLOW = [
   // Board coordinates track the square size, so they scale with the board, not the type scale.
-  { file: "board.css", selector: ".rank, .file", value: "clamp(9px, 1vw, 12px)" },
+  { file: "board.css", selector: ".rank, .file", value: "clamp(11px, 1vw, 12px)" },
   { file: "history.css", selector: ".replay .rank, .replay .file", value: "9px" },
   // Avatar initials are sized to their circle (112, 72, 64px), not to text around them.
   { file: "styles.css", selector: ".avatar-xl", value: "3rem" },

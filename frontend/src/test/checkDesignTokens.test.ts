@@ -22,7 +22,7 @@ describe("check-design-tokens.mjs", () => {
     const run = check({
       "a.css": "/* .x { font-size: 13px; color: #fff } */\n.a { font-size: var(--text-sm); }\n.b { font: inherit; font-size: inherit; }\n"
         + "@media (max-width: 9px) { .c:hover { font-size: var(--text-xs); } }",
-      "board.css": ".rank, .file { position: absolute; font-size: clamp(9px, 1vw, 12px); }",
+      "board.css": ".rank, .file { position: absolute; font-size: clamp(11px, 1vw, 12px); }",
       "styles.css": ":root { --accent: #2f6f4e; }\n.avatar-xl { font-size: 3rem; }",
       "themes.css": "[data-theme=\"nitro\"] { --accent: #ff00aa; }",
       "game.css": ".x { background: url(#abcd); box-shadow: inset 0 0 0 1px rgb(0 0 0 / .12), 0 1px rgba(0, 0, 0, .2); }\n"
