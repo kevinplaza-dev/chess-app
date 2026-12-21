@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { expect, reviewScreenshots, tabTo, test } from "./support/fixtures";
+import { expect, expectImageLoaded, reviewScreenshots, tabTo, test } from "./support/fixtures";
 import { appearanceKey, appearances, ContrastAudit } from "./support/contrast";
 import { button, heading, pairByMatchmaking, playThenResign } from "./support/game";
 import { rainbowPng, svg } from "./support/images";
@@ -39,6 +39,20 @@ async function sampleLeaderboard(page: Page, players: Row[], me: string) {
     if (rows.length > 4) rows[4]!.rank = rows[3]!.rank; // a tie
     await route.fulfill({ response, json: { ...body, items: [...real, ...rows], total: 60, has_more: body.page < 3,
       me: { rank: mine.rank, page: 1, rating: mine.rating, games: mine.games, provisional: mine.provisional } } });
+  });
+}
+
+/** One rated game draws no chart (only a sentence), so the history gains a starting point before it: the
+    chart, its stats and the data table are then on screen to audit. */
+async function twoPointHistory(page: Page) {
+  await page.route(/\/api\/v1\/users\/[^/]+\/rating-history\?/, async route => {
+    const response = await route.fetch();
+    const body = await response.json();
+    const first = body.points[0];
+    const points = body.points.length === 1
+      ? [{ at: new Date(Date.parse(first.at) - 86_400_000).toISOString(), rating: 1200, game_id: "00000000-0000-4000-8000-000000000001" }, first]
+      : body.points;
+    await route.fulfill({ response, json: { ...body, points } });
   });
 }
 
@@ -89,6 +103,7 @@ test("leaderboard and profile contrast in every theme", async ({ base, players }
     return { rank: 0, username, avatar_key: profile.avatar_key, rating, games, wins, losses, draws, provisional };
   };
   await sampleLeaderboard(first, await Promise.all([firstName, secondName].map(blitzRow)), firstName);
+  await twoPointHistory(first);
 
   for (const appearance of appearances) {
     const theme: string = JSON.parse(appearance).theme;
@@ -121,7 +136,7 @@ test("leaderboard and profile contrast in every theme", async ({ base, players }
     // Another player's profile: ratings, chart, data table, recent games.
     await first.goto(`/players/${secondName}`);
     await heading(first, secondName).waitFor();
-    await first.getByText(/Blitz rating went from \d+ to \d+ over 1 game/).waitFor();
+    await first.getByText(/Blitz rating went from \d+ to \d+ over 2 games/).waitFor();
     await first.locator(".profile-header img").waitFor();
     if (theme === "gilded") await shoot(first, "profile-gilded-light", "light");
     if (theme === "classic") await shoot(first, "profile-phone-classic-light", "light", 390, 844);
@@ -141,7 +156,7 @@ test("leaderboard and profile contrast in every theme", async ({ base, players }
     await first.getByRole("heading", { name: "Avatar", exact: true }).waitFor();
     await first.locator(".profile-games img").waitFor();
     // The chart loads after the profile and adds about 285px above the recent games.
-    await first.getByText(/Blitz rating went from \d+ to \d+ over 1 game/).waitFor();
+    await first.getByText(/Blitz rating went from \d+ to \d+ over 2 games/).waitFor();
     if (theme === "classic") await shoot(first, "profile-classic-dark", "dark");
     const fileInput = first.getByLabel("Choose an image");
     await fileInput.setInputFiles({ name: "avatar.svg", mimeType: "image/svg+xml", buffer: svg });
@@ -149,7 +164,7 @@ test("leaderboard and profile contrast in every theme", async ({ base, players }
     await keyFocus(first, fileInput);
     await audit.run(first, "avatar-error");
     await fileInput.setInputFiles({ name: "avatar.png", mimeType: "image/png", buffer: rainbowPng() });
-    await first.getByRole("img", { name: "Preview of your new avatar" }).waitFor();
+    await expectImageLoaded(first.getByRole("img", { name: "Preview of your new avatar" }), "Avatar preview did not load");
     await keyFocus(first, button(first, "Upload"));
     await audit.run(first, "avatar-preview");
   }

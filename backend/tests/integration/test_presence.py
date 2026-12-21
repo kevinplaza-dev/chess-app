@@ -192,9 +192,11 @@ def test_forfeit_is_a_draw_when_the_opponent_cannot_mate(auth_client: TestClient
 
 def test_player_who_never_connected_gets_the_worker_grace(auth_client: TestClient) -> None:
     game_id, white, _ = rated_game(auth_client)
-    started(auth_client, 30)
     with connect(auth_client, game_id, white) as w:
         frame(w)
+        # White has waited long enough, but the worker started only 30 s ago.
+        gone(game_id, "black", 600)
+        started(auth_client, 30)
         sweep(auth_client)
         assert game_row(game_id, "status") == ("active",)
         started(auth_client, 61)
@@ -217,6 +219,37 @@ def test_both_players_gone_leaves_it_to_the_clocks(auth_client: TestClient) -> N
     assert game_row(game_id, "status") == ("active",)
 
 
+def test_first_player_back_does_not_win_at_once(auth_client: TestClient) -> None:
+    """Both dropped (say, one shared Wi-Fi): the grace runs only while the opponent stays."""
+    game_id, white, black = rated_game(auth_client)
+    started(auth_client, 3600)
+    with connect(auth_client, game_id, white) as w, connect(auth_client, game_id, black) as b:
+        frame(w), frame(b)
+    gone(game_id, "white", 600)
+    gone(game_id, "black", 600)
+    with connect(auth_client, game_id, black) as b:
+        first = frame(b)
+        assert first["forfeit"]["color"] == "w" and first["forfeit"]["ms"] > 55000
+        sweep(auth_client)
+        assert game_row(game_id, "status") == ("active",)
+        gone(game_id, "white", 40)
+        # A second tab of the waiting player does not restart the countdown.
+        assert state(auth_client, game_id, black)["forfeit"]["ms"] < 21000
+        gone(game_id, "white", 61)
+        sweep(auth_client)
+        assert game_row(game_id, "status, result, termination") == ("finished", "0-1", "abandoned")
+
+
+def test_waiting_player_reloading_keeps_the_time_already_served(auth_client: TestClient) -> None:
+    game_id, white, black = rated_game(auth_client)
+    started(auth_client, 3600)
+    with connect(auth_client, game_id, white) as w, connect(auth_client, game_id, black) as b:
+        frame(w), frame(b)
+    gone(game_id, "white", 50)  # Black left just now, after White had been away for 50 s.
+    with connect(auth_client, game_id, black) as b:
+        assert frame(b)["forfeit"]["ms"] < 15000
+
+
 def test_crash_restart_gets_a_fresh_grace_window(auth_client: TestClient) -> None:
     game_id, white, black = rated_game(auth_client)
     # A crashed process left Black's row behind; its finally never set gone_at.
@@ -227,9 +260,13 @@ def test_crash_restart_gets_a_fresh_grace_window(auth_client: TestClient) -> Non
         id=game_id,
         seconds=300,
     )
-    started(auth_client, 10)
+    started(auth_client, 3600)
     with connect(auth_client, game_id, white) as w:
-        frame(w)
+        # White was away too, so the grace starts when White is back, not at the restart.
+        assert frame(w)["forfeit"]["ms"] > 55000
+        # From here White has stayed; the restart itself still gives a fresh window.
+        gone(game_id, "black", 600)
+        started(auth_client, 10)
         sweep(auth_client)
         assert game_row(game_id, "status") == ("active",)
         view = state(auth_client, game_id, white)

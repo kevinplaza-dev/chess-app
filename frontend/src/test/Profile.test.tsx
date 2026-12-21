@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { cleanup, act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -6,7 +6,7 @@ import type { z } from "zod";
 import { ApiError } from "../api/client";
 import { profileSchema, ratingHistorySchema } from "../api/players";
 import { Layout } from "../components/Layout";
-import { ProfilePage } from "../pages/ProfilePage";
+import { endingPhrase, overallRecord, ProfilePage, signed } from "../pages/ProfilePage";
 import { auth, session } from "./authMock";
 import { authResult, json } from "./fixtures";
 
@@ -91,8 +91,13 @@ it("renders the header, ratings, chart and recent games", async () => {
   const blitz = within(ratings).getByRole("heading", { name: "Blitz" }).closest("li");
   expect(blitz).toHaveTextContent("1264");
   expect(blitz).toHaveTextContent("1270");
-  expect(blitz).toHaveTextContent("6 W · 2 L · 1 D");
-  expect(blitz).toHaveTextContent("67%");
+  // One record notation across the app: +W −L =D, spoken in words.
+  expect(blitz).toHaveTextContent("6 wins, 2 losses, 1 draw");
+  expect(blitz?.querySelector(".profile-record")).toHaveTextContent(/^9 games · \+6 \u22122 =16 wins, 2 losses, 1 draw · 67% won$/);
+  // The record is text only: no proportion bar.
+  expect(blitz?.querySelector(".profile-record-bar")).toBeNull();
+  // The header sums every speed's record.
+  expect(screen.getByText(/^9 rated games/)).toHaveTextContent("9 rated games · +6 \u22122 =16 wins, 2 losses, 1 draw");
   // Competition rank can't give a page number (ties), so the link opens the speed's board.
   expect(within(blitz as HTMLElement).getByRole("link", { name: "Rank 30. Open the Blitz leaderboard" }))
     .toHaveAttribute("href", "/leaderboard?speed=blitz");
@@ -109,14 +114,37 @@ it("renders the header, ratings, chart and recent games", async () => {
   expect(screen.getByRole("table", { name: "Blitz rating after each rated game" })).toBeInTheDocument();
 
   expect(screen.getAllByRole("link", { name: "grace" })[0]).toHaveAttribute("href", "/players/grace");
-  expect(screen.getByText("Win")).toBeVisible();
-  expect(screen.getByText("+16", { exact: false })).toBeVisible();
-  expect(screen.getByText("\u22128", { exact: false })).toBeVisible();
+  // The chart's numbers in words: now, change from the first charted rating, range, games shown.
+  const history = screen.getByRole("region", { name: "Rating history" });
+  expect(within(history).getByText("Change").nextSibling).toHaveTextContent("+64 from 1200");
+  expect(within(history).getByText("Range").nextSibling).toHaveTextContent("1200 to 1264");
+  expect(within(history).getByText("Games shown").nextSibling).toHaveTextContent("9");
+
+  // Recent games: a table with one row per game, newest first.
+  const games = screen.getByRole("table", { name: "Last 2 rated games, newest first" });
+  expect(within(games).getAllByRole("columnheader").map(cell => cell.textContent))
+    .toEqual(["Result", "Opponent", "Played as", "Rating", "Game", "Date", "Replay"]);
+  const [, first, second] = within(games).getAllByRole("row");
+  expect(first).toHaveTextContent(/^Win by checkmate.*vs grace.*as White\+16 to 1264Blitz 3\+2Dec 10, 2026$/);
+  expect(second).toHaveTextContent(/^Loss by checkmate.*as Black\u22128 to 1248/);
   // Only the game the viewer played in links to the participant-only replay.
   const replays = screen.getAllByRole("link", { name: "Replay game against grace" });
   expect(replays).toHaveLength(1);
   expect(replays[0]).toHaveAttribute("href", "/history/online/55555555-5555-4555-8555-555555555555");
   expect(screen.queryByRole("heading", { name: "Avatar" })).toBeNull();
+});
+
+it("explains a provisional rating once, under the ratings, and only when one is shown", async () => {
+  serve(rapidProfile(), { rapid: [] });
+  page("/players/ada");
+  const ratings = await screen.findByRole("region", { name: "Ratings" });
+  expect(within(ratings).getByText("?")).toHaveAttribute("title", "Provisional: fewer than 5 rated games");
+  expect(within(ratings).getByText("A ? marks a provisional rating: fewer than 5 rated games.")).toBeVisible();
+  cleanup();
+  serve(profile());
+  page("/players/ada");
+  await screen.findByRole("region", { name: "Ratings" });
+  expect(screen.queryByText(/marks a provisional rating/)).toBeNull();
 });
 
 it("switches the chart speed and refetches its history", async () => {
@@ -134,7 +162,9 @@ it("shows empty states for a player without games", async () => {
   serve(profile({ ratings: [rating("bullet", 0), rating("blitz", 0), rating("rapid", 0)], recent_games: [] }), {});
   page("/players/ada");
   expect(await screen.findByText("@ada hasn't finished a rated game yet.")).toBeVisible();
-  expect(screen.getAllByText("No rated games yet")).toHaveLength(3);
+  // Said once: no per-speed "No rated games yet" columns as well.
+  expect(screen.queryByText("No rated games yet")).toBeNull();
+  expect(screen.getByRole("region", { name: "Ratings" })).toHaveTextContent("@ada hasn't finished a rated game yet.");
   // One empty state under the ratings: no chart section, history request or empty games list of its own.
   expect(screen.queryByRole("region", { name: "Rating history" })).toBeNull();
   expect(screen.queryByRole("region", { name: "Recent games" })).toBeNull();
@@ -200,8 +230,9 @@ it("accepts the backend contract, including a game without a time control", asyn
   expect(ratingHistorySchema.safeParse({ speed: "blitz", points: blitzHistory }).success).toBe(true);
   serve(profile({ recent_games: [untimed] }));
   page("/players/ada");
-  const row = (await screen.findByRole("link", { name: "grace" })).closest("li");
-  expect(row).toHaveTextContent(/Blitz · Dec 10, 2026/);
+  const row = (await screen.findByRole("link", { name: "grace" })).closest("tr");
+  expect(within(row as HTMLElement).getByRole("cell", { name: "Blitz" })).toBeVisible();
+  expect(row).toHaveTextContent("Dec 10, 2026");
   expect(row).not.toHaveTextContent("null");
 });
 
@@ -262,10 +293,12 @@ it("shows unranked players, missing speeds, an even rating change and a deactiva
   const games = screen.getByRole("region", { name: "Recent games" });
   expect(within(games).getByText("Draw")).toBeVisible();
   expect(within(games).getByText("±0", { exact: false })).toBeVisible();
-  expect(within(games).getByText("· as Black", { exact: false })).toBeVisible();
+  expect(within(games).getByText("by agreement")).toBeVisible();
+  expect(within(games).getByRole("cell", { name: "as Black" })).toBeVisible();
   expect(within(games).getByText("vs ghost")).toBeVisible();
   expect(within(games).queryByRole("link", { name: "ghost" })).toBeNull();
-  expect(within(games).getByText(/^Rapid ·/)).toBeVisible();
+  // No clock: the game column is the speed alone.
+  expect(within(games).getByRole("cell", { name: "Rapid" })).toBeVisible();
 });
 
 it("shows a chart error without hiding the rest of the profile, and retries just the chart", async () => {
@@ -300,4 +333,18 @@ it("treats a server error as retryable instead of not found", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't load this profile. Internal error");
   expect(screen.getByRole("heading", { level: 1, name: "ada" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Retry" })).toBeVisible();
+});
+
+it("words endings, signs changes and sums records", () => {
+  expect(endingPhrase("resignation")).toBe("by resignation");
+  expect(endingPhrase("timeout")).toBe("on time");
+  expect(endingPhrase("abandoned")).toBe("a player left");
+  expect(endingPhrase("fifty_move")).toBe("by the fifty-move rule");
+  expect(endingPhrase("some_new_reason")).toBe("by some new reason");
+  expect(endingPhrase(null)).toBeNull();
+  expect([signed(16), signed(-8), signed(0)]).toEqual(["+16", "\u22128", "±0"]);
+  const entry = { speed: "blitz", rating: 1200, peak: 1200, rank: null, provisional: true } as const;
+  expect(overallRecord([{ ...entry, games: 3, wins: 2, losses: 1, draws: 0 }, { ...entry, speed: "rapid", games: 2, wins: 0, losses: 1, draws: 1 }]))
+    .toEqual({ games: 5, wins: 2, losses: 2, draws: 1 });
+  expect(overallRecord([])).toEqual({ games: 0, wins: 0, losses: 0, draws: 0 });
 });

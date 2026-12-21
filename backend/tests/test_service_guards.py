@@ -35,6 +35,25 @@ async def test_a_real_hash_still_verifies(security: Security) -> None:
     assert await security.verify_password("Long-password-124", encoded) is False
 
 
+async def test_password_checks_run_one_at_a_time(
+    security: Security, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    running = 0
+    overlaps = []
+
+    def slow_check(*_: bytes) -> bool:
+        nonlocal running
+        running += 1
+        overlaps.append(running)
+        time.sleep(0.05)
+        running -= 1
+        return True
+
+    monkeypatch.setattr(bcrypt, "checkpw", slow_check)
+    await asyncio.gather(*(security.verify_password("x", "y") for _ in range(3)))
+    assert overlaps == [1, 1, 1]
+
+
 @pytest.mark.parametrize("age", [3601, -60])
 def test_csrf_tokens_expire_and_cannot_come_from_the_future(
     security: Security, monkeypatch: pytest.MonkeyPatch, age: int

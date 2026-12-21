@@ -41,5 +41,6 @@ unmodified from Lichess `lila`; their authors and licences are in
 - `frontend/public/audio/placeholder/outcome-*.mp3`: short original placeholder
   tones made for this project (see `docs/OUTCOME_MUSIC.md`). Real songs stay
   out of git: `.gitignore` excludes everything else under `frontend/public/audio/`.
-- `docs/images/`: screenshots of Chess Room itself.
+- `docs/images/`: nine screenshots of Chess Room itself, with fictional players and
+  abstract avatars drawn for them.
 

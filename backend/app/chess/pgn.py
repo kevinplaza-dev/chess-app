@@ -16,7 +16,7 @@ MAX_PGN_BYTES = 65_536
 MAX_PGN_PLIES = 1_000
 RESULTS = ("*", "1-0", "0-1", "1/2-1/2")
 ROSTER = ("Event", "Site", "Date", "Round", "White", "Black", "Result")
-TAG = re.compile(r'\[([A-Za-z][A-Za-z0-9_]*)\s+"((?:[^"\\\r\n]|\\["\\])*)"\s*\]')
+TAG = re.compile(r'\[([A-Za-z][A-Za-z0-9_]*)\s+"((?:[^"\\\r\n\t]|\\["\\])*)"\s*\]')
 
 
 @dataclass(frozen=True)
@@ -116,7 +116,7 @@ def parse_pgn(text: str) -> PGNGame:
             raise ChessError("Duplicate or oversized PGN header.")
         headers[name] = value
         offset = match.end()
-    if headers.get("Variant", "Standard").lower() not in ("standard", "chess"):
+    if headers.get("Variant", "Standard").lower() not in ("standard", "chess", "from position"):
         raise ChessError("Only standard chess PGNs are supported.")
     if headers.get("SetUp", "0") not in ("0", "1"):
         raise ChessError("SetUp must be 0 or 1.")
@@ -133,7 +133,7 @@ def parse_pgn(text: str) -> PGNGame:
     for token in _tokens(text[offset:]):
         if marker is not None:
             raise ChessError("Unexpected content after the result; import one game at a time.")
-        numbered = re.match(r"^([0-9]+)(\.{1,3})", token)
+        numbered = re.match(r"^([0-9]+)(\.{1,3}|$)", token)
         if numbered:
             number, dots = numbered.groups()
             if int(number) != game.position.fullmove_number or len(dots) == 2:
@@ -153,8 +153,13 @@ def parse_pgn(text: str) -> PGNGame:
             move, notation = _parse_san(game.position, token)
             game.push(move)
         except ChessError as exc:
-            raise ChessError(f"Invalid move at ply {len(moves) + 1}: {token}. {exc}") from exc
+            side = "White" if game.position.turn == "w" else "Black"
+            raise ChessError(
+                f"Move {game.position.fullmove_number} ({side}), {token}: {exc}"
+            ) from exc
         moves.append(PGNMove(move.uci(), notation, game.position.fen()))
+    if not headers and not moves and marker is None:
+        raise ChessError("Paste a PGN or choose a PGN file.")
     result = headers.get("Result", marker or "*")
     if result not in RESULTS or (marker is not None and marker != result):
         raise ChessError("PGN header and movetext results must agree.")

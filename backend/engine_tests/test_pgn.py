@@ -59,6 +59,48 @@ def test_custom_starts_special_moves_and_tolerant_san(
     assert '[SetUp "1"]' in game.export()
 
 
+def test_lichess_from_position_variant_is_standard_chess() -> None:
+    game = parse_pgn(
+        '[Variant "From Position"]\n[FEN "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"]\n[SetUp "1"]\n1. e4 *'
+    )
+    assert game.moves[0].uci == "e2e4"
+    assert parse_pgn(game.export()).moves == game.moves
+
+
+def test_tab_in_header_value_is_a_malformed_header() -> None:
+    with pytest.raises(ChessError, match="Malformed PGN header"):
+        parse_pgn('[Event "a\tb"] 1. e4 *')
+
+
+@pytest.mark.parametrize("text", ["1 e4 e5 2 Nf3 *", "1. e4 1 ... e5 2. Nf3 *"])
+def test_move_numbers_need_no_period(text: str) -> None:
+    assert [move.san for move in parse_pgn(text).moves] == ["e4", "e5", "Nf3"]
+
+
+@pytest.mark.parametrize(
+    ("fen", "text", "canonical"),
+    [
+        (START_FEN, "Ngf3", "Nf3"),
+        # Both knights reach d2, so the shortest form is Nbd2; the full square is right too.
+        ("4k3/8/8/8/8/5N2/8/1N2K3 w - - 0 1", "Nb1d2", "Nbd2"),
+        # The c3 knight is pinned, so only the other one can reach e2.
+        ("4k3/8/8/8/1b6/2N5/3K4/6N1 w - - 0 1", "Nge2", "Ne2"),
+        ("4k3/8/8/8/8/8/3p4/1N2K3 w - - 0 1", "Nb1xd2", "Nxd2"),
+        ("4k3/8/8/8/8/8/8/R3K3 w - - 0 1", "Ra1a8+", "Ra8+"),
+    ],
+)
+def test_needless_but_correct_origin_is_accepted(fen: str, text: str, canonical: str) -> None:
+    game = parse_pgn(f'[FEN "{fen}"]\n1. {text} *')
+    assert game.moves[0].san == canonical
+    assert parse_pgn(game.export()).moves == game.moves
+
+
+@pytest.mark.parametrize("text", ["Nd2", "Nad2", "N3d2", "Nbf3"])
+def test_ambiguous_or_wrong_origin_is_still_rejected(text: str) -> None:
+    with pytest.raises(ChessError):
+        parse_pgn(f'[FEN "4k3/8/8/8/8/8/8/1N2KN2 w - - 0 1"]\n1. {text} *')
+
+
 def test_black_to_move_and_non_one_fullmove_number() -> None:
     fen = "4k3/8/8/8/8/8/7p/4K3 b - - 0 23"
     game = parse_pgn(f'[FEN "{fen}"]\n23...h1Q+ 24. Kd2 *')
@@ -92,6 +134,9 @@ def test_import_does_not_automatically_claim_threefold_draws() -> None:
         '[SetUp "2"] *',
         '[SetUp "0"] [FEN "bad"] *',
         '[Variant "Chess960"] *',
+        "{just a note}",
+        "; hi",
+        "\ufeff",
         '[Result "win"] *',
         '[Result "1-0"] 1. e4 0-1',
         "1. e4 * 1. d4 *",
@@ -99,6 +144,8 @@ def test_import_does_not_automatically_claim_threefold_draws() -> None:
         "2. e4 *",
         "1.. e4 *",
         "1... e4 *",
+        "1 . e4 *",
+        "2 e4 *",
         "1. " + "a" * 33,
         "1. e4\x00 *",
         "(" * 33 + ")" * 33,
@@ -111,11 +158,13 @@ def test_bad_pgn_is_rejected(text: str) -> None:
         parse_pgn(text)
 
 
-def test_size_limits_and_exact_failure_ply() -> None:
+def test_size_limits_and_exact_failing_move() -> None:
     with pytest.raises(ChessError, match="64 KiB"):
         parse_pgn("{" + "é" * (MAX_PGN_BYTES // 2) + "} *")
-    with pytest.raises(ChessError, match="ply 3: e4"):
+    with pytest.raises(ChessError, match=r"^Move 2 \(White\), e4: "):
         parse_pgn("1. e4 e5 2. e4 *")
+    with pytest.raises(ChessError, match=r"^Move 23 \(Black\), Kd2: "):
+        parse_pgn('[FEN "4k3/8/8/8/8/8/7p/4K3 b - - 0 23"]\n23... Kd2 *')
     with pytest.raises(ChessError, match="header"):
         parse_pgn('[White "' + "a" * 257 + '"] *')
 

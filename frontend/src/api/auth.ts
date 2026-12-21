@@ -27,6 +27,9 @@ export function authenticate(
   return mutation((csrf) => request(`/auth/${action}`, authSchema, {
     method: "POST",
     headers: { "X-CSRF-Token": csrf },
+    // A refresh uses up its cookie. If a reload dropped the response, the next page would present the used
+    // cookie and the server would end the session, so the browser finishes the request after the page is gone.
+    ...(action === "refresh" ? { keepalive: true } : {}),
     ...(input === undefined ? {} : { body: JSON.stringify(input) }),
   }));
 }

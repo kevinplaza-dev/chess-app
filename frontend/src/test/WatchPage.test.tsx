@@ -59,7 +59,8 @@ it("strips the key from the address before any request and sends it in the first
   ws.open();
   expect(JSON.parse(ws.sent[0] ?? "null")).toEqual({ type: "auth", token: "access-token", watch_key: "watch-secret" });
   ws.receive(spectatorState);
-  expect(sessionStorage.length).toBe(0);
+  // The key stays in this tab only, so a reload keeps watching (see the reload test).
+  expect(sessionStorage.getItem(`chess-watch-key:${gameId}`)).toBe("watch-secret");
   expect(screen.getByRole("heading", { name: "Watching alice vs bob" })).toBeVisible();
   expect(screen.getByRole("heading", { name: "White to move" })).toBeVisible();
   const squares = screen.getAllByRole("button", { name: /^[a-h][1-8],/ });
@@ -73,12 +74,22 @@ it("strips the key from the address before any request and sends it in the first
   expect(screen.queryByRole("log")).not.toBeInTheDocument();
 });
 
-it("shows Game over with the result label when the game ends", async () => {
+it("states the result in the heading when the game ends", async () => {
   renderWatch();
   await waitFor(() => expect(sockets).toHaveLength(1));
   sockets[0]?.receive({ ...spectatorState, version: 5, status: "finished", result: "0-1", termination: "resignation" });
-  expect(screen.getByRole("heading", { name: "Game over" })).toBeVisible();
-  expect(screen.getByText("Black wins by resignation")).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Black wins by resignation" })).toBeVisible();
+  expect(screen.queryByText("Game over")).toBeNull();
+});
+
+it("shows captures and the material lead under each player", async () => {
+  renderWatch();
+  await waitFor(() => expect(sockets).toHaveLength(1));
+  // Black is missing its queen.
+  sockets[0]?.receive({ ...spectatorState, position: { ...spectatorState.position, board: startBoard.map(p => p === "q" ? "." : p) } });
+  const [black, white] = document.querySelectorAll(".player-strip");
+  expect(white).toHaveTextContent("Captured 1 queen. Up 9");
+  expect(black?.querySelector(".material")).toBeEmptyDOMElement();
 });
 
 it("stops after the server closes normally once the game has ended", async () => {
@@ -89,7 +100,7 @@ it("stops after the server closes normally once the game has ended", async () =>
   sockets[0]?.drop(1000);
   await act(async () => { await vi.advanceTimersByTimeAsync(30000); });
   expect(sockets).toHaveLength(1);
-  expect(screen.getByRole("heading", { name: "Game over" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "White wins by checkmate" })).toBeVisible();
   expect(screen.queryByText("Reconnecting…")).not.toBeInTheDocument();
 });
 
@@ -103,6 +114,48 @@ it.each([1008, 4403])("shows an invalid-link message on close %i and does not re
   await act(async () => { await vi.advanceTimersByTimeAsync(30000); });
   expect(sockets).toHaveLength(1);
   expect(sessionStorage.length).toBe(0);
+});
+
+it("keeps watching after a reload, when the address no longer has the key", async () => {
+  const first = render(<MemoryRouter initialEntries={[`/watch/${gameId}`]}><Routes>
+    <Route path="watch/:id" element={<WatchPage />} /></Routes></MemoryRouter>);
+  await waitFor(() => expect(sockets).toHaveLength(1));
+  sockets[0]?.open();
+  sockets[0]?.receive(spectatorState);
+  first.unmount();
+  expect(location.hash).toBe("");
+  renderWatch();
+  await waitFor(() => expect(sockets).toHaveLength(2));
+  sockets[1]?.open();
+  expect(JSON.parse(sockets[1]?.sent[0] ?? "null")).toMatchObject({ watch_key: "watch-secret" });
+  expect(screen.queryByText("This watch link was turned off or replaced.")).not.toBeInTheDocument();
+});
+
+it("follows a new link pasted into the same tab, and ignores other hashes", async () => {
+  renderWatch();
+  await waitFor(() => expect(sockets).toHaveLength(1));
+  sockets[0]?.drop(4403);
+  expect(screen.getByText("This watch link was turned off or replaced.")).toBeVisible();
+  history.replaceState(null, "", "#main-content");
+  act(() => { window.dispatchEvent(new Event("hashchange")); });
+  expect(location.hash).toBe("#main-content");
+  history.replaceState(null, "", "#k=new-secret");
+  act(() => { window.dispatchEvent(new Event("hashchange")); });
+  expect(location.hash).toBe("");
+  await waitFor(() => expect(sockets).toHaveLength(2));
+  sockets[1]?.open();
+  expect(JSON.parse(sockets[1]?.sent[0] ?? "null")).toMatchObject({ watch_key: "new-secret" });
+  sockets[1]?.receive(spectatorState);
+  expect(screen.getByRole("heading", { name: "Watching alice vs bob" })).toBeVisible();
+});
+
+it("accepts an uppercase game id", async () => {
+  render(<MemoryRouter initialEntries={[`/watch/${gameId.toUpperCase()}`]}><Routes>
+    <Route path="watch/:id" element={<WatchPage />} /></Routes></MemoryRouter>);
+  await waitFor(() => expect(sockets).toHaveLength(1));
+  expect(sockets[0]?.url).toContain(`/games/${gameId}/watch`);
+  sockets[0]?.receive(spectatorState);
+  expect(screen.getByRole("heading", { name: "Watching alice vs bob" })).toBeVisible();
 });
 
 it("reconnects after an ordinary drop with the same key", async () => {

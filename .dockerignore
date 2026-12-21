@@ -1,0 +1,16 @@
+# Used only by deploy/render-free/Dockerfile (repo-root build context).
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+**/.venv
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/coverage
+**/test-results
+**/playwright-report
+.git
+# Your own songs (docs/OUTCOME_MUSIC.md) never go into an image that gets deployed.
+frontend/public/audio/*
+!frontend/public/audio/placeholder

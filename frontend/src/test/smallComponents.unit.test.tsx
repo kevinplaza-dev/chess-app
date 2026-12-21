@@ -60,21 +60,22 @@ describe("RatingChart", () => {
 
   it("summarises with singular and plural game counts", () => {
     expect(chartSummary("rapid", [])).toBe("No rated rapid games yet");
-    expect(chartSummary("bullet", [point(1200, 1)])).toBe("Bullet rating went from 1200 to 1200 over 1 game");
+    expect(chartSummary("bullet", [point(1200, 1)])).toBe("One rated bullet game so far, rating 1200. The chart starts after the second");
     expect(chartSummary("blitz", [point(1200, 1), point(1180, 2), point(1250, 3)])).toBe("Blitz rating went from 1200 to 1250 over 3 games");
   });
 
   it("draws a flat history as a level line through the middle and shows the scale", () => {
-    const { container } = render(<RatingChart speed="blitz" points={[point(1500, 1), point(1500, 2)]} />);
-    expect(container.querySelector("polyline")?.getAttribute("points")).toBe("8.0,100.0 592.0,100.0");
+    const { container } = render(<RatingChart speed="blitz" points={[point(1200, 1), point(1200, 2)]} />);
+    expect(container.querySelector("polyline")?.getAttribute("points")).toBe("8.0,100.0 300.0,100.0 592.0,100.0");
     const scale = container.querySelector(".rating-chart-scale");
     // One round step of room either side of a flat line.
-    expect(scale?.textContent).toBe("151015001490");
+    expect(scale?.textContent).toBe("121012001190");
     expect(scale).toHaveAttribute("aria-hidden", "true");
   });
 
   it("puts the highest rating at the top and lowest at the bottom", () => {
-    const { container } = render(<RatingChart speed="blitz" points={[point(1000, 1), point(1100, 2), point(1050, 3)]} />);
+    const { container } = render(<RatingChart speed="blitz" points={[point(1300, 1), point(1250, 2)]} />);
+    // From the 1200 start at the bottom, to the top, then halfway back.
     expect(container.querySelector("polyline")?.getAttribute("points")).toBe("8.0,188.0 300.0,12.0 592.0,100.0");
   });
 
@@ -137,6 +138,22 @@ describe("Piece and artwork", () => {
     expect(white).toEqual(expect.any(String));
     expect(black).toEqual(expect.any(String));
     expect(white).not.toBe(black);
+  });
+
+  it("fetches the sign-in artwork lazily (phones hide it) and the home artwork up front", () => {
+    const { container, rerender } = render(<ChessArtwork />);
+    expect(container.querySelector("img")).toHaveAttribute("loading", "lazy");
+    expect(container.querySelector("img")).not.toHaveAttribute("fetchpriority", "high");
+    rerender(<ChessArtwork compact />);
+    expect(container.querySelector("img")).toHaveAttribute("loading", "eager");
+    expect(container.querySelector("img")).toHaveAttribute("fetchpriority", "high");
+  });
+
+  it("draws the black king's cross in the piece's own fill inside its outline", () => {
+    const king = render(<Piece piece="k" set="classic" />).container.querySelectorAll("path");
+    expect(king[0]?.getAttribute("d")).toBe(king[1]?.getAttribute("d"));
+    expect(king[1]).toHaveStyle({ stroke: "var(--piece-black-fill)" });
+    expect(Number(king[0]?.style.strokeWidth)).toBeGreaterThan(Number(king[1]?.style.strokeWidth));
   });
 
   it("draws an explicit set over the appearance choice", () => {

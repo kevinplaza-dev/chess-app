@@ -17,20 +17,24 @@
 .theme-option, .piece-option { position: relative; cursor: pointer; transition: border-color 160ms ease, background-color 160ms ease; }
 /* align-content: start keeps name and description at the same height in every card when one description wraps. */
 .theme-option { display: grid; align-content: start; gap: var(--space-2); padding: var(--space-3) var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
-.theme-option .theme-swatch { margin-bottom: var(--space-1); }
 .theme-option:hover, .piece-option:hover { border-color: var(--field-line); }
+/* Selected: a 2px accent edge and the filled radio mark, on every card and row. */
 .theme-option:has(input:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--subtle); }
 .theme-option:has(input:focus-visible), .piece-option:has(input:focus-visible), .effects-toggle:has(input:focus-visible) {
   outline: 3px solid var(--focus); outline-offset: 3px;
 }
-.theme-swatch { display: block; height: 56px; border-radius: var(--radius-sm); --sw-light: #e6e9d6; --sw-dark: #64836c;
-  background: repeating-conic-gradient(var(--sw-dark) 0 25%, var(--sw-light) 0 50%) 0 0 / 25% 50%; }
-.theme-swatch[data-swatch="gilded"] { --sw-light: #f3e4bf; --sw-dark: #b8893c; box-shadow: inset 0 0 0 3px #b8862b; }
-.theme-swatch[data-swatch="nitro"] { --sw-light: #b9b0ea; --sw-dark: #6e62b8; position: relative; }
-.theme-swatch[data-swatch="nitro"]::after { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 3px;
-  background: conic-gradient(#ff4fd8, #7a5cff, #33d6ff, #ffd84a, #ff4fd8);
-  -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+/* Theme cards: a slice of a real board drawn in that theme (tokens from data-theme-preview, themes.css), with the
+   current piece set on it. Static on purpose: the large preview shows the live effects. */
+.mini-board { display: grid; grid-template-columns: repeat(8, 1fr); margin-bottom: var(--space-1); padding: 3px; background: var(--board-frame); border-radius: var(--radius-sm); overflow: hidden; }
+.mini-board[data-theme-preview="gilded"] { background: var(--fx-gold); }
+.mini-board[data-theme-preview="nitro"] { background: var(--fx-neon); }
+.mini-square { position: relative; display: grid; place-items: center; aspect-ratio: 1; min-width: 0; }
+.mini-square.is-light { background: var(--board-light); }
+.mini-square.is-dark { background: var(--board-dark); }
+.mini-square.is-last { background-image: linear-gradient(var(--board-last), var(--board-last)); box-shadow: inset 0 0 0 1.5px var(--board-last-outline); }
+.mini-square.is-selected { box-shadow: inset 0 0 0 2px var(--board-selected), inset 0 0 0 3px var(--board-ink); }
+.mini-square > svg, .mini-square > .piece-art { width: 88%; height: 88%; }
+.mini-dot { position: absolute; width: 26%; height: 26%; border-radius: 50%; background: var(--board-dot); }
 .option-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .option-name { font-size: var(--text-sm); font-weight: var(--weight-strong); }
 .option-description { color: var(--muted); font-size: var(--text-xs); line-height: var(--leading-ui); }
@@ -41,10 +45,14 @@
 .piece-options { display: grid; margin-top: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); overflow: hidden; }
 .piece-option { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-2) var(--space-4) var(--space-2) var(--space-2); border-top: 1px solid var(--line); }
 .piece-option:first-child { border-top: 0; }
-.piece-option:has(input:checked) { background: var(--subtle); }
+.piece-option:has(input:checked) { background: var(--subtle); box-shadow: inset 0 0 0 2px var(--accent); }
 .piece-option:has(input:focus-visible) { outline-offset: -3px; }
-.piece-sample { display: flex; flex: none; padding: var(--space-1); gap: 0; border-radius: var(--radius-sm); background: linear-gradient(90deg, var(--board-light) 50%, var(--board-dark) 50%); }
-.piece-sample > svg, .piece-sample > .piece-art { flex: none; width: 40px; height: 40px; }
+/* Piece rows: four squares of the current board with king, queen, knight and pawn in both colours. */
+.piece-sample { display: grid; grid-template-columns: repeat(4, 44px); flex: none; border-radius: var(--radius-sm); overflow: hidden; }
+.piece-sample > span { display: grid; place-items: center; aspect-ratio: 1; }
+.piece-sample > .is-light { background: var(--board-light); }
+.piece-sample > .is-dark { background: var(--board-dark); }
+.piece-sample svg, .piece-sample .piece-art { width: 40px; height: 40px; }
 .piece-text { display: grid; gap: 2px; flex: 1; min-width: 0; }
 .piece-credits { margin-top: var(--space-3); color: var(--muted); font-size: var(--text-xs); line-height: var(--leading-ui); }
 
@@ -61,19 +69,35 @@
   .appearance-layout { grid-template-columns: minmax(0, 1fr); }
   .appearance-preview { position: static; max-width: 440px; }
 }
+/* Phones: each theme card puts its board slice beside the name, so the three cards stay short. */
 @media (max-width: 560px) {
   .theme-options { grid-template-columns: minmax(0, 1fr); }
-  .theme-option { grid-template-columns: 96px minmax(0, 1fr); align-items: center; column-gap: var(--space-4); row-gap: var(--space-1); }
-  .theme-option .theme-swatch { grid-row: span 2; height: 48px; margin-bottom: 0; }
-  .music-volume + .board-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .theme-option { grid-template-columns: minmax(0, 11fr) minmax(0, 9fr); align-items: center; column-gap: var(--space-4); row-gap: var(--space-1); }
+  .theme-option .mini-board { grid-row: span 2; margin-bottom: 0; }
+  .piece-option { gap: var(--space-3); padding-right: var(--space-3); }
+  .piece-sample { grid-template-columns: repeat(4, 30px); }
+  .piece-sample svg, .piece-sample .piece-art { width: 27px; height: 27px; }
 }
 
 /* Sound: the music switch, its volume and previews read as one bordered group. */
 .sound-group { margin-top: var(--space-4); padding: 0 var(--space-4) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
 .sound-group .effects-toggle { margin-top: 0; padding-inline: 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; }
 .sound-group .effects-toggle:has(input:focus-visible) { outline-offset: -3px; }
+.music-previews { display: grid; gap: var(--space-3); padding-block: var(--space-4); border-bottom: 1px solid var(--line); }
+.music-preview-label { font-size: var(--text-sm); font-weight: var(--weight-strong); }
+.music-preview-buttons { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.music-preview-buttons .button-quiet { display: inline-flex; align-items: center; gap: var(--space-2); }
 .music-volume { margin-top: var(--space-4); }
 .music-volume label { display: flex; justify-content: space-between; }
 .music-volume input { width: 100%; margin: 0; accent-color: var(--accent); }
 .music-volume input:disabled { opacity: .5; }
-.music-volume + .board-actions { margin-top: var(--space-4); flex-wrap: wrap; }
+
+/* High contrast: keep the board colours behind the piece and theme samples, or black pieces vanish on black,
+   and draw the switches in system colours, or their fills vanish. */
+@media (forced-colors: active) {
+  .mini-square, .piece-sample > span { forced-color-adjust: none; }
+  .effects-toggle input { border: 1px solid ButtonBorder; }
+  .effects-toggle input::after { top: 2px; left: 2px; background: ButtonText; }
+  .effects-toggle input:checked { background: Highlight; }
+  .effects-toggle input:checked::after { background: HighlightText; }
+}

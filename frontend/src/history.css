@@ -4,6 +4,17 @@
 .history-intro { color: var(--muted); font-size: var(--text-md); line-height: var(--leading-body); margin-top: var(--space-2); max-width: 65ch; }
 .history-page > h1 + a { display: inline-block; margin-top: var(--space-4); text-decoration: underline; text-underline-offset: 4px; }
 
+/* In progress (ActiveGames.tsx), here and on /games: the way back to every open game. */
+.active-games { margin-bottom: var(--space-6); font-size: var(--text-sm); line-height: var(--leading-ui); }
+/* On /games it spans the two forms below it. */
+.game-setup .active-games { max-width: 936px; margin-top: var(--space-6); }
+.active-games ul { margin-top: var(--space-3); border-top: 1px solid var(--line); }
+.active-games li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding-block: var(--space-3); border-bottom: 1px solid var(--line); }
+.active-games p { display: grid; gap: 2px; min-width: 0; }
+.active-games strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-strong); }
+.active-games span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.active-games .text-link { flex: none; }
+
 .history-filter { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-5); }
 .history-filter label { font-size: var(--text-sm); font-weight: var(--weight-strong); }
 .history-filter .field { width: auto; min-height: var(--control-h-sm); padding-block: 0; padding-inline: var(--space-3); }
@@ -21,11 +32,18 @@
 .history-player { display: block; font-weight: var(--weight-strong); overflow-wrap: anywhere; font-variant-numeric: normal; }
 .history-opponent { font-variant-numeric: normal; }
 .history-opponent, .history-secondary { display: block; color: var(--muted); margin-top: var(--space-1); overflow-wrap: anywhere; }
+.history-rating { white-space: nowrap; }
+.history-outcome { font-weight: var(--weight-strong); }
+.history-outcome[data-outcome="win"] { color: var(--accent); }
 .history-replay-link { display: inline-block; padding-block: var(--space-1); margin-block: calc(-1 * var(--space-1)); font-weight: var(--weight-strong); text-decoration: underline; text-underline-offset: 4px; }
 
 .history-pagination { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); margin-top: var(--space-5); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 .history-pagination .button-quiet { min-height: var(--control-h-sm); padding-inline: var(--space-4); }
+.history-pagination [aria-disabled="true"] { opacity: .64; cursor: default; }
+.history-pagination [aria-disabled="true"]:hover { border-color: var(--field-line); background: transparent; }
 .history-feedback, .history-empty { display: grid; justify-items: start; gap: var(--space-3); padding-block: var(--space-2) var(--space-5); }
+/* Under a page title with nothing between them (a replay that will not load). */
+.history-page > h1 + :is(.history-feedback, [role="status"]) { margin-top: var(--space-4); }
 .history-empty h2 { font-size: var(--text-lg); }
 .history-empty p { color: var(--muted); font-size: var(--text-md); line-height: var(--leading-body); max-width: 60ch; }
 .history-empty .button-quiet { margin-top: var(--space-2); }
@@ -34,9 +52,6 @@
 /* Import: label → control is tight, the two alternatives (file, paste) are separated. */
 .pgn-form { display: grid; grid-template-columns: minmax(0, 1fr); max-width: 720px; margin-top: var(--space-6); }
 .pgn-form label { font-size: var(--text-sm); font-weight: var(--weight-strong); margin-bottom: var(--space-2); }
-.pgn-form input[type="file"] { width: 100%; padding: 0; margin-bottom: var(--space-5); font-size: var(--text-sm); color: var(--muted); }
-.pgn-form input::file-selector-button { font: inherit; font-weight: var(--weight-strong); background: var(--subtle); color: var(--text); border: 1px solid var(--muted); border-radius: var(--radius-sm); min-height: var(--control-h-sm); padding: var(--space-2) var(--space-4); margin-right: var(--space-3); cursor: pointer; }
-.pgn-form input::file-selector-button:hover { border-color: var(--text); }
 /* PGN is data: monospace is earned here. */
 .pgn-form textarea { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; font-size: var(--text-sm); line-height: var(--leading-ui); }
 .pgn-form p { color: var(--muted); font-size: var(--text-xs); line-height: var(--leading-ui); max-width: 70ch; }
@@ -61,34 +76,35 @@
 .move-table .move-number { display: inline-block; min-width: 2rem; color: var(--muted); font-weight: var(--weight-regular); }
 .move-panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
 
-/* Replay: the same frame as the game room (title row, outcome line, board + a rail that fills the page width). */
+/* Replay: the same frame as the game room (title row, then the board beside a rail that fills the page width,
+   with the outcome heading the rail). */
 .replay-page { padding-top: var(--page-top-board); }
 .replay {
-  /* Above and below the board: header, title, outcome, both strips, controls and the position line. */
-  --board-size: clamp(240px, calc(100dvh - 372px), 680px);
+  /* Above and below the board: header, title row, both strips, controls and the position line. */
+  --board-size: clamp(240px, calc(100dvh - 274px), 720px);
 }
-.replay-heading { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2) var(--space-4); margin-bottom: var(--space-2); }
+.replay-heading { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2) var(--space-4); margin-bottom: var(--space-3); }
 .replay-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); min-width: 0; }
-.replay-title h1 { font-size: var(--text-lg); line-height: var(--leading-snug); letter-spacing: var(--tracking-title); overflow-wrap: anywhere; min-width: 0; }
+.replay-title h1 { font-size: var(--text-xl); line-height: var(--leading-snug); letter-spacing: var(--tracking-title); overflow-wrap: anywhere; min-width: 0; }
 .replay-title h1 span { color: var(--muted); font-weight: var(--weight-medium); }
 .replay-meta { color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .replay-heading .history-back { flex: none; margin: 0; }
 .replay-outcome { font-size: var(--text-xl); font-weight: var(--weight-strong); letter-spacing: var(--tracking-title); line-height: var(--leading-snug); margin-bottom: var(--space-2); }
-.replay-layout { display: grid; grid-template-columns: minmax(0, var(--board-size)) minmax(280px, 1fr); gap: var(--space-7); }
 .replay .board-column { display: flex; flex-direction: column; align-self: start; }
-.replay .player-strip { min-height: 52px; padding-block: 6px; }
+.replay .player-strip { min-height: 52px; padding-block: var(--space-1); }
 .replay .player-strip > .player-disc { flex: none; margin-left: 0; }
+/* A game without a result has no score after the name; the name keeps its place and ink all the same. */
+.replay .player-strip > .player-info { margin-left: 0; color: inherit; font-size: inherit; font-weight: inherit; }
 .replay-player { display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; }
 .replay-player .player-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .replay-player .player-rating { flex: none; max-width: 12ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* The result per side sits where the game room has its clock: a boxed readout, the winner's filled. */
-.replay-score {
-  flex: none; margin-left: auto; min-width: 2.5rem; padding: var(--space-1) var(--space-3); border-radius: var(--radius-sm);
-  background: var(--subtle); color: var(--text); font-size: var(--text-lg); font-weight: var(--weight-strong);
-  line-height: var(--leading-snug); text-align: center; font-variant-numeric: tabular-nums;
+/* Each side's points (1, 0 or ½) at the end of its strip, as on a score sheet: plain text, not a box, so it never
+   reads as a clock. The winner's is in the text ink and weight; the accent stays for the board's last move. */
+.replay .player-strip > .replay-score {
+  flex: none; margin-left: auto; color: var(--muted); font-size: var(--text-sm); font-weight: var(--weight-medium);
+  line-height: var(--leading-snug); text-align: right; font-variant-numeric: tabular-nums;
 }
-.replay .player-strip > .replay-score { color: var(--text); font-size: var(--text-lg); font-weight: var(--weight-strong); }
-.replay .player-strip > .replay-score.won { background: var(--accent); color: var(--on-accent); }
+.replay .player-strip > .replay-score.won { color: var(--text); font-weight: var(--weight-strong); }
 /* Short desktop windows can show the same 240px board as phones. */
 .replay .chessboard { container-type: inline-size; }
 @container (max-width: 360px) {
@@ -98,7 +114,8 @@
   .replay .piece { width: 80%; height: 80%; }
   .replay .square:focus-visible { outline-offset: -3px; }
 }
-.replay-controls { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-2); margin-top: var(--space-2); }
+.replay-stepper { min-width: 0; }
+.replay-controls { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-2); }
 .replay-controls .button-quiet { min-height: var(--control-h-sm); padding-inline: var(--space-2); min-width: 0; cursor: pointer; }
 .replay-controls .button-quiet:disabled { cursor: default; }
 .replay-position { color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; padding-top: var(--space-2); min-height: 28px; }
@@ -126,7 +143,27 @@
 .replay-details .field { margin-top: var(--space-2); font-size: var(--text-xs); }
 .replay-sidebar > .board-hint { margin-top: calc(-1 * var(--space-3)); }
 
-@media (max-width: 1099px) { .replay-layout { gap: var(--space-6); } }
+/* Two columns on desktops and landscape tablets, as in the game room; portrait tablets and phones stack. */
+@media (min-width: 1100px), (min-width: 768px) and (orientation: landscape) {
+  .replay {
+    display: grid; grid-template-columns: minmax(0, var(--board-size)) minmax(280px, 1fr); column-gap: var(--space-7);
+    grid-template-areas: "head head" "board status" "board side"; grid-template-rows: auto auto 1fr;
+  }
+  .replay > .replay-heading { grid-area: head; }
+  .replay > .replay-outcome { grid-area: status; display: flex; align-items: center; min-height: 52px; margin: 0; }
+  .replay > .replay-layout { display: contents; }
+  .replay .board-column { grid-area: board; }
+  .replay-sidebar { grid-area: side; padding-top: 0; }
+}
+@media (min-width: 768px) and (max-width: 1099px) and (orientation: landscape) { .replay { column-gap: var(--space-6); } }
+/* Stacked: the outcome sits right under the title, a size smaller than it. */
+@media (max-width: 767px), (max-width: 1099px) and (orientation: portrait) {
+  .replay-outcome { font-size: var(--text-lg); }
+}
+@media (min-width: 768px) and (max-width: 1099px) and (orientation: portrait) {
+  .replay-layout :is(.board-column, .replay-sidebar) { max-width: max(240px, calc(100dvh - 424px)); margin-inline: 0; }
+  .replay-sidebar { padding-top: var(--space-4); }
+}
 @media (max-width: 767px) {
   .history-heading { align-items: flex-start; gap: var(--space-4); flex-wrap: wrap; }
   /* Phones: each game is a stacked row in two balanced columns: players and details on the left;
@@ -142,13 +179,10 @@
   .history-table td:nth-child(5) { grid-column: 2; text-align: right; }
   .history-player, .history-opponent { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .history-pagination .button-quiet { padding-inline: var(--space-3); }
-  .replay-layout { display: block; }
   /* Leaves room below the board for the replay controls on a 375x667 phone. */
   .replay-layout .board-column { max-width: min(100%, clamp(240px, calc(100dvh - 360px), 640px)); margin-inline: auto; }
   .replay-heading { flex-wrap: wrap; }
   .replay-heading .history-back { order: -1; flex-basis: 100%; }
-  .replay-outcome { font-size: var(--text-lg); }
-  .replay .player-strip > .replay-score { font-size: var(--text-md); }
   .replay-sidebar { padding-top: var(--space-5); gap: var(--space-5); }
   .replay-sidebar > .board-hint { margin-top: 0; }
   .move-table { max-height: 12rem; }

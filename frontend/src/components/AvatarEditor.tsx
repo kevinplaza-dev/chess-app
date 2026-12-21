@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
 import { ApiError } from "../api/client";
 import { AVATAR_SIZE_ERROR, AVATAR_TYPES, avatarFileError, deleteAvatar, uploadAvatar } from "../api/players";
 import type { AuthSession } from "../auth/session";
+import { FilePicker } from "./FilePicker";
 
 type EditorSession = Pick<AuthSession, "authorized" | "reloadUser">;
 type Props = { session: EditorSession; hasAvatar: boolean; onChanged: () => void };
@@ -74,8 +75,7 @@ export function AvatarEditor({ session, hasAvatar, onChanged }: Props) {
     <h2 id={`${id}-heading`}>Avatar</h2>
     <div className="avatar-editor-row">
       <div className="avatar-editor-field">
-        <label htmlFor={`${id}-file`}>Choose an image</label>
-        <input id={`${id}-file`} ref={input} type="file" accept={AVATAR_TYPES.join(",")}
+        <FilePicker id={`${id}-file`} inputRef={input} label="Choose an image" fileName={picked?.file.name ?? null} accept={AVATAR_TYPES.join(",")}
           aria-describedby={error ? `${hintId} ${errorId}` : hintId} aria-invalid={error ? true : undefined}
           disabled={busy !== null} onChange={choose} />
         <p id={hintId} className="avatar-editor-hint">PNG, JPEG, WebP or GIF, up to 2 MB.</p>

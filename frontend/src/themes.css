@@ -13,7 +13,7 @@
 @property --fx-angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
 
 /* ---------- Gilded: warm ivory and polished gold ---------- */
-:root[data-theme="gilded"] {
+:root[data-theme="gilded"], [data-theme-preview="gilded"] {
   color-scheme: light;
   --page: #f8f4ea;
   --surface: #fffdf7;
@@ -66,7 +66,7 @@
 }
 
 /* ---------- Nitro: neon violet, always dark ---------- */
-:root[data-theme="nitro"] {
+:root[data-theme="nitro"], [data-theme-preview="nitro"] {
   color-scheme: dark;
   --page: #0e0c1a;
   --surface: #161329;
@@ -103,6 +103,29 @@
   --piece-stroke-width: 2;
   --disc-line: #7c72b0;
   --fx-neon: conic-gradient(from var(--fx-angle), #ff4fd8, #7a5cff, #33d6ff, #ffd84a, #ff4fd8);
+}
+
+/* ---------- Theme previews on /appearance ----------
+ * Each theme card draws a small board in its own theme whatever theme the page uses, so the card carries
+ * data-theme-preview and gets that theme's tokens. Gilded and Nitro share their blocks above; Classic needs its
+ * board and piece tokens restated here because the page's own theme may have replaced them. They must stay equal
+ * to the :root values in styles.css (test/appearance.unit.test.tsx checks this). */
+[data-theme-preview="classic"] {
+  --board-light: #e6e9d6;
+  --board-dark: #64836c;
+  --board-frame: #304c3b;
+  --board-coord-light: #304c3b;
+  --board-coord-dark: #081008;
+  --board-last: #dfc64a55;
+  --board-last-outline: #183321;
+  --board-selected: #e1ad28;
+  --board-ink: #081008;
+  --board-dot: #081008d9;
+  --piece-white-fill: #fffdf0;
+  --piece-white-stroke: #17291e;
+  --piece-black-fill: #17291e;
+  --piece-black-stroke: #e6e9d6;
+  --piece-stroke-width: 1.7;
 }
 
 /* ---------- Third-party piece art ---------- */

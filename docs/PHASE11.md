@@ -18,7 +18,8 @@ loses the game.
   offerer's own move does not. An accepted draw settles ratings like any
   other result.
 - **Resignation.** A two-step confirm ends the game as a win for the
-  opponent. Resigning before the first move is made aborts the game unrated.
+  opponent. In a timed game, resigning while either side has not made a first
+  move aborts the game unrated.
 - **Rematch.** After a multiplayer game, one player offers and the other
   accepts. The server creates one unrated game with colours swapped and the
   same time control, and both pages move to it.
@@ -31,7 +32,8 @@ loses the game.
   `game_presence` row refreshed every 10 seconds. The page shows whether the
   opponent is online. In a rated game, a player with no live socket while the
   opponent stays forfeits after `FORFEIT_GRACE_SECONDS` (60 by default). If
-  both players are gone, the clocks decide.
+  both players are gone, the clocks decide; when one returns, the other's
+countdown continues from the time served before both were gone.
 - **Migration 0006 (`0006_social_play`).** New `games` columns
   `activity_version`, `watch_key_hash`, `draw_offer_from`, `white_gone_at`,
   `black_gone_at`, `rematch_offer_from` and `rematch_game_id`; new tables
@@ -61,7 +63,7 @@ fields rejected) and at most 1024 bytes.
 | `{"type":"move","version","request_id","uci"}` | Unchanged | An opponent's move clears a pending draw offer. |
 | `{"type":"chat","request_id","text"}` | Multiplayer; active or ended under 10 min ago | Stores the masked text. A repeat with the same ID and body is a no-op; a different body is a conflict. |
 | `{"type":"draw","action":"offer"\|"accept"\|"decline"}` | Multiplayer, active, `ply_count >= 2` | Accepting the opponent's offer ends `1/2-1/2` by `agreement`. |
-| `{"type":"resign"}` | Active | Opponent wins by `resignation`; aborts unrated before the first move. |
+| `{"type":"resign"}` | Active | Opponent wins by `resignation`; aborts unrated while either side has not made a first move (timed games). |
 | `{"type":"rematch","action":"offer"\|"accept"\|"decline"\|"cancel"}` | Multiplayer, not active | Accept creates one unrated game with colours swapped. |
 
 Errors are `{"type":"error","code","message"}` with code `invalid`,
@@ -103,6 +105,8 @@ logged.
 ### Spectator socket `/api/v1/games/{id}/watch`
 
 The watch page removes the fragment from the address bar before any request.
+It keeps the key in that tab's sessionStorage, so a sign-in or reload keeps
+watching, and removes it when the server rejects the link (1008 or 4403).
 The first frame is `{"type":"auth","token","watch_key"}`, using the signed-in
 user's access token. The server sends only `state` frames (usernames,
 ratings, clock, position without legal moves, moves without request IDs,
@@ -128,13 +132,17 @@ about once a second for as long as the page stayed open.
   offers that cross also create the game.
 - **A repeated own offer is a no-op.** Offering again while your draw or
   rematch offer is pending changes nothing.
+- **Re-offering after a decline** waits until both sides move only on the
+  page that saw the decline. The server accepts a new offer at once, capped
+  by the draw/rematch rate limit.
 - **After the rematch game exists**, `offer` and `accept` return it unchanged
   (both players are sent to it); `decline` and `cancel` return a conflict.
 - **Computer games**: draw, chat and rematch are forbidden; resign is allowed.
 - **Watch links** are allowed on computer games and on finished games.
 - **Forfeit countdown** runs from the latest of `<color>_gone_at`, that
   player's last `last_seen` and the clock worker's start. A server restart
-  therefore gives the absent player a fresh window.
+  therefore gives the absent player a fresh window. The start is per process:
+  with several workers, the oldest one's sweep decides.
 - **Presence lag.** `<color>_gone_at` bumps `activity_version` only when it
   changes. An opponent's first "online" can therefore lag by up to the 15 s
   heartbeat.
@@ -152,18 +160,10 @@ about once a second for as long as the page stayed open.
 Follow [the Mac guide](DOCKER_MAC.md). Keep the old environment and volume
 when upgrading. The migration service applies `0006`; existing accounts,
 games, moves and ratings are preserved. Step 5 of the guide runs the
-container gate and step 6 runs the social and delivery smokes. With the
-locked dependencies and a local development server, the other browser
-smokes run from `frontend`:
-
-```bash
-node scripts/board-smoke.mjs
-node scripts/game-smoke.mjs
-node scripts/history-smoke.mjs
-node scripts/history-contrast.mjs
-node scripts/computer-smoke.mjs
-node scripts/social-smoke.mjs
-```
+container gate and step 6 runs the social and delivery smokes. The browser
+smokes that used to be `frontend/scripts/*.mjs` were replaced in Phase 13 by
+Playwright specs in `frontend/e2e/` (`social.spec.ts` covers this phase); run
+them as [PHASE13.md](PHASE13.md) describes (`npm run e2e` from `frontend`).
 
 ## Checks
 

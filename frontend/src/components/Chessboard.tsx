@@ -4,6 +4,7 @@ import { useAppearance } from "../appearance/AppearanceProvider";
 import { motionAllowed } from "../appearance/appearance";
 import { Piece } from "./Piece";
 
+const squareIndex = (name: string) => (Number(name[1]) - 1) * 8 + name.charCodeAt(0) - 97;
 const names: Record<string, string> = { p: "pawn", r: "rook", n: "knight", b: "bishop", q: "queen", k: "king" };
 type Props = {
   state: BoardState; flipped: boolean; busy: boolean; lastMove: string | null;
@@ -26,15 +27,22 @@ export function Chessboard({ state, flipped, busy, lastMove, onMove, readOnly = 
   const { appearance } = useAppearance();
   const dropped = useRef<string | null>(null);
   const shownMove = useRef(lastMove);
+  const shownBoard = useRef(state.board);
   useEffect(() => { setSelected(null); setPromotion([]); setDrag(null); origin.current = null; }, [state.fen]);
   // Effects: slide the piece that just moved from its old square. A piece the
   // player dragged is already where it belongs, so it does not slide again.
+  // After an undo, lastMove names an older move whose piece was not on its
+  // source square a moment ago, so nothing slides.
   useLayoutEffect(() => {
     const move = lastMove;
+    const before = shownBoard.current;
+    shownBoard.current = state.board;
     if (move === shownMove.current) return;
     shownMove.current = move;
     const target = move?.slice(2, 4);
-    if (!move || readOnly || dropped.current === target || !motionAllowed(appearance)) { dropped.current = null; return; }
+    const was = move ? before[squareIndex(move.slice(0, 2))] : undefined;
+    const justMoved = !!move && (was === state.board[squareIndex(move.slice(2, 4))] || (move.length === 5 && was?.toLowerCase() === "p"));
+    if (!move || !justMoved || readOnly || dropped.current === target || !motionAllowed(appearance)) { dropped.current = null; return; }
     const from = board.current?.querySelector(`[data-square="${move.slice(0, 2)}"]`);
     const to = board.current?.querySelector(`[data-square="${target}"]`);
     const piece = to?.querySelector<HTMLElement>(".piece");
@@ -44,16 +52,23 @@ export function Chessboard({ state, flipped, busy, lastMove, onMove, readOnly = 
       { duration: 220, easing: "cubic-bezier(.2, .8, .2, 1)" });
   }, [lastMove, state.fen, readOnly, appearance]);
   const locked = readOnly || busy || state.ending !== null;
+  // The game can end, or the connection drop, while a piece is being chosen: the choice no longer counts.
+  useEffect(() => { if (locked) setPromotion([]); }, [locked]);
+  // Opened after render, so focus lands on the first piece and not on Cancel.
+  useEffect(() => {
+    if (promotion.length) dialog.current?.showModal();
+    else if (dialog.current?.open) dialog.current.close();
+  }, [promotion]);
   const squares = Array.from({ length: 64 }, (_, i) => flipped
     ? (Math.floor(i / 8) * 8 + 7 - i % 8) : ((7 - Math.floor(i / 8)) * 8 + i % 8));
   const legal = state.legal_moves.filter(move => move.slice(0, 2) === selected);
+  const count = new Set(legal.map(m => m.slice(2, 4))).size;
 
   function attempt(source: string, target: string): boolean {
     const choices = state.legal_moves.filter(move => move.startsWith(source + target));
     if (!choices.length || locked) return false;
     if (choices.length > 1) {
       setPromotion(choices);
-      dialog.current?.showModal();
     } else if (choices[0]) {
       setSelected(null);
       onMove(choices[0]);
@@ -62,6 +77,7 @@ export function Chessboard({ state, flipped, busy, lastMove, onMove, readOnly = 
   }
   function select(name: string) {
     if (locked) return;
+    dropped.current = null;
     if (selected && attempt(selected, name)) return;
     setSelected(selected === name ? null : state.legal_moves.some(m => m.startsWith(name)) ? name : null);
   }
@@ -76,14 +92,12 @@ export function Chessboard({ state, flipped, busy, lastMove, onMove, readOnly = 
     if (next < 0 || next >= 64 || (Math.abs(step) === 1 && Math.floor(next / 8) !== Math.floor(index / 8))) return;
     const square = squares[next];
     if (square === undefined) return;
-    const name = squareName(square);
-    setFocus(name);
-    board.current?.querySelector<HTMLButtonElement>(`[data-square="${name}"]`)?.focus();
+    board.current?.querySelector<HTMLButtonElement>(`[data-square="${squareName(square)}"]`)?.focus();
   }
   function start(event: PointerEvent<HTMLButtonElement>, name: string, piece: string) {
+    moved.current = false;
     if (locked || event.isPrimary === false || event.button !== 0 || !state.legal_moves.some(m => m.startsWith(name))) return;
     origin.current = { source: name, x: event.clientX, y: event.clientY, piece };
-    moved.current = false;
     event.currentTarget.setPointerCapture(event.pointerId);
   }
   function moving(event: PointerEvent<HTMLButtonElement>) {
@@ -101,7 +115,7 @@ export function Chessboard({ state, flipped, busy, lastMove, onMove, readOnly = 
     if (target && board.current?.contains(target) && target.dataset.square && attempt(from.source, target.dataset.square))
       dropped.current = target.dataset.square;
   }
-  function cancelPromotion() { dialog.current?.close(); setPromotion([]); }
+  function cancelPromotion() { dropped.current = null; setPromotion([]); }
 
   return <>
     <div className="chessboard" ref={board} role="group" aria-label="Chessboard" aria-busy={busy}
@@ -132,12 +146,12 @@ export function Chessboard({ state, flipped, busy, lastMove, onMove, readOnly = 
     {drag && <span aria-hidden="true" className="drag-piece piece"
       style={{ left: drag.x, top: drag.y }}><Piece piece={drag.piece} /></span>}
     {state.ending === null && <p className="board-selection" role="status">
-      {busy && busyMessage ? busyMessage : selected ? `${selected} selected. ${new Set(legal.map(m => m.slice(2, 4))).size} legal destinations.` : "Select a piece to see its legal moves."}
+      {busy && busyMessage ? busyMessage : selected ? `${selected} selected. ${count} legal destination${count === 1 ? "" : "s"}.` : "Select a piece to see its legal moves."}
     </p>}
-    <dialog ref={dialog} className="promotion-dialog" aria-labelledby="promotion-title" onCancel={() => setPromotion([])}>
+    <dialog ref={dialog} className="promotion-dialog" aria-labelledby="promotion-title" onCancel={cancelPromotion}>
       <h2 id="promotion-title">Promote your pawn</h2>
       <div className="promotion-options">{promotion.map(move => <button key={move} className="button-quiet"
-        onClick={() => { cancelPromotion(); setSelected(null); onMove(move); }}>{names[move[4] ?? "q"]}</button>)}</div>
+        onClick={() => { setPromotion([]); setSelected(null); onMove(move); }}>{names[move[4] ?? "q"]}</button>)}</div>
       <button className="button-quiet" onClick={cancelPromotion}>Cancel</button>
     </dialog>
   </>;

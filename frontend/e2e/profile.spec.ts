@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { Page } from "@playwright/test";
-import { activate, checkLayouts, expect, type Player, test } from "./support/fixtures";
+import { activate, checkLayouts, expect, expectImageLoaded, type Player, test } from "./support/fixtures";
 import { button, heading, pairByMatchmaking, playThenResign, text } from "./support/game";
 import { gradientPng, svg } from "./support/images";
 
@@ -50,7 +50,9 @@ test("rated game, leaderboard, profiles and avatars", async ({ base, players }, 
   await expect(speedNav.getByRole("link", { name: "Blitz" })).toHaveAttribute("aria-current", "page");
   await activate(white, speedNav.getByRole("link", { name: "Rapid" }));
   await white.waitForURL(url => url.searchParams.get("speed") === "rapid");
-  await white.getByRole("heading", { name: "No rated rapid games yet" }).waitFor();
+  // The e2e server keeps earlier runs' games, so the rapid board may be empty or not; either way it loads.
+  await white.getByRole("heading", { name: "No rated rapid games yet" }).or(rows.first()).waitFor();
+  await expect(speedNav.getByRole("link", { name: "Rapid" })).toHaveAttribute("aria-current", "page");
   await activate(white, speedNav.getByRole("link", { name: "Blitz" }));
   await activate(white, white.getByRole("link", { name: "Show my row" }));
   await mine.waitFor();
@@ -62,8 +64,8 @@ test("rated game, leaderboard, profiles and avatars", async ({ base, players }, 
   await viewer.getByRole("heading", { name: "Ratings" }).waitFor();
   const blitzCard = viewer.locator(".profile-ratings li").filter({ has: viewer.getByRole("heading", { name: "Blitz" }) });
   await expect(blitzCard).toHaveText(/\d+\? provisional/);
-  await text(viewer, /Blitz rating went from \d+ to \d+ over \d+ games?/).waitFor();
-  await expect(viewer.locator(".profile-games li").first()).toHaveText(new RegExp(`vs ${blackName}.*Loss`));
+  await text(viewer, /Blitz rating went from \d+ to \d+ over \d+ games|One rated blitz game so far, rating \d+/).waitFor();
+  await expect(viewer.locator(".profile-games tbody tr").first()).toHaveText(new RegExp(`^Loss by resignation.*vs ${blackName}`));
   await expect(viewer.getByRole("link", { name: /^Replay/ }), "Non-participant sees a Replay link").toHaveCount(0);
   await expect(viewer.getByRole("heading", { name: "Avatar", exact: true })).toHaveCount(0);
   await layout(viewer, "profile-other");
@@ -74,13 +76,13 @@ test("rated game, leaderboard, profiles and avatars", async ({ base, players }, 
   await white.getByRole("heading", { name: "Avatar", exact: true }).waitFor();
   await expect(white.getByRole("link", { name: `Replay game against ${blackName}` }))
     .toHaveAttribute("href", `/history/online/${gameId}`);
-  await text(white, /Blitz rating went from \d+ to \d+ over \d+ games?/).waitFor();
+  await text(white, /Blitz rating went from \d+ to \d+ over \d+ games|One rated blitz game so far, rating \d+/).waitFor();
   const speeds = white.getByRole("group", { name: "Speed" });
   await activate(white, speeds.getByRole("button", { name: "Bullet" }));
   await expect(speeds.getByRole("button", { name: "Bullet" })).toHaveAttribute("aria-pressed", "true");
   await text(white, "No rated bullet games yet").waitFor();
   await activate(white, speeds.getByRole("button", { name: "Blitz" }));
-  await text(white, /Blitz rating went from/).waitFor();
+  await text(white, /Blitz rating went from|One rated blitz game so far/).waitFor();
 
   // 6. Avatar: the client rejects an SVG; the API rejects one sent directly with 415.
   const fileInput = white.getByLabel("Choose an image");
@@ -97,7 +99,7 @@ test("rated game, leaderboard, profiles and avatars", async ({ base, players }, 
 
   // A generated PNG uploads by keyboard; the nav avatar becomes a WebP picture.
   await fileInput.setInputFiles({ name: "avatar.png", mimeType: "image/png", buffer: gradientPng() });
-  await white.getByRole("img", { name: "Preview of your new avatar" }).waitFor();
+  await expectImageLoaded(white.getByRole("img", { name: "Preview of your new avatar" }), "Avatar preview did not load");
   await expect(white.getByRole("alert").filter({ hasText: typeError })).toHaveCount(0);
   await activate(white, button(white, "Upload"));
   await white.getByRole("status").filter({ hasText: "Avatar updated." }).waitFor();
@@ -106,7 +108,7 @@ test("rated game, leaderboard, profiles and avatars", async ({ base, players }, 
   const picture = await w.context.request.get(new URL((await navImage.getAttribute("src"))!, base).href);
   expect(picture.status()).toBe(200);
   expect(picture.headers()["content-type"]).toBe("image/webp");
-  await white.getByRole("img", { name: `${whiteName}'s avatar` }).waitFor();
+  await expectImageLoaded(white.getByRole("img", { name: `${whiteName}'s avatar` }), "Nav avatar did not load");
   await layout(white, "profile-own-avatar");
 
   // Remove brings the letter avatar back.
@@ -119,7 +121,7 @@ test("rated game, leaderboard, profiles and avatars", async ({ base, players }, 
 
   // 7. Black sees the win; an unknown player shows the not-found page; no page errors anywhere.
   await black.goto(`/players/${blackName}`);
-  await expect(black.locator(".profile-games li").first()).toHaveText(new RegExp(`vs ${whiteName}.*Win`));
+  await expect(black.locator(".profile-games tbody tr").first()).toHaveText(new RegExp(`^Win by resignation.*vs ${whiteName}`));
   await black.getByRole("link", { name: `Replay game against ${whiteName}` }).waitFor();
   await viewer.goto(`/players/nobody_${randomBytes(4).toString("hex")}`);
   await heading(viewer, "Player not found").waitFor();

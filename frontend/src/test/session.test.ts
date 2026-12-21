@@ -1,9 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthSession } from "../auth/session";
 import { userSchema } from "../types/api";
 import { authResult, deferred, FakeBroadcastChannel, json, mockServer, stubFetch, withCsrf } from "./fixtures";
 
 beforeEach(() => { vi.stubGlobal("BroadcastChannel", undefined); });
+afterEach(() => { vi.useRealTimers(); });
 
 describe("authentication session", () => {
   it("shares one refresh request among simultaneous callers", async () => {
@@ -57,12 +58,57 @@ describe("authentication session", () => {
     expect(new Headers(requests[1]?.[1]?.headers).get("Authorization")).toBe("Bearer new-token");
   });
 
-  it("distinguishes a network failure from an anonymous session", async () => {
-    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockRejectedValue(new TypeError("offline")));
+  it("distinguishes a network failure from an anonymous session, after a minute of trying", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn<typeof fetch>().mockRejectedValue(new TypeError("offline"));
+    vi.stubGlobal("fetch", fetchMock);
     const session = new AuthSession();
-    await session.restore();
+    const restoring = session.restore();
+    await vi.advanceTimersByTimeAsync(50_000);
+    expect(session.getSnapshot()).toMatchObject({ status: "loading", waking: true });
+    await vi.advanceTimersByTimeAsync(10_000);
+    await restoring;
+    expect(fetchMock.mock.calls.length).toBeLessThan(20);
     expect(session.getSnapshot().status).toBe("error");
     expect(session.getSnapshot().error).toContain("Could not reach the server");
+  });
+
+  it.each([
+    ["signed out", () => json({ detail: "Sign in again." }, 401), "anonymous"],
+    ["signed in", () => json(authResult), "authenticated"],
+  ])("waits out a server that is still starting, then finds the visitor %s", async (_name, answer, status) => {
+    vi.useFakeTimers();
+    let attempts = 0;
+    stubFetch(withCsrf(() => {
+      attempts += 1;
+      return attempts <= 2 ? new Response("<html>Bad Gateway</html>", { status: attempts === 1 ? 502 : 504 }) : answer();
+    }));
+    const session = new AuthSession();
+    const seen: string[] = [];
+    session.subscribe(() => seen.push(session.getSnapshot().status));
+    const restoring = session.restore();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(session.getSnapshot()).toEqual({ status: "loading", user: null, error: null, waking: true });
+    await vi.advanceTimersByTimeAsync(5_000);
+    await restoring;
+    expect(session.getSnapshot().status).toBe(status);
+    expect(session.getSnapshot().waking).toBeUndefined();
+    expect(seen).not.toContain("error");
+  });
+
+  it("stops waiting for a starting server once the visitor signs in", async () => {
+    vi.useFakeTimers();
+    const fetchMock = stubFetch(withCsrf(() => json({ detail: "Starting" }, 503)));
+    const session = new AuthSession();
+    const restoring = session.restore();
+    await vi.advanceTimersByTimeAsync(500);
+    fetchMock.mockImplementation(async (input) => json(String(input).endsWith("/csrf") ? { csrf_token: "t" } : authResult));
+    await session.login({ email: "kevin@example.com", password: "a safe passphrase" });
+    fetchMock.mockClear();
+    await vi.advanceTimersByTimeAsync(60_000);
+    await restoring;
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(session.getSnapshot().status).toBe("authenticated");
   });
 
   it("does not report successful logout when the server cannot be reached", async () => {

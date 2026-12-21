@@ -54,13 +54,48 @@ first iteration completes.
 | --- | ---: | ---: | ---: |
 | Easy | 1 | 0.10 | 1,000 |
 | Medium | 3 | 0.45 | 10,000 |
-| Hard | 5 | 1.50 | 50,000 |
+| Hard | 8 | 1.50 | 80,000 |
 
-The limits apply across iterations. Deadline checks occur at nodes. Finishing
-a node, starting a process, waiting for a worker, saving a move and network
-delivery add time. Difficulty levels have no calibrated Elo. The search sees
+The limits apply across iterations. Deadline checks occur at nodes. No new
+iteration starts after half the time: the next ply costs several times all the
+earlier ones together, so it would be thrown away (29 of 29 such iterations
+in a 60-position sample did not finish). Finishing a node, waiting for the
+worker, saving a move and network delivery add time. Difficulty levels have no calibrated Elo. The search sees
 a FEN, which cannot reconstruct earlier repetitions. The server uses the full
 game to enforce the draw policy when it commits a move.
+
+### What only Hard does
+
+Easy and Medium score the board as it stands after their last ply. That is
+the **horizon effect**: Easy takes a guarded pawn with its queen because the
+recapture is one ply further than it can see. It is also what keeps those two
+levels beatable, so they are unchanged. Hard adds two things.
+
+**Quiescence.** At its last ply Hard keeps going through captures and
+promotions until the position is quiet, and only then scores it. The side to
+move may also decline to capture and keep the present score. In check that
+choice does not exist, so every escape is searched, quiet ones included.
+Captures that cannot win back what is missing, and a dearer piece taking a
+guarded cheaper one, are skipped. The second rule can miss a sacrifice in
+the last plies.
+
+**A memory of positions** (transposition table). Different move orders reach
+the same position. Hard stores the score, the depth it was searched to and the
+best move, for at most 20,000 positions, and drops everything after the move.
+Three details matter:
+
+- After a cutoff the score is only a bound ("at least" or "at most"), so the
+  kind of score is stored too.
+- A mate is stored as its distance from that position, because the distance
+  from the root differs between two paths.
+- The fifty-move count is not part of a position's identity, so from
+  halfmove 80 on the table is not used at all.
+
+The remembered best move is tried first on the next, deeper iteration. A quiet
+move that caused a cutoff (a **killer move**) is tried right after the captures
+in sibling positions.
+
+`search_value` uses none of this. It stays exact fixed-depth minimax.
 
 ### Try it yourself
 
@@ -72,7 +107,7 @@ python - <<'PY'
 from app.chess import Position
 from app.chess.search import choose_move, search_value
 p = Position.from_fen("1k6/5Q2/3K4/8/8/8/8/8 w - - 0 1")
-print(choose_move(p.fen(), 3))  # level 3 = Hard (5 plies, 1.5 s), not depth 3
+print(choose_move(p.fen(), 3))  # level 3 = Hard (up to 8 plies, 1.5 s), not depth 3
 print(search_value(p, 3))
 PY
 ```
@@ -94,8 +129,10 @@ Bad input returns 422. Creation shares the limit of ten private games per
 account per hour. The existing game constraints already enforce one empty
 seat, a difficulty in 1–3 and unrated play. No migration is needed.
 
-Each API process can admit eight searches including the two running in
-separate worker processes. The socket schedules a turn after reading state,
+Each API process can admit eight searches including the one running in its
+separate worker process. The worker starts with the API, because starting
+it takes about ten seconds on a 0.1-CPU server, and runs at a lower priority
+than the API. The socket schedules a turn after reading state,
 including on reconnect. A busy queue can retry on the next sync. A worker
 receives only the FEN and difficulty. After search the server locks the game
 again and checks the ID, status, turn, version, position and difficulty. If
@@ -118,11 +155,7 @@ npm ci
 npx playwright install chromium
 npm run build
 npm test
-node scripts/board-smoke.mjs
-node scripts/game-smoke.mjs
-node scripts/history-smoke.mjs
-node scripts/history-contrast.mjs
-node scripts/computer-smoke.mjs
+npm run e2e   # Playwright, replaced the scripts/*.mjs smokes in Phase 13
 ```
 
 ## Checks actually executed
@@ -169,3 +202,7 @@ Estimated effort for a full-stack developer is 25–45 hours.
 - Each worker wait is now bounded (15 s). A timed-out or broken pool is
   killed and replaced, and its late result is never read. `close()` waits
   the same bound, then cancels stuck turns.
+- Hard gained quiescence, a transposition table and killer moves, move
+  generation became 5 to 12 times faster, and the pool went from two workers
+  started on demand to one started with the API. The figures above predate that;
+  see the update in [`perf/ENGINE_AI.md`](perf/ENGINE_AI.md).

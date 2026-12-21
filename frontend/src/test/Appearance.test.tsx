@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -139,6 +141,38 @@ describe("AppearancePage", () => {
     expect(screen.getByRole("radio", { name: "Staunton pieces" })).toHaveAccessibleDescription("Maurizio Monge · MIT");
     expect(within(screen.getByRole("group", { name: "Theme" })).getByRole("radio", { name: "Classic" })).toBeChecked();
     expect(document.documentElement.dataset.theme).toBe("classic");
+  });
+  it("previews each theme on its own board slice and each piece set on board squares", () => {
+    mockMotion(false);
+    save({ theme: "nitro", pieces: "warm" });
+    const { container } = renderPage();
+    // Every theme card draws its board in that theme, whatever theme the page uses.
+    const boards = [...container.querySelectorAll(".theme-option .mini-board")];
+    expect(boards.map(board => board.getAttribute("data-theme-preview"))).toEqual(["classic", "gilded", "nitro"]);
+    for (const board of boards) {
+      expect(board).toHaveAttribute("aria-hidden", "true");
+      expect(board.querySelectorAll(".mini-square")).toHaveLength(32);
+      expect(board.querySelectorAll(".is-selected")).toHaveLength(1);
+      expect(board.querySelectorAll(".mini-dot")).toHaveLength(6);
+      // Pieces of both colours, drawn in the chosen set.
+      expect(board.querySelectorAll("img.piece-art")).toHaveLength(6);
+      const sources = [...board.querySelectorAll("img")].map(img => img.getAttribute("src"));
+      expect(sources).toContain(pieceUrl("warm", "n"));
+      expect(sources).toContain(pieceUrl("warm", "B"));
+    }
+    // Each piece row shows its own set: king, queen, knight and pawn on alternating squares.
+    const staunton = screen.getByRole("radio", { name: "Staunton pieces" }).closest("label")!;
+    const squares = staunton.querySelectorAll(".piece-sample > span");
+    expect([...squares].map(square => square.className)).toEqual(["is-light", "is-dark", "is-light", "is-dark"]);
+    expect([...staunton.querySelectorAll("img")].map(img => img.getAttribute("src")))
+      .toEqual(["K", "q", "N", "p"].map(piece => pieceUrl("staunton", piece)));
+  });
+  it("keeps the Classic preview tokens equal to the Classic theme in styles.css", () => {
+    const tokens = (css: string) => Object.fromEntries([...css.matchAll(/(--(?:board|piece)-[\w-]+):\s*([^;]+);/g)].map(match => [match[1], match[2]]));
+    const root = tokens(/:root \{([\s\S]*?)\n\}/.exec(readFileSync(resolve("src/styles.css"), "utf8"))![1]!);
+    const preview = tokens(/\[data-theme-preview="classic"\] \{([\s\S]*?)\}/.exec(readFileSync(resolve("src/themes.css"), "utf8"))![1]!);
+    expect(Object.keys(preview).length).toBeGreaterThan(10);
+    for (const [name, value] of Object.entries(preview)) expect([name, root[name]]).toEqual([name, value]);
   });
   it.each([["Gilded", "gilded"], ["Nitro", "nitro"]] as const)("applies and saves the %s theme", async (label, id) => {
     mockMotion(false);

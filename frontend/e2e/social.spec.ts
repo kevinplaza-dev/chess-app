@@ -110,7 +110,7 @@ test("social play: watch links, chat, draws, rematch and presence", async ({ bas
   await text(white, "You · Black").waitFor();
   await expect(black.getByRole("group", { name: "Chessboard" }).locator("[data-square]").first())
     .toHaveAttribute("data-square", "a8");
-  await text(spectator, "Game over").waitFor();
+  await text(spectator, "Black wins by resignation").waitFor();
   // Play the first moves so the 30-second first-move abort cannot end the room during the presence checks.
   await move(black, white, "e2", "e4", "Black");
   await move(white, black, "e7", "e5", "White");

@@ -113,8 +113,12 @@ export function LeaderboardPage() {
         </tr></thead>
         <tbody>{data.items.map((row, index) => {
           const mine = row.username === user?.username;
-          // Competition ranking: rows sharing a rank with a neighbour are tied.
-          const tied = data.items[index - 1]?.rank === row.rank || data.items[index + 1]?.rank === row.rank;
+          // Competition ranking: rows sharing a rank with a neighbour are tied. A page's first row ranked above its
+          // position shares the rank with the previous page's last row. (A tie running onto the next page isn't
+          // visible from this page's rows, so that last row gets no "(tied)".)
+          const position = ((shown?.page ?? page) - 1) * data.page_size + index + 1;
+          const tied = data.items[index - 1]?.rank === row.rank || data.items[index + 1]?.rank === row.rank
+            || (index === 0 && row.rank < position);
           return <tr key={row.username} className={mine ? "leaderboard-me" : undefined} aria-current={mine ? "true" : undefined}>
             <td>{row.rank}{tied && <span className="visually-hidden"> (tied)</span>}</td>
             <td><span className="leaderboard-player">

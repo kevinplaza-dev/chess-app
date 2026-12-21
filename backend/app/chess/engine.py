@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
+from functools import cache
 from typing import Literal
 
 Color = Literal["w", "b"]
@@ -22,6 +23,7 @@ PIECE_STEPS = {
     "r": ORTHOGONALS,
     "q": KING_STEPS,
 }
+PIECES = {"w": "KQRBNP", "b": "kqrbnp"}  # Strings: "in" is fastest on them.
 ROOK_RIGHTS = {0: "Q", 7: "K", 56: "q", 63: "k"}
 
 
@@ -69,6 +71,73 @@ class Move:
 
     def uci(self) -> str:
         return square_name(self.source) + square_name(self.target) + (self.promotion or "")
+
+
+# Moves are immutable, so generated ones are built and validated once, then shared.
+_move = cache(Move)
+
+
+def _rays(
+    source: int, steps: tuple[tuple[int, int], ...], reach: int
+) -> tuple[tuple[int, ...], ...]:
+    """Squares met when leaving source in each direction, nearest first."""
+    x, y = source % 8, source // 8
+    rays = (
+        tuple(
+            (y + dy * n) * 8 + x + dx * n
+            for n in range(1, reach + 1)
+            if 0 <= x + dx * n < 8 and 0 <= y + dy * n < 8
+        )
+        for dx, dy in steps
+    )
+    return tuple(ray for ray in rays if ray)
+
+
+# Board geometry never changes, so walk it once at import instead of per node.
+_DIAGONAL_RAYS = tuple(_rays(i, DIAGONALS, 7) for i in range(64))
+_STRAIGHT_RAYS = tuple(_rays(i, ORTHOGONALS, 7) for i in range(64))
+_KNIGHT_RAYS = tuple(_rays(i, KNIGHT_STEPS, 1) for i in range(64))
+_KING_RAYS = tuple(_rays(i, KING_STEPS, 1) for i in range(64))
+# Where a pawn of each color stands when it attacks a square.
+_PAWN_ATTACKERS = {
+    "w": tuple(_rays(i, ((-1, -1), (1, -1)), 1) for i in range(64)),
+    "b": tuple(_rays(i, ((-1, 1), (1, 1)), 1) for i in range(64)),
+}
+_PIECE_MOVES = {
+    kind: tuple(
+        tuple(
+            tuple(_move(i, target) for target in ray)
+            for ray in _rays(i, steps, 1 if kind in "nk" else 7)
+        )
+        for i in range(64)
+    )
+    for kind, steps in PIECE_STEPS.items()
+}
+
+
+def _attacked(board: Sequence[str], target: int, by: Color) -> bool:
+    """Position.attacked for trusted arguments and any board; called at every search node."""
+    king, queen, rook, bishop, knight, pawn = tuple(PIECES[by])
+    for slider, rays in (
+        (bishop, _DIAGONAL_RAYS[target]),
+        (rook, _STRAIGHT_RAYS[target]),
+    ):
+        for ray in rays:
+            for square in ray:
+                piece = board[square]
+                if piece != ".":
+                    if piece == slider or piece == queen:
+                        return True
+                    break
+    for piece, near in (
+        (knight, _KNIGHT_RAYS[target]),
+        (pawn, _PAWN_ATTACKERS[by][target]),
+        (king, _KING_RAYS[target]),
+    ):
+        for (square,) in near:
+            if board[square] == piece:
+                return True
+    return False
 
 
 @dataclass(frozen=True, slots=True)
@@ -205,66 +274,45 @@ class Position:
         square_name(target)
         if by not in ("w", "b"):
             raise ChessError("Invalid attacking color.")
-        tx, ty = target % 8, target // 8
-        for dx, dy in KING_STEPS:
-            x, y = tx + dx, ty + dy
-            distance = 1
-            while 0 <= x < 8 and 0 <= y < 8:
-                piece = self.board[y * 8 + x]
-                if piece != ".":
-                    if color_of(piece) == by:
-                        kind = piece.lower()
-                        if kind == "q" or kind == ("b" if dx and dy else "r"):
-                            return True
-                        if distance == 1 and kind == "k":
-                            return True
-                        if distance == 1 and kind == "p" and dx and dy == (-1 if by == "w" else 1):
-                            return True
-                    break
-                x += dx
-                y += dy
-                distance += 1
-        knight = "N" if by == "w" else "n"
-        return any(
-            0 <= tx + dx < 8 and 0 <= ty + dy < 8 and self.board[(ty + dy) * 8 + tx + dx] == knight
-            for dx, dy in KNIGHT_STEPS
-        )
+        return _attacked(self.board, target, by)
 
     def is_check(self, color: Color | None = None) -> bool:
         side = self.turn if color is None else color
         if side not in ("w", "b"):
             raise ChessError("Invalid king color.")
-        return self.attacked(self.board.index("K" if side == "w" else "k"), opposite(side))
+        return _attacked(self.board, self.board.index(PIECES[side][0]), opposite(side))
 
-    def _pawn_moves(self, source: int) -> Iterator[Move]:
+    def _pawn_moves(self, source: int, forcing: bool) -> Iterator[Move]:
         step = 8 if self.turn == "w" else -8
         rank = source // 8
         target = source + step
-        if 0 <= target < 64 and self.board[target] == ".":
+        # A push only changes material when it promotes.
+        if self.board[target] == "." and (not forcing or target // 8 in (0, 7)):
             yield from self._promotions(source, target)
             if rank == (1 if self.turn == "w" else 6) and self.board[target + step] == ".":
-                yield Move(source, target + step)
+                yield _move(source, target + step)
+        enemies = PIECES[opposite(self.turn)][1:]
         for dx in (-1, 1):
             target = source + step + dx
-            if not 0 <= source % 8 + dx < 8 or not 0 <= target < 64:
+            if not 0 <= source % 8 + dx < 8:
                 continue
             victim = self.board[target]
-            if victim != "." and color_of(victim) != self.turn and victim.lower() != "k":
+            if victim in enemies:
                 yield from self._promotions(source, target)
             elif (
                 target == self.en_passant
                 and victim == "."
                 and self.board[target - step] == ("p" if self.turn == "w" else "P")
             ):
-                yield Move(source, target)
+                yield _move(source, target)
 
     @staticmethod
     def _promotions(source: int, target: int) -> Iterator[Move]:
         if target // 8 in (0, 7):
             for piece in "qrbn":
-                yield Move(source, target, piece)
+                yield _move(source, target, piece)
         else:
-            yield Move(source, target)
+            yield _move(source, target)
 
     def _castles(self, source: int) -> Iterator[Move]:
         home = 4 if self.turn == "w" else 60
@@ -282,37 +330,74 @@ class Position:
             if any(self.board[home + gap] != "." for gap in empty_offsets):
                 continue
             # The king is not in check, so it cannot shield the square it passes over.
-            if not self.attacked(home + (1 if offset > 0 else -1), opposite(self.turn)):
-                yield Move(home, home + offset)
+            if not _attacked(self.board, home + (1 if offset > 0 else -1), opposite(self.turn)):
+                yield _move(home, home + offset)
 
-    def _pseudo_legal_moves(self) -> Iterator[Move]:
-        for source, piece in enumerate(self.board):
-            if piece == "." or color_of(piece) != self.turn:
+    def _pseudo_legal_moves(self, forcing: bool = False) -> Iterator[Move]:
+        """Moves that may leave the king in check. Forcing: only captures and promotions."""
+        board = self.board
+        own = PIECES[self.turn]
+        enemies = PIECES[opposite(self.turn)][1:]  # A king is never captured.
+        for source, piece in enumerate(board):
+            if piece not in own:
                 continue
             kind = piece.lower()
             if kind == "p":
-                yield from self._pawn_moves(source)
+                yield from self._pawn_moves(source, forcing)
                 continue
-            for dx, dy in PIECE_STEPS[kind]:
-                x, y = source % 8 + dx, source // 8 + dy
-                while 0 <= x < 8 and 0 <= y < 8:
-                    target = y * 8 + x
-                    victim = self.board[target]
-                    if victim != "." and (color_of(victim) == self.turn or victim.lower() == "k"):
-                        break
-                    yield Move(source, target)
-                    if victim != "." or kind in ("n", "k"):
-                        break
-                    x += dx
-                    y += dy
-            if kind == "k":
+            for ray in _PIECE_MOVES[kind][source]:
+                for move in ray:
+                    victim = board[move.target]
+                    if victim == ".":
+                        if not forcing:
+                            yield move
+                        continue
+                    if victim in enemies:
+                        yield move
+                    break
+            if kind == "k" and not forcing:
                 yield from self._castles(source)
 
-    def _iter_legal_moves(self) -> Iterator[Move]:
+    def _pinned(self, king: int) -> set[int]:
+        """Own pieces that alone shield the king from an enemy slider."""
+        board = self.board
+        own = PIECES[self.turn]
+        _, queen, rook, bishop, _, _ = tuple(PIECES[opposite(self.turn)])
+        pinned = set()
+        for slider, rays in ((bishop, _DIAGONAL_RAYS[king]), (rook, _STRAIGHT_RAYS[king])):
+            for ray in rays:
+                shield = None
+                for square in ray:
+                    piece = board[square]
+                    if piece == ".":
+                        continue
+                    if shield is None and piece in own:
+                        shield = square
+                        continue
+                    if shield is not None and (piece == slider or piece == queen):
+                        pinned.add(shield)
+                    break
+        return pinned
+
+    def _iter_legal_moves(self, forcing: bool = False) -> Iterator[Move]:
         # Search leaves only need to know whether at least one move exists.
-        for move in self._pseudo_legal_moves():
-            if not self._apply(move).is_check(self.turn):
-                yield move
+        enemy = opposite(self.turn)
+        king = self.board.index(PIECES[self.turn][0])
+        in_check = _attacked(self.board, king, enemy)
+        pinned = self._pinned(king)
+        for move in self._pseudo_legal_moves(forcing):
+            source, target = move.source, move.target
+            # Out of check, only a king move, a pinned piece or en passant (it
+            # clears two squares at once) can expose the king. Try those on a
+            # scratch board; every other move is legal as it stands.
+            if in_check or source == king or source in pinned or target == self.en_passant:
+                board = list(self.board)
+                board[target], board[source] = board[source], "."
+                if target == self.en_passant and board[target] in "Pp":
+                    board[target + (-8 if self.turn == "w" else 8)] = "."
+                if _attacked(board, target if source == king else king, enemy):
+                    continue
+            yield move
 
     def legal_moves(self) -> tuple[Move, ...]:
         return tuple(self._iter_legal_moves())
@@ -326,39 +411,42 @@ class Position:
     def _apply(self, move: Move) -> Position:
         """Internal transition, called only for generated or validated moves."""
         board = list(self.board)
-        piece, victim = board[move.source], board[move.target]
-        board[move.source] = "."
-        board[move.target] = piece
-        pawn = piece.lower() == "p"
-        if pawn and move.target == self.en_passant and victim == ".":
-            board[move.target + (-8 if self.turn == "w" else 8)] = "."
-            victim = "p"
-        if move.promotion:
-            board[move.target] = move.promotion.upper() if self.turn == "w" else move.promotion
-        if piece.lower() == "k" and abs(move.target - move.source) == 2:
-            rook_source = move.source + (3 if move.target > move.source else -4)
-            rook_target = (move.source + move.target) // 2
-            board[rook_target], board[rook_source] = board[rook_source], "."
-        removed = ROOK_RIGHTS.get(move.source, "") + ROOK_RIGHTS.get(move.target, "")
-        if piece.lower() == "k":
-            removed += "KQ" if self.turn == "w" else "kq"
-        rights = "".join(c for c in self.castling if c not in removed)
-        ep = (
-            (move.source + move.target) // 2
-            if pawn and abs(move.target - move.source) == 16
-            else None
-        )
+        source, target, promotion = move.source, move.target, move.promotion
+        white = self.turn == "w"
+        piece, victim = board[source], board[target]
+        board[source] = "."
+        board[target] = piece
+        rights = self.castling
+        ep = None
+        quiet = victim == "."
+        if piece in "Pp":
+            quiet = False
+            if target == self.en_passant and victim == ".":
+                board[target + (-8 if white else 8)] = "."
+            elif promotion:
+                board[target] = promotion.upper() if white else promotion
+            elif abs(target - source) == 16:
+                ep = (source + target) // 2
+        elif piece in "Kk" and abs(target - source) == 2:
+            rook_source = source + (3 if target > source else -4)
+            board[(source + target) // 2], board[rook_source] = board[rook_source], "."
+        if rights:
+            removed = ROOK_RIGHTS.get(source, "") + ROOK_RIGHTS.get(target, "")
+            if piece in "Kk":
+                removed += "KQ" if white else "kq"
+            if removed:
+                rights = "".join(c for c in rights if c not in removed)
         # Generated moves preserve the board and counter invariants checked by
         # __post_init__. Avoid rescanning 64 squares for every candidate. Keep
         # this trusted construction local so public callers always validate.
         child = object.__new__(Position)
-        object.__setattr__(child, "board", tuple(board))
-        object.__setattr__(child, "turn", opposite(self.turn))
-        object.__setattr__(child, "castling", rights)
-        object.__setattr__(child, "en_passant", ep)
-        halfmove = 0 if pawn or victim != "." else self.halfmove_clock + 1
-        object.__setattr__(child, "halfmove_clock", halfmove)
-        object.__setattr__(child, "fullmove_number", self.fullmove_number + (self.turn == "b"))
+        put = object.__setattr__
+        put(child, "board", tuple(board))
+        put(child, "turn", "b" if white else "w")
+        put(child, "castling", rights)
+        put(child, "en_passant", ep)
+        put(child, "halfmove_clock", self.halfmove_clock + 1 if quiet else 0)
+        put(child, "fullmove_number", self.fullmove_number + (not white))
         return child
 
     def repetition_key(self) -> tuple[tuple[str, ...], Color, str, int | None]:
@@ -375,6 +463,8 @@ class Position:
         return self.board, self.turn, self.castling, ep
 
     def insufficient_material(self) -> bool:
+        if "P" in self.board or "p" in self.board:
+            return False  # Any pawn can still promote; this settles most positions.
         pieces = [(i, p.lower()) for i, p in enumerate(self.board) if p not in (".", "K", "k")]
         if not pieces:
             return True

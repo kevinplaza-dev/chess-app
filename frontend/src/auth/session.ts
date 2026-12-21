@@ -1,16 +1,26 @@
 import type { z } from "zod";
 import { authenticate, signOut } from "../api/auth";
-import { ApiError, request } from "../api/client";
+import { ApiError, InvalidResponseError, request } from "../api/client";
 import { userSchema } from "../types/api";
 import type { AuthResponse, LoginInput, RegisterInput, User } from "../types/api";
 
-type AuthState =
+/** `waking`: the session check is still trying a server that does not answer. */
+type AuthState = { waking?: true } & (
   | { status: "authenticated"; user: User; error: null }
   | { status: "loading" | "anonymous"; user: null; error: null }
-  | { status: "error"; user: null; error: string };
+  | { status: "error"; user: null; error: string }
+);
 
 /** Refresh an access token this long before it expires. */
 const REFRESH_SKEW_MS = 15_000;
+/** The free host sleeps when idle and needs up to about a minute to start, so the session check keeps trying that long. */
+const WAKE_LIMIT_MS = 60_000;
+const FIRST_RETRY_MS = 1_000;
+const MAX_RETRY_MS = 5_000;
+
+/** No answer, or a gateway without a running API behind it: worth asking again. */
+const notAnswering = (error: unknown): boolean => error instanceof ApiError
+  && !(error instanceof InvalidResponseError) && [0, 502, 503, 504].includes(error.status);
 
 export class AuthSession {
   private state: AuthState = { status: "loading", user: null, error: null };
@@ -66,14 +76,25 @@ export class AuthSession {
   restore = async (): Promise<void> => {
     const revision = this.revision;
     if (this.state.status === "error") this.clear("loading");
-    try {
-      await this.refresh();
-    } catch (error: unknown) {
-      if (revision !== this.revision) return;
-      this.clear();
-      if (!(error instanceof ApiError && error.status === 401)) {
-        this.update({ status: "error", user: null, error: errorMessage(error) });
+    const giveUpAt = Date.now() + WAKE_LIMIT_MS;
+    for (let wait = FIRST_RETRY_MS; ; wait = Math.min(2 * wait, MAX_RETRY_MS)) {
+      try {
+        await this.refresh();
+        return;
+      } catch (error: unknown) {
+        if (revision !== this.revision) return;
+        if (!notAnswering(error) || Date.now() + wait > giveUpAt) {
+          this.clear();
+          if (!(error instanceof ApiError && error.status === 401)) {
+            this.update({ status: "error", user: null, error: errorMessage(error) });
+          }
+          return;
+        }
       }
+      this.update({ status: "loading", user: null, error: null, waking: true });
+      await new Promise((resolve) => setTimeout(resolve, wait));
+      // Signed in, signed out or settled by another caller in the meantime.
+      if (revision !== this.revision || this.state.status !== "loading") return;
     }
   };
 

@@ -362,6 +362,11 @@ merge.
 - `DELETE /users/me/avatar` and the avatar download have no rate limit.
 - The rating-history endpoint ignores any token.
 
+Known and left for later: a leaderboard page's first row says "(tied)" when
+its tie starts on the previous page, but a page's last row can't tell that
+its tie runs onto the next page, so it gets no "(tied)" (fixing it needs a
+`tied_with_next` field from the server).
+
 Known and left for later: nginx matches the avatar regex on the normalised
 URI while the API receives the raw one. It is harmless today, because the
 API 404s such paths and its middleware still adds `no-store`; Phase 14 can
@@ -435,48 +440,20 @@ npm ci
 npx playwright install chromium
 ```
 
-7. Run the profile smoke. It registers three players, plays one rated blitz
-   game through matchmaking, checks the leaderboard, the **You** row, the
-   profile page and chart text, uploads a generated PNG avatar, checks it in
-   the top bar, checks an SVG is refused with the 415 message, removes the
-   avatar, and sweeps 320, 375 and 1280 px widths in light and dark. Expect a final line starting with
-   **Profile smoke passed**.
+7. Run the browser tests against the disposable e2e stack (README, "Tests and
+   quality checks"). They replaced this phase's `scripts/*.mjs` smokes in
+   Phase 13; `profile.spec.ts` and `profile-contrast.spec.ts` cover this phase.
 
 ```bash
-node scripts/profile-smoke.mjs
-```
-
-8. Run the earlier browser smokes.
-
-```bash
-node scripts/board-smoke.mjs
-node scripts/game-smoke.mjs
-node scripts/history-smoke.mjs
-node scripts/history-contrast.mjs
-node scripts/computer-smoke.mjs
-node scripts/social-smoke.mjs
-```
-
-9. Run the leaderboard and profile contrast check (new, written after the
-   Linux gate run, so it has no recorded result yet). It checks text and
-   control contrast at 320 and 1440 px in light and dark in every theme.
-   Expect a final line starting with **Leaderboard and profile contrast
-   passed**. It registers two more accounts; if it stops on a "Too many
-   attempts" error from sign-up, wait an hour and run it again. The second
-   command returns to the project root.
-
-```bash
-node scripts/profile-contrast.mjs
+npm run e2e
 cd ..
 ```
 
-10. Check the avatar headers by hand. Open
+8. Check the avatar headers by hand. Open
    [the leaderboard](http://localhost:5173/leaderboard), open your profile,
    upload a picture, then use the browser's developer tools (Network tab) on
    the avatar request. Expect `image/webp`, `immutable`, `nosniff` and the
    sandbox CSP.
-
-The smokes create real accounts and games in your development database.
 
 ## Checks
 

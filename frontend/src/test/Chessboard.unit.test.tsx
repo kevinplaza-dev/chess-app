@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { START_FEN, type BoardState } from "../api/board";
 import { Chessboard } from "../components/Chessboard";
 import { installDialogPolyfill, installPointerPolyfill, startBoard } from "./fixtures";
@@ -133,6 +133,19 @@ describe("Chessboard locking", () => {
     expect(onMove).toHaveBeenCalledExactlyOnceWith("g1f3");
   });
 
+  it("does not swallow the first tap after a drag that produced no click", () => {
+    const { onMove } = board();
+    Object.defineProperty(document, "elementFromPoint", { configurable: true, value: () => square("e5") });
+    fireEvent.pointerDown(square("e2"), { button: 0, clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(square("e2"), { clientX: 10, clientY: 60 });
+    fireEvent.pointerUp(square("e2"), { clientX: 10, clientY: 60 });
+    // A touch drag fires no click; the next tap lands on a square with no moves of its own.
+    fireEvent.pointerDown(square("e4"), { button: 0, clientX: 10, clientY: 40 });
+    fireEvent.pointerUp(square("e4"), { button: 0, clientX: 10, clientY: 40 });
+    fireEvent.click(square("e4"));
+    expect(onMove).toHaveBeenCalledExactlyOnceWith("e2e4");
+  });
+
   it("forgets a drag when the pointer capture is lost", () => {
     const { onMove } = board();
     Object.defineProperty(document, "elementFromPoint", { configurable: true, value: () => square("f3") });
@@ -159,6 +172,35 @@ describe("Chessboard promotion", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(onMove).not.toHaveBeenCalled();
+  });
+
+  it("uses the singular for one legal destination", async () => {
+    board(promotion);
+    await userEvent.click(square("a7"));
+    expect(screen.getByRole("status")).toHaveTextContent("a7 selected. 1 legal destination.");
+  });
+
+  it("opens with focus on the first piece, not on Cancel", async () => {
+    // Like a browser: showModal focuses the first control that is there when it opens.
+    const showModal = vi.spyOn(HTMLDialogElement.prototype, "showModal").mockImplementation(function (this: HTMLDialogElement) {
+      this.setAttribute("open", ""); this.querySelector("button")?.focus();
+    });
+    board(promotion);
+    await userEvent.click(square("a7"));
+    await userEvent.click(square("a8"));
+    expect(showModal).toHaveBeenCalledOnce();
+    expect(screen.getByRole("button", { name: "queen" })).toHaveFocus();
+  });
+
+  it("closes the choice when the board locks, as when the game ends or the connection drops", async () => {
+    const { view, onMove, props } = board(promotion);
+    await userEvent.click(square("a7"));
+    await userEvent.click(square("a8"));
+    const state = { ...base, ...promotion };
+    view.rerender(<Chessboard state={state} onMove={onMove} {...props} busy />);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    view.rerender(<Chessboard state={state} onMove={onMove} {...props} />);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("clears the options when the dialog is dismissed with Escape", async () => {
@@ -223,5 +265,56 @@ describe("Chessboard accessibility", () => {
     const group = screen.getByRole("group", { name: "Chessboard" });
     expect(group.querySelectorAll(".rank")).toHaveLength(8);
     expect(group.querySelectorAll(".file")).toHaveLength(8);
+  });
+});
+
+describe("Chessboard slide on undo", () => {
+  const afterE4 = [...startBoard]; afterE4[12] = "."; afterE4[28] = "P";
+  const afterE5 = [...afterE4]; afterE5[52] = "."; afterE5[36] = "p";
+  const at = (cells: string[], fen: string, lastMove: string | null) =>
+    <Chessboard state={{ ...base, board: cells, fen }} flipped={false} busy={false} lastMove={lastMove} onMove={vi.fn()} />;
+  afterEach(() => { Reflect.deleteProperty(HTMLElement.prototype, "animate"); });
+
+  it("does not replay the earlier move's slide when a move is undone", () => {
+    const animate = vi.fn();
+    HTMLElement.prototype.animate = animate as unknown as typeof HTMLElement.prototype.animate;
+    const view = render(at(startBoard, "start", null));
+    view.rerender(at(afterE4, "e4", "e2e4"));
+    view.rerender(at(afterE5, "e5", "e7e5"));
+    expect(animate).toHaveBeenCalledTimes(2);
+    view.rerender(at(afterE4, "e4", "e2e4"));
+    expect(animate).toHaveBeenCalledTimes(2);
+  });
+
+  it("slides a later click move to a square an abandoned drag was dropped on", async () => {
+    const animate = vi.fn();
+    HTMLElement.prototype.animate = animate as unknown as typeof HTMLElement.prototype.animate;
+    const view = render(<Chessboard state={base} flipped={false} busy={false} lastMove={null} onMove={vi.fn()} />);
+    Object.defineProperty(document, "elementFromPoint", { configurable: true, value: () => square("e4") });
+    // A drag to e4 whose move then fails: the board stays as it was.
+    fireEvent.pointerDown(square("e2"), { button: 0, clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(square("e2"), { clientX: 10, clientY: 60 });
+    fireEvent.pointerUp(square("e2"), { clientX: 10, clientY: 60 });
+    fireEvent.click(square("e2"));
+    await userEvent.click(square("e2"));
+    await userEvent.click(square("e4"));
+    view.rerender(at(afterE4, "e4", "e2e4"));
+    expect(animate).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not slide a promotion the player dragged and then picked", () => {
+    const animate = vi.fn();
+    HTMLElement.prototype.animate = animate as unknown as typeof HTMLElement.prototype.animate;
+    const pawn = Array.from({ length: 64 }, (_, index) => ({ 4: "K", 48: "P", 60: "k" } as Record<number, string>)[index] ?? ".");
+    const queen = [...pawn]; queen[48] = "."; queen[56] = "Q";
+    const state = { ...base, board: pawn, fen: "pawn", legal_moves: ["a7a8q", "a7a8r", "a7a8b", "a7a8n"] };
+    const view = render(<Chessboard state={state} flipped={false} busy={false} lastMove={null} onMove={vi.fn()} />);
+    Object.defineProperty(document, "elementFromPoint", { configurable: true, value: () => square("a8") });
+    fireEvent.pointerDown(square("a7"), { button: 0, clientX: 10, clientY: 60 });
+    fireEvent.pointerMove(square("a7"), { clientX: 10, clientY: 10 });
+    fireEvent.pointerUp(square("a7"), { clientX: 10, clientY: 10 });
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "queen" }));
+    view.rerender(<Chessboard state={{ ...state, board: queen, fen: "queen", legal_moves: [] }} flipped={false} busy={false} lastMove="a7a8q" onMove={vi.fn()} />);
+    expect(animate).not.toHaveBeenCalled();
   });
 });

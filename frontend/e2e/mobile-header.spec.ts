@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, expectNoHorizontalOverflow, register, screenshot, test } from "./support/fixtures";
 
-// The site header at phone, tablet and desktop widths (two rows below 1100px, styles.css), signed in (with the longest, widest
+// The site header at phone, tablet and desktop widths (two rows below 1024px, styles.css), signed in (with the longest, widest
 // username the server allows) and signed out: at most two rows on phones and tablets, one on
 // desktop, every destination on screen, no horizontal scrolling and no target under 24x24 CSS px
 // (WCAG 2.5.8). Checked on an ordinary page and on a board page (same 64px desktop header), and with
@@ -9,8 +9,8 @@ import { expect, expectNoHorizontalOverflow, register, screenshot, test } from "
 test.use({ reducedMotion: "reduce" });
 
 const phones = [[320, 568], [375, 667], [390, 844], [430, 932]] as const;
-const tablets = [[768, 1024], [1024, 768]] as const;
-const desktops = [[1100, 800], [1440, 900]] as const;
+const tablets = [[768, 1024], [1023, 768]] as const;
+const desktops = [[1024, 768], [1279, 800], [1440, 900]] as const;
 
 /** Rows of the header's visible items (brand, links, buttons), grouped by vertical centre. */
 async function header(page: Page) {

@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.chess import START_FEN, Game, Position, perft, san, search  # noqa: E402
 from app.chess.pgn import export_pgn, parse_pgn  # noqa: E402
-from app.services.computer import ComputerPlayer, ComputerTurn  # noqa: E402
+from app.services.computer import WORKERS, ComputerPlayer, ComputerTurn  # noqa: E402
 from app.services.engine_cache import EngineCache  # noqa: E402
 
 POSITIONS = {
@@ -119,6 +119,8 @@ def bench_search(runs: int) -> None:
                     stops.add("nodes")
                 elif time.monotonic() >= budget.deadline:
                     stops.add("time")
+                elif time.monotonic() >= budget.deadline - seconds / 2:
+                    stops.add("half")  # Another ply would not have fitted.
                 else:
                     stops.add("depth")
             depth = _depth_reached(fen, level)
@@ -185,13 +187,13 @@ async def _bench_loop(runs: int) -> None:
             work = asyncio.gather(*(player.search(turn(fen)) for fen in hard))
             elapsed, lags = await _loop_lag(work)
             print(
-                f"2 concurrent Hard searches: {elapsed:.3f}s, ticks {len(lags)}, loop lag "
+                f"2 Hard searches at once: {elapsed:.3f}s, ticks {len(lags)}, loop lag "
                 f"median {statistics.median(lags) * 1000:.2f}ms max {max(lags) * 1000:.2f}ms"
             )
         work = asyncio.gather(*(player.search(turn(fen)) for fen in hard + hard))
         elapsed, lags = await _loop_lag(work)
         print(
-            f"4 Hard searches on 2 workers (queued): {elapsed:.3f}s, "
+            f"4 Hard searches on {WORKERS} worker (queued): {elapsed:.3f}s, "
             f"loop lag max {max(lags) * 1000:.2f}ms"
         )
         # Thread work shares the GIL with the loop (cold history replay, PGN import).

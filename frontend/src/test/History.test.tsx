@@ -13,6 +13,8 @@ import { auth, session } from "./authMock";
 import { authResult, deferred } from "./fixtures";
 
 vi.mock("../auth/AuthProvider", () => import("./authMock"));
+// The "In progress" list has its own request and its own tests (ActiveGames.test.tsx).
+vi.mock("../components/ActiveGames", () => ({ ActiveGames: () => null, useActiveGames: () => [] }));
 
 const { authorized } = session;
 const id = "33333333-3333-4333-8333-333333333333";
@@ -118,7 +120,8 @@ it("replays exact positions forward, backward, by move and keyboard", async () =
   expect(screen.getByRole("button", { name: "e2, White pawn" })).toBeVisible();
   await userEvent.click(screen.getByRole("button", { name: "Next move" }));
   expect(screen.getByRole("button", { name: "e4, White pawn" })).toBeVisible();
-  expect(screen.getByRole("status")).toHaveTextContent("Ply 1 of 2 · e4");
+  expect(screen.getByRole("status")).toHaveTextContent("After 1. e4");
+  expect(screen.getByRole("status")).not.toHaveTextContent("final position");
   await userEvent.click(screen.getByRole("button", { name: "Go to move 1... e5" }));
   expect(screen.getByRole("button", { name: "e5, Black pawn" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Next move" })).toBeDisabled();
@@ -126,7 +129,7 @@ it("replays exact positions forward, backward, by move and keyboard", async () =
   expect(screen.getByRole("status")).toHaveTextContent("Starting position");
   await userEvent.click(screen.getByRole("button", { name: "Last position" }));
   await userEvent.click(screen.getByRole("button", { name: "Back one move" }));
-  expect(screen.getByRole("status")).toHaveTextContent("Ply 1 of 2");
+  expect(screen.getByRole("status")).toHaveTextContent("After 1. e4");
   expect(screen.queryByText("Select a piece to see its legal moves.")).not.toBeInTheDocument();
   const calls = authorized.mock.calls.length;
   await userEvent.click(screen.getByRole("button", { name: "e4, White pawn" }));
@@ -173,6 +176,11 @@ it("reads an uploaded PGN file into the editor", async () => {
   Object.defineProperty(file, "text", { value: async () => "1. e4 *" });
   await userEvent.upload(screen.getByLabelText("Choose a PGN file"), file);
   expect(await screen.findByDisplayValue("1. e4 *")).toBeVisible();
+  expect(screen.getByText("game.pgn")).toBeVisible();
+  // Once the text is edited it is no longer that file, so the name goes.
+  await userEvent.type(screen.getByLabelText("Or paste PGN"), " e5");
+  expect(screen.getByLabelText("Or paste PGN")).toHaveValue("1. e4 * e5");
+  expect(screen.queryByText("game.pgn")).toBeNull();
 });
 
 it("rejects oversized files and focuses server validation errors", async () => {
@@ -181,6 +189,7 @@ it("rejects oversized files and focuses server validation errors", async () => {
   const file = new File(["a".repeat(65537)], "large.pgn", { type: "text/plain" });
   await userEvent.upload(screen.getByLabelText("Choose a PGN file"), file);
   expect(screen.getByRole("alert")).toHaveTextContent("64 KiB");
+  expect(screen.queryByText("large.pgn")).toBeNull();
   fireEvent.change(screen.getByLabelText("Or paste PGN"), { target: { value: "1. e4 e5 2. e4 *" } });
   await userEvent.click(screen.getByRole("button", { name: "Import and replay" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("ply 3");
@@ -209,24 +218,27 @@ it("rejects malformed replay responses and bad route IDs", async () => {
 it("gates history behind authentication", () => {
   auth.user = null;
   page("/history");
-  expect(screen.getByRole("link", { name: "Sign in to view your games" })).toBeVisible();
+  expect(screen.getByRole("link", { name: "Sign in" })).toBeVisible();
   expect(authorized).not.toHaveBeenCalled();
 });
 
 // History list
 
 it("describes rated online games with their rating change", async () => {
-  authorized.mockResolvedValueOnce({ items: [row, { ...row, id: otherId, status: "aborted", result: "*", rated: false, time_control: null, ply_count: 0, rating_before: null, rating_after: null }], page: 1, has_more: false });
+  authorized.mockResolvedValueOnce({ items: [row, { ...row, id: otherId, status: "aborted", result: "*", rated: false, time_control: null, ply_count: 0, rating_before: null, rating_after: null },
+    { ...row, id: "55555555-5555-4555-8555-555555555555", ply_count: 41 }], page: 1, has_more: false });
   page("/history");
   const table = await screen.findByRole("table", { name: "Your game history, page 1" });
-  const [, first, second] = within(table).getAllByRole("row");
+  const [, first, second, third] = within(table).getAllByRole("row");
   if (!first || !second) throw new Error("Missing rows");
   expect(first).toHaveTextContent("White wins");
   expect(first).toHaveTextContent("Rated · 3+2");
-  expect(first).toHaveTextContent("1 ply · Your rating 1200 → 1216");
+  expect(first).toHaveTextContent("1 move · Your rating 1200 → 1216");
   expect(second).toHaveTextContent("Aborted");
   expect(second).toHaveTextContent("Unrated · No clock");
-  expect(second).toHaveTextContent("0 plies");
+  expect(second).toHaveTextContent("No moves");
+  // 41 single turns are 21 moves: the last move is White's alone.
+  expect(third).toHaveTextContent("21 moves");
   expect(second).not.toHaveTextContent("Your rating");
   expect(within(table).getAllByRole("columnheader").map(cell => cell.textContent)).toEqual(["Players", "Result", "Details", "Date", "Replay"]);
 });
@@ -236,12 +248,14 @@ it("goes back a page and disables Previous on the first page", async () => {
     .mockResolvedValueOnce({ items: [row], page: 1, has_more: true });
   page("/history?page=2&source=online");
   expect(await screen.findByText("Page 2")).toBeVisible();
-  expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Next page" })).toHaveAttribute("aria-disabled", "true");
+  await userEvent.click(screen.getByRole("button", { name: "Next page" }));
+  expect(authorized).toHaveBeenCalledOnce();
   await userEvent.click(screen.getByRole("button", { name: "Previous page" }));
   expect(await screen.findByText("Page 1")).toBeVisible();
   expect(authorized).toHaveBeenLastCalledWith("/history?page=1&source=online", expect.anything());
-  expect(screen.getByRole("button", { name: "Previous page" })).toBeDisabled();
-  expect(screen.getByRole("button", { name: "Next page" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Previous page" })).toHaveAttribute("aria-disabled", "true");
+  expect(screen.getByRole("button", { name: "Next page" })).toHaveAttribute("aria-disabled", "false");
   expect(screen.getByRole("navigation", { name: "History pages" })).toBeVisible();
 });
 
@@ -258,11 +272,45 @@ it.each([
   expect(authorized).toHaveBeenCalledExactlyOnceWith(request, expect.anything());
 });
 
+it("keeps the page and the keyboard focus on the pager while the next page loads, also when it is the last", async () => {
+  const second = deferred<unknown>();
+  authorized.mockResolvedValueOnce({ items: [row], page: 1, has_more: true }).mockReturnValueOnce(second.promise);
+  page("/history");
+  const next = await screen.findByRole("button", { name: "Next page" });
+  next.focus();
+  await userEvent.keyboard("{Enter}");
+  expect(screen.getByText("Loading page 2…")).toBeVisible();
+  expect(screen.getByRole("table", { name: "Your game history, page 1" })).toBeVisible();
+  // A row of page 1 still leads back to page 1.
+  expect(screen.getByRole("link", { name: "Replay kevin versus Grace" })).toHaveAttribute("href", `/history/online/${id}?page=1&source=all`);
+  await userEvent.keyboard("{Enter}");
+  expect(authorized).toHaveBeenCalledTimes(2);
+  await act(async () => { second.resolve({ items: [{ ...row, id: otherId }], page: 2, has_more: false }); });
+  expect(screen.getByRole("table", { name: "Your game history, page 2" })).toBeVisible();
+  expect(next).toHaveFocus();
+});
+
+it.each([
+  [{ ...row, white: "Grace", black: "kevin", result: "0-1" }, "Win", "Black wins · 0-1"],
+  [{ ...row, result: "0-1" }, "Loss", "Black wins · 0-1"],
+  [{ ...row, white: "Computer", black: "kevin", result: "1/2-1/2" }, "Draw", "1/2-1/2"],
+  // An import may name anyone, so it states the game's result.
+  [{ ...item, white: "kevin", result: "0-1" }, "Black wins", "0-1"],
+])("leads your own games with your result (%#)", async (game, lead, detail) => {
+  authorized.mockResolvedValueOnce({ items: [game], page: 1, has_more: false });
+  page("/history");
+  const cell = within(await screen.findByRole("table")).getAllByRole("cell")[1]!;
+  expect(cell).toHaveTextContent(`${lead}${detail}`);
+  expect(cell.querySelector(".history-secondary")).toHaveTextContent(detail);
+});
+
 it("never offers a next page beyond page 500", async () => {
   authorized.mockResolvedValueOnce({ items: [row], page: 500, has_more: true });
   page("/history?page=500");
   expect(await screen.findByText("Page 500")).toBeVisible();
-  expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Next page" })).toHaveAttribute("aria-disabled", "true");
+  await userEvent.click(screen.getByRole("button", { name: "Next page" }));
+  expect(authorized).toHaveBeenCalledOnce();
 });
 
 it("explains an empty later page and links to play", async () => {
@@ -332,6 +380,17 @@ it("rejects pasted PGN over 64 KiB of UTF-8 before sending", async () => {
   expect(authorized).not.toHaveBeenCalled();
 });
 
+it("never cuts a long paste: the field has no length limit, so the size check sees all of it", async () => {
+  page("/history/import");
+  const field = screen.getByLabelText("Or paste PGN");
+  expect(field).not.toHaveAttribute("maxlength");
+  await userEvent.click(field);
+  await userEvent.paste("x".repeat(65_537));
+  await userEvent.click(screen.getByRole("button", { name: "Import and replay" }));
+  expect(screen.getByRole("alert")).toHaveTextContent("This PGN is over 64 KiB. Paste one game at a time.");
+  expect(authorized).not.toHaveBeenCalled();
+});
+
 it("explains when a chosen file cannot be read", async () => {
   page("/history/import");
   const file = new File(["x"], "broken.pgn", { type: "text/plain" });
@@ -344,7 +403,7 @@ it("connects the help text to the PGN field and re-enables the form after a serv
   authorized.mockRejectedValueOnce(new ApiError(422, "PGN contains more than one game."));
   page("/history/import");
   const field = screen.getByLabelText("Or paste PGN");
-  expect(field).toHaveAccessibleDescription(expect.stringContaining("up to 64 KiB and 1,000 plies"));
+  expect(field).toHaveAccessibleDescription(expect.stringContaining("up to 64 KiB and 500 moves"));
   fireEvent.change(field, { target: { value: "1. e4 *\n\n1. d4 *" } });
   await userEvent.click(screen.getByRole("button", { name: "Import and replay" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("PGN contains more than one game.");
@@ -357,7 +416,7 @@ it("gates import behind sign-in", () => {
   auth.user = null;
   page("/history/import");
   expect(screen.getByRole("heading", { name: "Import a game" })).toBeVisible();
-  expect(screen.getByRole("link", { name: "Sign in to import a game" })).toHaveAttribute("href", "/login");
+  expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
   expect(screen.queryByLabelText("Or paste PGN")).toBeNull();
 });
 
@@ -385,10 +444,27 @@ it("refuses a replay from the other source", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent("The server returned a different game.");
 });
 
-it("shows a missing replay error and retries on request", async () => {
-  authorized.mockRejectedValueOnce(new ApiError(404, "Game not found.")).mockResolvedValueOnce(onlineGame);
+it("offers no retry for a replay that does not exist", async () => {
+  authorized.mockRejectedValueOnce(new ApiError(404, "Game not found."));
   page(`/history/online/${id}`);
   expect(await screen.findByRole("alert")).toHaveTextContent("Game not found.");
+  expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+  expect(screen.getByRole("link", { name: "Back to your games" })).toBeVisible();
+});
+
+it("opens a replay link with uppercase letters in its id, keeping the list's page and filter", async () => {
+  const lower = "abcdefab-3333-4333-8333-333333333333";
+  authorized.mockResolvedValueOnce({ ...onlineGame, id: lower });
+  page(`/history/online/${lower.toUpperCase()}?page=2&source=online`);
+  expect(await screen.findByRole("heading", { name: "kevin vs Grace" })).toBeVisible();
+  expect(authorized).toHaveBeenCalledExactlyOnceWith(`/history/online/${lower}`, expect.anything());
+  expect(screen.getByRole("link", { name: "Back to your games" })).toHaveAttribute("href", "/history?page=2&source=online");
+});
+
+it("shows a replay that failed to load and retries on request", async () => {
+  authorized.mockRejectedValueOnce(new ApiError(503, "Try again shortly.")).mockResolvedValueOnce(onlineGame);
+  page(`/history/online/${id}`);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Try again shortly.");
   await userEvent.click(screen.getByRole("button", { name: "Retry" }));
   expect(await screen.findByRole("heading", { name: "kevin vs Grace" })).toBeVisible();
   expect(authorized).toHaveBeenCalledTimes(2);
@@ -403,7 +479,7 @@ it.each(["/history/archive/" + id, "/history/import/123"])("rejects the bad repl
 it("gates replays behind sign-in", () => {
   auth.user = null;
   page(`/history/online/${id}`);
-  expect(screen.getByRole("link", { name: "Sign in to view this game" })).toHaveAttribute("href", "/login");
+  expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
   expect(authorized).not.toHaveBeenCalled();
 });
 

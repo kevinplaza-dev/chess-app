@@ -60,8 +60,8 @@ def _parse_san(position: Position, text: str) -> tuple[Move, str]:
     entire legal move list for every imported ply.
     """
     if not isinstance(text, str) or not 1 <= len(text) <= 16:
-        raise ChessError("Invalid SAN.")
-    normalized = text.replace("0", "O")
+        raise ChessError("This is not a move in standard notation.")
+    normalized = loose = text.replace("0", "O")
     legal = position.legal_moves()
     if normalized.rstrip("+#") in ("O-O", "O-O-O"):
         offset = 2 if normalized.rstrip("+#") == "O-O" else -2
@@ -75,7 +75,7 @@ def _parse_san(position: Position, text: str) -> tuple[Move, str]:
             r"([KQRBN]?)([a-h]?[1-8]?)(x?)([a-h][1-8])(?:=?([QRBN]))?([+#]?)", normalized
         )
         if match is None:
-            raise ChessError("Invalid SAN.")
+            raise ChessError("This is not a move in standard notation.")
         piece, origin, _, destination, promotion, _ = match.groups()
         candidates = [
             move
@@ -85,13 +85,18 @@ def _parse_san(position: Position, text: str) -> tuple[Move, str]:
             and move.promotion == (promotion.lower() if promotion else None)
             and all(character in square_name(move.source) for character in origin)
         ]
+        if piece:
+            # A correct origin may be written where none is needed (Nge2 with the c3 knight pinned).
+            loose = piece + normalized[1:].replace(origin, "", 1)
     matches = []
     for move in candidates:
         canonical = _san(position, move, legal)
         bare = canonical.replace("=", "")
         expected = bare if normalized.endswith(("+", "#")) else bare.rstrip("+#")
-        if normalized.replace("=", "") == expected:
+        # The candidates already match the typed origin, so compare the rest without it.
+        plain = re.sub(r"^([KQRBN])[a-h]?[1-8]?(?=x?[a-h][1-8])", r"\1", expected)
+        if normalized.replace("=", "") == expected or loose == plain:
             matches.append((move, canonical))
     if len(matches) != 1:
-        raise ChessError("Illegal, ambiguous, or incorrect SAN.")
+        raise ChessError("This move is not legal here, or is written ambiguously or wrongly.")
     return matches[0]

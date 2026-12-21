@@ -41,7 +41,7 @@ seconds, plays once and never loops. Leaving the game stops it.
 The repository is public, so it ships only short original placeholder tones
 (`frontend/public/audio/placeholder/`, made for this project). Your own clips
 stay on your machine: everything else in `frontend/public/audio/` is
-gitignored.
+gitignored and left out of Docker images (`frontend/.dockerignore`).
 
 | Outcome | File the app looks for |
 | --- | --- |
@@ -72,12 +72,12 @@ from YouTube for this.
 
 ## Try it on a Mac
 
-1. Get the branch.
+1. Get the latest main.
 
    ```bash
    cd ~/Desktop/chess-app
-   git fetch origin
-   git switch claude/project-thread-7mncwt
+   git switch main
+   git pull
    ```
 
 2. Copy your clips in (from wherever you saved them; these lines assume

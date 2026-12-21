@@ -4,6 +4,7 @@ import io
 import struct
 import time
 import zlib
+from unittest.mock import Mock
 
 import pytest
 from PIL import Image, ImageCms
@@ -281,12 +282,13 @@ def test_scan_limit_boundary() -> None:
     assert rejected(over, AvatarInvalid, 400).message == UNREADABLE
 
 
-def test_jpeg_scan_bomb_is_refused_before_decoding() -> None:
+def test_jpeg_scan_bomb_is_refused_before_decoding(monkeypatch: pytest.MonkeyPatch) -> None:
     # Without the limit this file takes about a second to decode; real bombs take minutes.
     bomb = with_extra_scans(progressive_jpeg((2048, 2048)), 300)
-    started = time.perf_counter()
+    opened = Mock(wraps=Image.open)
+    monkeypatch.setattr(Image, "open", opened)
     assert rejected(bomb, AvatarInvalid, 400).message == UNREADABLE
-    assert time.perf_counter() - started < 0.5
+    opened.assert_not_called()
 
 
 def test_scan_count_resyncs_after_junk_like_libjpeg() -> None:

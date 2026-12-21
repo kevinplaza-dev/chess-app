@@ -129,6 +129,11 @@ export async function register(request: APIRequestContext, base: string, prefix:
 
 export const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
+/** `image` (an <img>) has decoded: a broken image still shows its alt text, so `waitFor()` alone passes. */
+export async function expectImageLoaded(image: Locator, message: string): Promise<void> {
+  await expect.poll(() => image.evaluate(el => (el as HTMLImageElement).naturalWidth), { message }).toBeGreaterThan(0);
+}
+
 /** The page never scrolls sideways. */
 export async function expectNoHorizontalOverflow(page: Page, message: string): Promise<void> {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), message).toBe(true);

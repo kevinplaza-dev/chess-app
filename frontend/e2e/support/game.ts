@@ -12,6 +12,24 @@ export const connected = (page: Page) => page.getByText("Connected", { exact: tr
 export const square = (page: Page, name: string) =>
   page.getByRole("group", { name: "Chessboard" }).locator(`[data-square="${name}"]`);
 
+/** Practice board: loads `fen` from the FEN field and waits until the board is ready. */
+export async function load(page: Page, fen: string) {
+  await page.locator("details").evaluate(node => { (node as HTMLDetailsElement).open = true; });
+  await page.getByLabel("FEN", { exact: true }).fill(fen);
+  await button(page, "Load position").click();
+  await page.waitForFunction(() =>
+    !document.querySelector('[aria-label="Chessboard"]')?.getAttribute("aria-busy")?.includes("true"));
+}
+
+/** Opens /practice and plays 1. Nf3, leaving Black to move. */
+export async function practiceAfterNf3(page: Page) {
+  await page.goto("/practice");
+  await page.getByRole("heading", { name: "White to move", exact: true }).waitFor();
+  await square(page, "g1").click();
+  await square(page, "f3").click();
+  await page.getByRole("heading", { name: "Black to move", exact: true }).waitFor();
+}
+
 /** Plays from→to on `page`, then waits until both pages show `side` to move. */
 export async function move(page: Page, other: Page, from: string, to: string, side: "White" | "Black") {
   await square(page, from).click();
@@ -31,10 +49,19 @@ export async function createRoom(page: Page, opponent: string): Promise<string> 
   return page.url();
 }
 
-/** Joins the rated 3+2 queue from /play. */
+/** Joins the rated 3+2 queue from /play, picking the clock by keyboard: arrows move through the radio group. */
 async function search(page: Page) {
   await page.goto("/play");
-  await page.getByLabel("Time control").selectOption("3+2");
+  const clocks = page.getByRole("radiogroup", { name: "Time control" });
+  const checked = clocks.getByRole("radio", { checked: true });
+  await expect(checked).toHaveAccessibleName("10+0 10 min");
+  await checked.focus();
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowUp");
+  const blitz = clocks.getByRole("radio", { name: "3+2 3 min + 2 s a move" });
+  await expect(blitz).toBeChecked();
+  await expect(blitz).toBeFocused();
+  await expect(clocks).toHaveAccessibleDescription(/^Rated blitz · 3\+2\./);
   await button(page, "Find opponent").click();
 }
 

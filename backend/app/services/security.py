@@ -46,7 +46,10 @@ class Security:
         self.settings = settings
         self.key = settings.jwt_secret.get_secret_value()
         self.csrf_key = hmac.digest(self.key.encode(), b"chess:csrf:v1", "sha256")
-        self.password_slots = CapacityLimiter(4)
+        # One at a time: a check needs a full CPU for about 0.3 s (3 s on the free host's
+        # 0.1 CPU), so parallel checks only make every sign-in finish late and stall live
+        # games. On a host with several cores, raise this to about one less than the cores.
+        self.password_slots = CapacityLimiter(1)
         self.dummy_hash = ""
 
     async def initialize(self) -> None:

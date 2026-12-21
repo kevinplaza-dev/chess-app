@@ -10,6 +10,8 @@ import {
 import { GamePage } from "../pages/GamePage";
 import { renderGame, renderGamePage as renderAt } from "./render";
 
+// The "In progress" list has its own request and its own tests (ActiveGames.test.tsx).
+vi.mock("../components/ActiveGames", () => ({ ActiveGames: () => null, useActiveGames: () => [] }));
 vi.mock("../auth/AuthProvider", () => import("./authMock"));
 
 const { authorized } = session;
@@ -79,7 +81,7 @@ it("asks a signed-out visitor to sign in before opening rooms", () => {
   auth.user = null;
   renderAt(`/games/${gameId}`);
   expect(screen.getByRole("heading", { name: "Game" })).toBeVisible();
-  expect(screen.getByRole("link", { name: "Sign in to play" })).toHaveAttribute("href", "/login");
+  expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
   expect(sockets).toHaveLength(0);
 });
 
@@ -87,7 +89,9 @@ it("asks a signed-out visitor to sign in before opening rooms", () => {
 
 it("rejects a malformed game link without connecting", async () => {
   renderAt("/games/not-a-game");
-  expect(await screen.findByRole("alert")).toHaveTextContent("Invalid game link");
+  expect(screen.getByRole("heading", { name: "Game not found" })).toHaveFocus();
+  expect(screen.getByRole("link", { name: "New game" })).toHaveAttribute("href", "/games");
+  expect(screen.queryByText(/Loading|Connecting/)).toBeNull();
   expect(authorized).not.toHaveBeenCalled();
   expect(sockets).toHaveLength(0);
 });
@@ -95,9 +99,10 @@ it("rejects a malformed game link without connecting", async () => {
 it.each([401, 403, 404])("stops for good when the ticket request fails with %i", async status => {
   authorized.mockRejectedValue(new ApiError(status, "You are not a player in this game."));
   renderAt(`/games/${gameId}`);
-  expect(await screen.findByRole("alert")).toHaveTextContent("You are not a player in this game.");
-  expect(screen.getByText("Unavailable")).toBeVisible();
-  expect(screen.getByRole("heading", { name: "Loading game…" })).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "Game not found" })).toHaveFocus();
+  expect(screen.getByText(/Only the two players can open this game\./)).toBeVisible();
+  expect(screen.getByRole("link", { name: "New game" })).toHaveAttribute("href", "/games");
+  expect(screen.queryByText(/Loading|Unavailable/)).toBeNull();
   expect(sockets).toHaveLength(0);
   expect(authorized).toHaveBeenCalledOnce();
 });
@@ -278,14 +283,14 @@ function renderSignedOut(path: string) {
 
 it("passes the room as the return path on the sign-in link", async () => {
   renderSignedOut(`/games/${gameId}`);
-  expect(screen.getByRole("link", { name: "Sign in to play" })).toHaveAttribute("href", "/login");
-  await userEvent.click(screen.getByRole("link", { name: "Sign in to play" }));
+  expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
+  await userEvent.click(screen.getByRole("link", { name: "Sign in" }));
   expect(screen.getByTestId("login-from")).toHaveTextContent(`/games/${gameId}`);
 });
 
 it("omits the return path on the sign-in link for an invalid room id", async () => {
   renderSignedOut("/games/not-a-game");
-  await userEvent.click(screen.getByRole("link", { name: "Sign in to play" }));
+  await userEvent.click(screen.getByRole("link", { name: "Sign in" }));
   expect(screen.getByTestId("login-from")).toBeEmptyDOMElement();
 });
 
@@ -582,6 +587,61 @@ it("redirects an uppercase room link to the lowercase room and loads it", async 
 
 it("passes the lowercase room as the return path for an uppercase room link", async () => {
   renderSignedOut(`/games/${gameId.toUpperCase()}`);
-  await userEvent.click(screen.getByRole("link", { name: "Sign in to play" }));
+  await userEvent.click(screen.getByRole("link", { name: "Sign in" }));
   expect(screen.getByTestId("login-from")).toHaveTextContent(`/games/${gameId}`);
+});
+
+it("shows each player's captures and the material lead on their own strip", async () => {
+  // White (you) took a black knight; Black took a white pawn: you are 2 ahead.
+  const board = [..."RNBQKBNRPPPP.PPP................................pppppppprnbqkb.r"];
+  await renderGame({ ...live, position: { ...position, board } });
+  const [opponent, mine] = document.querySelectorAll(".player-strip");
+  expect(mine).toHaveTextContent("Captured 1 knight. Up 2");
+  expect(mine?.querySelector(".material-lead")).toHaveTextContent("+2");
+  expect(opponent).toHaveTextContent("Captured 1 pawn");
+  expect(opponent?.querySelector(".material-lead")).toBeNull();
+});
+
+it("states the result once, then the rating change and next steps in one block", async () => {
+  await renderGame({ ...ended, rated: true, rating_change: { before: 1200, after: 1184 } });
+  const block = document.querySelector(".game-over")!;
+  // The heading carries the result and its reason; the block doesn't repeat it.
+  expect(screen.getByRole("heading", { level: 2, name: /wins|Draw/ })).toBeVisible();
+  expect(within(block as HTMLElement).queryByText(/^You (won|lost)$|^Draw$/)).toBeNull();
+  expect(within(block as HTMLElement).getByText("Your rating: 1200 → 1184 (−16)")).toBeVisible();
+  expect(within(block as HTMLElement).getByRole("link", { name: "Find another game" })).toHaveClass("button-primary");
+  expect(within(block as HTMLElement).getByRole("link", { name: "Replay this game and download PGN" })).toBeVisible();
+});
+
+it("says whose move it is in the tab title, then the result", async () => {
+  const start = { ...live, moves: [], version: 0 };
+  const ws = await renderGame(start);
+  expect(document.title).toBe("Your move · Chess Room");
+  await userEvent.click(screen.getByRole("button", { name: "e2, White pawn" }));
+  await userEvent.click(screen.getByRole("button", { name: "e4, empty, legal destination" }));
+  expect(document.title).toBe("Waiting for blackplayer · Chess Room");
+  ws.receive(ended);
+  expect(document.title).toBe("Black wins by resignation · Chess Room");
+});
+
+it("flips the board and both player strips, and back", async () => {
+  await renderGame();
+  const seen = () => [...document.querySelectorAll(".player-strip .game-player > span:first-child, [data-square='a1'], [data-square='h8']")]
+    .map(node => node.getAttribute("data-square") ?? node.textContent);
+  expect(seen()).toEqual(["blackplayer", "h8", "a1", "You · White"]);
+  await userEvent.click(screen.getByRole("button", { name: "Flip board" }));
+  expect(seen()).toEqual(["You · White", "a1", "h8", "blackplayer"]);
+  // Moves still go where they are put.
+  await userEvent.click(screen.getByRole("button", { name: "e2, White pawn" }));
+  await userEvent.click(screen.getByRole("button", { name: "e4, empty, legal destination" }));
+  expect(FakeSocket.latest().frames().at(-1)).toMatchObject({ type: "move", uci: "e2e4" });
+  await userEvent.click(screen.getByRole("button", { name: "Flip board" }));
+  expect(seen()).toEqual(["blackplayer", "h8", "a1", "You · White"]);
+});
+
+it("warns that the opponent can replace the watch link", async () => {
+  await renderGame();
+  authorized.mockResolvedValueOnce({ key: "watch-key" });
+  await userEvent.click(screen.getByRole("button", { name: "Create watch link" }));
+  expect(await screen.findByText(/Your opponent can replace or turn off this link\./)).toBeVisible();
 });

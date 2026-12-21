@@ -63,6 +63,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 asyncio.create_task(notifications.listen(settings.database_url.get_secret_value()))
             )
             tasks.append(asyncio.create_task(clock_worker(database, notifications)))
+            if settings.app_env != "test":  # Most tests never search; skip a process per app.
+                tasks.append(asyncio.create_task(computer.warm()))
             yield
         finally:
             await computer.close()

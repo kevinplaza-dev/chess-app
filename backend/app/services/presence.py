@@ -6,33 +6,20 @@ last tab closing and another tab opening cannot both miss each other's row.
 
 import asyncio
 import logging
+from datetime import timedelta
 from uuid import UUID, uuid4
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, update
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Game, GameKind, GamePresence
 from app.db.session import Database
-from app.services.clocks import PRESENCE_WINDOW, database_now
-from app.services.games import color_of, locked_game, touch_activity
+from app.services.clocks import database_now
+from app.services.games import color_of, is_present, locked_game, touch_activity
 from app.services.notifications import GameNotifications
 
 REFRESH_SECONDS = 10
 logger = logging.getLogger(__name__)
-
-
-async def _others_live(session: AsyncSession, game: Game, user_id: UUID) -> bool:
-    count = await session.scalar(
-        select(func.count())
-        .select_from(GamePresence)
-        .where(
-            GamePresence.game_id == game.id,
-            GamePresence.user_id == user_id,
-            GamePresence.last_seen > func.clock_timestamp() - PRESENCE_WINDOW,
-        )
-    )
-    return bool(count)
 
 
 def _set_gone(game: Game, user_id: UUID, value: object) -> bool:
@@ -54,14 +41,31 @@ async def join(
                 return None
             # Coming online (no other live tab) reaches the opponent now rather than at
             # their next heartbeat, even when gone_at was already clear.
-            came_online = not await _others_live(session, game, user_id)
+            came_online = not await is_present(session, game, user_id)
+            now = await database_now(session)
+            opponent_id = (
+                game.black_user_id if user_id == game.white_user_id else game.white_user_id
+            )
+            if (
+                came_online
+                and opponent_id is not None
+                and not await is_present(session, game, opponent_id)
+            ):
+                # The grace runs only while someone waits, so keep just the part served
+                # before this player left too. Otherwise the first player back from a
+                # shared outage wins at once.
+                mine, theirs = game.black_gone_at, game.white_gone_at
+                if user_id == game.white_user_id:
+                    mine, theirs = theirs, mine
+                served = max(mine - theirs, timedelta()) if mine and theirs else timedelta()
+                _set_gone(game, opponent_id, now - served)
             connection_id = uuid4()
             session.add(
                 GamePresence(
                     connection_id=connection_id,
                     game_id=game.id,
                     user_id=user_id,
-                    last_seen=await database_now(session),
+                    last_seen=now,
                 )
             )
             changed = _set_gone(game, user_id, None) or came_online
@@ -86,7 +90,7 @@ async def leave(
             await session.execute(
                 delete(GamePresence).where(GamePresence.connection_id == connection_id)
             )
-            changed = not await _others_live(session, game, user_id) and _set_gone(
+            changed = not await is_present(session, game, user_id) and _set_gone(
                 game, user_id, await database_now(session)
             )
             if changed:

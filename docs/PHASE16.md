@@ -55,6 +55,14 @@ How they were made:
 
 `docs/images/game.png` was deleted once nothing referenced it.
 
+The whole set was retaken on 2026-12-21, after the logo, header and copy
+changed, and `home-signed-in.png` (the signed-in home page) was added. The same
+15 players played 101 rated games in bullet, blitz and rapid through the real
+API, with moves from the app's own engine, plus a few scripted games for the
+screenshots. This time two things were written in the database: account and game
+dates, spread over several weeks, and the clocks of the two timed games in play. The phone
+image is 390 x 844 at scale factor 1.
+
 ### Architecture document
 
 [`ARCHITECTURE.md`](ARCHITECTURE.md) describes the runtime components (one

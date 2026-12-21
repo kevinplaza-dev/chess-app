@@ -27,6 +27,7 @@ describe("AvatarEditor", () => {
     await user.upload(input(), file("me.gif", "image/gif"));
     expect(screen.getByRole("button", { name: "Upload" })).toBeEnabled();
     expect(screen.getByRole("img", { name: "Preview of your new avatar" })).toHaveAttribute("src", "blob:preview");
+    expect(screen.getByText("me.gif")).toBeVisible();
   });
 
   it.each([

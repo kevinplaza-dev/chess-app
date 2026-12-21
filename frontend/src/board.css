@@ -5,6 +5,8 @@
 /* Reserve room for navigation, toolbar, player strips, selection text and clocks. */
 .practice-layout { display: grid; grid-template-columns: minmax(0, clamp(240px, calc(100dvh - 340px), 640px)) minmax(240px, 1fr); gap: 40px; }
 .board-column { min-width: 0; }
+/* /games is an app page like /play: the same top space and title size. */
+.game-setup { padding-block: var(--page-top) var(--page-bottom); }
 .room-options { display: grid; grid-template-columns: repeat(2, minmax(0, 440px)); align-items: start; gap: 56px; margin-top: 24px; }
 .room-options .room-form { grid-template-columns: minmax(0, 1fr); border-top: 1px solid var(--line); padding-top: 24px; }
 .room-form { display: grid; gap: 16px; max-width: 440px; }
@@ -33,23 +35,45 @@
 .chessboard > .square:is(.selected, .checked):focus-visible { outline-offset: -9px; }
 .chessboard > .square.selected.checked:focus-visible { outline-offset: -14px; }
 .piece { width: 86%; height: 86%; z-index: 1; pointer-events: none; }
-.rank, .file { position: absolute; font-size: clamp(9px, 1vw, 12px); font-weight: 700; pointer-events: none; }
+.rank, .file { position: absolute; font-size: clamp(11px, 1vw, 12px); font-weight: 700; pointer-events: none; }
 .rank { top: 3px; left: 4px; }.file { bottom: 2px; right: 4px; }
 /* Keep the labels clear of the 5px selection and check bands. */
 .square:is(.selected, .checked) .rank { top: 6px; left: 7px; }.square:is(.selected, .checked) .file { bottom: 5px; right: 7px; }
 .square.selected.checked .rank { top: 11px; left: 12px; }.square.selected.checked .file { bottom: 10px; right: 12px; }
 .move-dot { position: absolute; width: 23%; height: 23%; border-radius: 50%; background: var(--board-dot); pointer-events: none; }
 .capture-ring { position: absolute; inset: 4%; border: 5px solid var(--board-ring); border-radius: 50%; pointer-events: none; }
-/* Forced colours drop box shadows and author backgrounds, so the rings and dots use borders and system colours. */
+/* Forced colours would drop the squares, rings and dots. The board is a picture whose own colours carry its meaning
+   and are checked at 3:1 against each other, so it keeps them, as do the small boards and samples made of the same squares. */
 @media (forced-colors: active) {
-  .square.selected { border: 4px solid Highlight; }
-  .square.checked::after { content: ""; position: absolute; inset: 0; border: 6px double CanvasText; border-radius: inherit; pointer-events: none; }
-  .move-dot { background: CanvasText; }
+  .square, .mini-square, .piece-sample > span, .material-tray, .player-disc { forced-color-adjust: none; }
 }
 .dragging { opacity: .25; }.drag-piece { position: fixed; width: 64px; height: 64px; transform: translate(-50%, -50%); z-index: 100; }
 .player-strip { display: flex; align-items: center; gap: var(--space-3); padding-block: var(--space-3); font-size: var(--text-sm); font-weight: var(--weight-strong); }
 .player-strip > span:last-child { margin-left: auto; font-size: var(--text-xs); color: var(--muted); font-weight: 400; }
-.player-disc { width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--disc-line); }.white-disc { background: var(--piece-white-fill); }.black-disc { background: var(--piece-black-fill); }
+/* Captures (game room and replay): what that player has taken from the current position, then "+N" when ahead.
+   From 480px they sit on the name line, so the mark, name and clock share one centre line; on phones they take a
+   second line under the name, which keeps its height when empty so the strip never jumps on the first capture.
+   The tray is a board square colour, white pieces on the dark square and black on the light one, so each small
+   piece keeps the contrast the board gives it in every theme and scheme. */
+.player-info { display: flex; flex-direction: column; min-width: 0; }
+.material { display: flex; align-items: center; gap: var(--space-2); min-height: 22px; overflow: hidden; white-space: nowrap; }
+@media (min-width: 480px) {
+  /* Captures that do not fit beside the name take the second line, as on phones, instead of cutting the name. */
+  .player-info { flex-flow: row wrap; align-items: center; gap: 0 var(--space-3); }
+  .player-info > :first-child { min-width: 0; }
+  .material { flex: none; min-height: 0; }
+}
+.material-tray { display: inline-flex; flex: none; gap: 2px; border-radius: var(--space-1); }
+.material-white { background: var(--board-dark); }
+.material-black { background: var(--board-light); }
+.material-group { display: inline-flex; }
+/* The artwork leaves a margin round each piece, so 22px boxes overlap by half and the pieces still stand apart. */
+.material-piece { display: block; width: 22px; height: 22px; }
+.material-piece + .material-piece { margin-left: -11px; }
+.material-piece > :is(svg, img) { display: block; width: 100%; height: 100%; }
+.material-lead { flex: none; color: var(--muted); font-size: var(--text-xs); font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; line-height: 1; }
+/* The side disc takes the small avatar's 24px box, so every board page leads its strips with the same mark size. */
+.player-disc { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--disc-line); }.white-disc { background: var(--piece-white-fill); }.black-disc { background: var(--piece-black-fill); }
 .board-selection { min-height: 32px; padding-top: var(--space-2); font-size: var(--text-xs); color: var(--muted); }
 .board-sidebar { padding-top: 44px; }.turn-status { font-size: var(--text-lg); margin: 0; }
 .board-toolbar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-3); }
@@ -57,7 +81,7 @@
 .board-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .board-actions button { min-height: var(--control-h-sm); padding: 0 var(--space-4); }
 .practice-note { border-top: 1px solid var(--line); margin-top: 24px; padding-top: 24px; }.practice-note p + p { margin-top: 12px; }
-.position-tools { margin-top: 24px; font-size: .85rem; }.position-tools summary { cursor: pointer; padding-block: 12px; }.position-tools form { display: grid; gap: 12px; }
+.position-tools { margin-top: 24px; font-size: var(--text-sm); }.position-tools summary { cursor: pointer; padding-block: 12px; }.position-tools form { display: grid; gap: 12px; }
 .position-tools .field { min-height: 96px; }
 .board-loading { aspect-ratio: 1; background: var(--subtle); display: grid; place-items: center; }
 .promotion-dialog { margin: auto; max-width: min(440px, calc(100% - 32px)); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-5); background: var(--surface); color: var(--text); }
@@ -77,7 +101,6 @@
 .board-sidebar .actions-reason { font-size: var(--text-xs); line-height: var(--leading-ui); }
 .presence-line, .forfeit-timer { color: var(--muted); }
 .forfeit-timer { font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; }
-.watch-result { color: var(--muted); font-size: var(--text-sm); margin-top: 2px; }
 .watch-page .practice-heading h1 { overflow-wrap: anywhere; min-width: 0; }
 .game-chat, .spectator-panel { display: grid; gap: var(--space-2); min-width: 0; }
 .chat-log { max-height: 30dvh; min-height: 48px; overflow-y: auto; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); font-size: var(--text-sm); line-height: var(--leading-ui); overflow-wrap: anywhere; scrollbar-color: var(--field-line) var(--surface); }
@@ -98,10 +121,26 @@
 /* Phones: tighter spacing around the board keeps both clocks inside a 375x667 CSS viewport during play
    (with 5px to spare; mobile browser bars make the visible area shorter, so a real phone may still scroll). */
 @media (max-width: 479px) {
+  .material { min-height: 20px; }
+  /* Two lines (name, then captures): the mark and the replay result sit level with the name line; a clock box stays centred. */
+  .player-strip:has(> .player-info) { align-items: flex-start; }
+  .player-strip:has(> .player-info) > :first-child { margin-top: -2px; }
+  .player-strip:has(> .player-info) > :is(.game-clock, .turn-cue) { align-self: center; }
+  .material-piece { width: 20px; height: 20px; }
+  .material-piece + .material-piece { margin-left: -10px; }
   .practice-heading { margin-bottom: 8px; }
   .board-toolbar { margin-bottom: 4px; }
   .player-strip { padding-block: 8px; }
   .board-selection { min-height: 24px; padding-top: 4px; }
+}
+/* Portrait tablets stack the board pages like phones (see game.css), with tablet spacing. */
+@media (min-width: 768px) and (max-width: 1099px) and (orientation: portrait) {
+  .practice-layout { display: block; }
+  .board-toolbar { position: sticky; top: 0; z-index: 5; background: var(--page); padding-block: var(--space-2); }
+}
+/* Where the toolbar sticks, a focused square scrolled into view stops below it (WCAG 2.4.11). */
+@media (max-width: 1099px) and (orientation: portrait), (max-width: 767px) {
+  html:has(.board-toolbar) { scroll-padding-top: calc(var(--space-2) * 2 + 2.5rem); }
 }
 @media (max-width: 767px) {
   .room-options { grid-template-columns: minmax(0, 440px); gap: 32px; }

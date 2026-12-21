@@ -1,15 +1,14 @@
 /* /practice only. Shared board-page layout lives in board.css; these rules are scoped to .practice-board.
-   The frame matches the game room (game.css): a small title row, the status as the large line, a board sized
-   to the window beside a rail that fills the page width, 52px player strips and a boxed cue on the side to move. */
+   The frame matches the game room (game.css): a title row, then the board sized to the window beside a rail that
+   fills the page width, with the turn status heading the rail; 52px player strips and a boxed cue on the side to move. */
 .practice-board {
-  /* Above and below the board: header, title, status, both player strips and the selection line. */
-  --board-size: clamp(240px, calc(100dvh - 316px), 680px);
+  /* Above and below the board: header, title row, both player strips and the selection line (as in the game room). */
+  --board-size: clamp(240px, calc(100dvh - 274px), 720px);
 }
-.practice-board .practice-layout { grid-template-columns: minmax(0, var(--board-size)) minmax(280px, 1fr); gap: var(--space-7); }
 
-.practice-board .practice-heading { align-items: baseline; margin-bottom: var(--space-2); }
+.practice-board .practice-heading { align-items: baseline; margin-bottom: var(--space-3); }
 .practice-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); min-width: 0; }
-.practice-board .practice-heading h1 { font-size: var(--text-lg); line-height: var(--leading-snug); }
+.practice-board .practice-heading h1 { font-size: var(--text-xl); line-height: var(--leading-snug); }
 .practice-board .practice-label { font-size: var(--text-sm); }
 .practice-board .board-toolbar { margin-bottom: var(--space-2); }
 .practice-board .turn-status { font-size: var(--text-xl); letter-spacing: var(--tracking-title); line-height: var(--leading-snug); }
@@ -41,9 +40,29 @@
 .practice-board .practice-note p + p { margin-top: 0; }
 .practice-board .practice-note a { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
 
-@media (max-width: 1099px) { .practice-board .practice-layout { gap: var(--space-6); } }
+/* Two columns on desktops and landscape tablets, as in the game room; portrait tablets stack like phones. */
+@media (min-width: 1100px), (min-width: 768px) and (orientation: landscape) {
+  .practice-board {
+    display: grid; grid-template-columns: minmax(0, var(--board-size)) minmax(280px, 1fr); column-gap: var(--space-7);
+    grid-template-areas: "head head" "board status" "board side"; grid-template-rows: auto auto 1fr;
+  }
+  .practice-board > .practice-heading { grid-area: head; }
+  .practice-board > .practice-layout { display: contents; }
+  .practice-board .board-column { grid-area: board; }
+  .practice-board > .board-toolbar { grid-area: status; min-height: 52px; margin: 0; }
+  .practice-board .board-sidebar { grid-area: side; padding-top: 0; }
+}
+@media (min-width: 768px) and (max-width: 1099px) and (orientation: landscape) { .practice-board { column-gap: var(--space-6); } }
+/* Stacked: the status sits right under the title, a size smaller than it. */
+@media (max-width: 767px), (max-width: 1099px) and (orientation: portrait) {
+  .practice-board .turn-status { font-size: var(--text-lg); }
+}
+/* Portrait tablets: room is left for the action row (Undo, Flip, Reset), so 768x1024 shows it without scrolling. */
+@media (min-width: 768px) and (max-width: 1099px) and (orientation: portrait) {
+  .practice-board :is(.board-column, .board-sidebar) { max-width: max(240px, calc(100dvh - 424px)); }
+  .practice-board .board-sidebar { padding-top: var(--space-4); }
+}
 @media (max-width: 767px) {
-  .practice-board .practice-layout { display: block; }
   .practice-board .board-sidebar { padding-top: var(--space-4); gap: var(--space-5); }
   .practice-board .move-table { max-height: 9.5rem; }
 }

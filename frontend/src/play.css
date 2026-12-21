@@ -1,0 +1,105 @@
+/* Rated play (/play) and the unrated setup (/games). Tokens only; the page frame lives in leaderboard.css. */
+/* The picker and the search card fill the page width, like the header and the other pages. */
+.matchmaking-page .matchmaking-panel { max-width: none; gap: var(--space-5); }
+.matchmaking-page .matchmaking-intro { margin-bottom: var(--space-6); }
+
+/* Time control: one radio group, a row per speed. Desktop rows read label | tile | tile so the clocks line up. */
+.play-form { display: grid; gap: var(--space-5); width: 100%; }
+.tc-picker { display: grid; min-width: 0; }
+.tc-legend { padding: 0; font-size: var(--text-sm); font-weight: var(--weight-strong); }
+.tc-hint { margin: var(--space-1) 0 var(--space-3); color: var(--muted); font-size: var(--text-xs); line-height: var(--leading-ui); }
+.tc-speed { display: grid; grid-template-columns: 9rem repeat(2, minmax(0, 1fr)); align-items: center; gap: var(--space-2) var(--space-3);
+  padding-block: var(--space-3); border-top: 1px solid var(--line); }
+.tc-speed:last-of-type { border-bottom: 1px solid var(--line); }
+.tc-options { display: contents; }
+.tc-speed-label { display: grid; gap: 2px; min-width: 0; }
+.tc-speed-name { display: inline-flex; align-items: center; gap: var(--space-2); font-weight: var(--weight-strong); }
+.tc-speed-name svg { color: var(--muted); }
+.tc-rating { display: grid; gap: 0; padding-left: 28px; font-variant-numeric: tabular-nums; line-height: var(--leading-ui); }
+.tc-rating-games { white-space: nowrap; }
+.tc-rating-value { font-size: var(--text-sm); font-weight: var(--weight-strong); }
+.tc-rating-games, .tc-rating-none { color: var(--muted); font-size: var(--text-xs); }
+
+/* Each choice reads as a radio option, mark first, on the page ground: not a card with a price-style number. */
+.tc-tile { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "mark clock" "mark detail";
+  align-self: stretch; align-content: center; align-items: center; gap: 0 var(--space-3); min-height: 56px; padding: var(--space-2) var(--space-4) var(--space-2) var(--space-3); border: 1px solid var(--field-line);
+  border-radius: var(--radius); background: transparent; cursor: pointer;
+  transition: border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease; }
+/* The input covers the tile, so a tap anywhere picks it; it stays a real radio for keys and screen readers. */
+.tc-tile input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+.tc-clock { grid-area: clock; font-size: var(--text-md); font-weight: var(--weight-strong); line-height: var(--leading-snug); font-variant-numeric: tabular-nums; }
+.tc-detail { grid-area: detail; color: var(--muted); font-size: var(--text-xs); line-height: var(--leading-ui); }
+.tc-detail > span { white-space: nowrap; }
+/* A drawn radio: an empty ring, filled with a dot when picked. Shape, not colour alone, marks the choice. */
+.tc-mark { grid-area: mark; align-self: center; width: 20px; height: 20px; border: 2px solid var(--field-line); border-radius: 50%; background: var(--surface); }
+/* No hover while the group is locked for a join: a lit tile would suggest it can still be picked. */
+.tc-picker:not(:disabled) .tc-tile:hover { border-color: var(--muted); background: var(--subtle); }
+.tc-tile:has(input:checked) { border-color: var(--accent); background: var(--subtle); box-shadow: inset 0 0 0 1px var(--accent); }
+.tc-tile:has(input:checked) .tc-mark { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 3px var(--surface); }
+.tc-tile:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 3px; }
+.tc-picker:disabled .tc-tile { opacity: .64; cursor: wait; }
+
+.play-submit { display: grid; justify-items: start; gap: var(--space-3); }
+.play-submit .button-primary { min-width: 14rem; }
+.play-stake { max-width: 60ch; color: var(--muted); font-size: var(--text-sm); line-height: var(--leading-ui); }
+.play-stake strong { color: var(--text); font-weight: var(--weight-strong); }
+
+/* Searching: what is being searched for, the rating at stake, the time so far, a slow pulse and Cancel. */
+/* The card takes the picker's place at the picker's width, so the column doesn't jump on Find opponent. */
+.search-card { display: grid; justify-items: start; gap: var(--space-5); width: 100%; padding: var(--space-5);
+  border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
+.search-head { display: grid; gap: var(--space-2); }
+.matchmaking-page .search-head h2 { display: flex; align-items: center; gap: var(--space-3); font-size: var(--text-lg); line-height: var(--leading-snug); }
+.search-pulse { position: relative; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+/* The ring only moves with effects on and no reduced-motion request (as the low-time clock in game.css);
+   otherwise the dot stays still. */
+.search-pulse::after { content: ""; position: absolute; inset: -5px; border: 2px solid var(--accent); border-radius: 50%; opacity: 0; }
+@keyframes search-pulse { 0% { transform: scale(.4); opacity: .7; } 100% { transform: scale(1.3); opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-effects="on"] .search-pulse::after { animation: search-pulse 2.4s cubic-bezier(.16, 1, .3, 1) infinite; }
+}
+.search-game { display: flex; align-items: center; gap: var(--space-2); font-variant-numeric: tabular-nums; }
+.search-game svg { flex: none; color: var(--muted); }
+.search-game strong { font-weight: var(--weight-strong); }
+.matchmaking-page .search-head > p { margin-top: 0; }
+.search-detail, .matchmaking-page .search-head .search-note { color: var(--muted); }
+.search-note { font-size: var(--text-sm); }
+.matchmaking-page .search-head .search-long { margin-top: var(--space-1); color: var(--text); font-size: var(--text-sm); line-height: var(--leading-ui); max-width: 52ch; }
+.search-facts { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-7); width: 100%; padding-top: var(--space-4); border-top: 1px solid var(--line); }
+.search-facts dt { color: var(--muted); font-size: var(--text-xs); }
+.search-facts dd { font-size: var(--text-lg); font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; }
+
+/* From 1024px the page is two columns that fill the content width on purpose: what rated play is (title, intro,
+   the unrated alternative) on the left, the choice and the search on the right, out to the page's right edge
+   like the header. */
+@media (min-width: 1024px) {
+  .matchmaking-page { display: grid; grid-template-columns: minmax(15rem, 20rem) minmax(0, 1fr); grid-template-rows: auto auto 1fr;
+    column-gap: clamp(var(--space-7), 6vw, var(--space-9)); align-items: start; }
+  .matchmaking-page > h1, .matchmaking-page > .matchmaking-intro, .matchmaking-page > .play-crosslink { grid-column: 1; }
+  .matchmaking-page > .matchmaking-panel { grid-column: 2; grid-row: 1 / -1; }
+  .matchmaking-page .matchmaking-panel { max-width: none; padding-top: var(--space-2); }
+  .matchmaking-page .play-crosslink { margin-top: 0; }
+}
+
+/* The other kind of game, one line, after the main task. */
+.play-crosslink { max-width: 40rem; margin-top: var(--space-7); padding-top: var(--space-4); border-top: 1px solid var(--line);
+  color: var(--muted); font-size: var(--text-sm); line-height: var(--leading-body); }
+.play-crosslink strong { color: var(--text); font-weight: var(--weight-strong); }
+.play-crosslink .text-link, .setup-intro .text-link { color: var(--text); }
+.setup-intro { max-width: 60ch; margin-top: var(--space-2); color: var(--muted); line-height: var(--leading-body); }
+
+@media (max-width: 599px) {
+  .tc-speed { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tc-speed-label { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+  .tc-rating { display: inline-flex; align-items: baseline; gap: var(--space-2); padding-left: 0; }
+  .play-submit, .play-submit .button-primary { width: 100%; }
+  .search-card { padding: var(--space-4); }
+  .search-facts { gap: var(--space-3) var(--space-6); }
+}
+.search-none { color: var(--muted); font-size: var(--text-md); font-weight: var(--weight-regular); }
+
+/* High contrast drops the fills, so the picked clock keeps its dot as a border. */
+@media (forced-colors: active) {
+  .tc-tile:has(input:checked) { border-color: Highlight; }
+  .tc-tile:has(input:checked) .tc-mark { border: 6px solid Highlight; }
+}

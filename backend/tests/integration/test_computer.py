@@ -1,4 +1,5 @@
 import asyncio
+import time
 from dataclasses import replace
 from multiprocessing import active_children
 from threading import Event
@@ -133,6 +134,16 @@ def test_real_search_plays_legal_moves_and_reconnects(
     with connect(auth_client, game_id, token) as ws:
         restored = state(ws, version + 2)
         assert restored["moves"] == final["moves"] and restored["position"] == final["position"]
+
+
+@pytest.mark.parametrize("auth_client", ["production"], indirect=True)
+def test_deployed_api_starts_the_worker_before_any_game(auth_client: TestClient) -> None:
+    computer = auth_client.app.state.computer_player
+    deadline = time.monotonic() + 10
+    while computer._pool is None or not computer._pool._processes:
+        assert time.monotonic() < deadline
+        time.sleep(0.05)
+    assert execute("SELECT count(*) FROM games") == [(0,)]
 
 
 def test_multiplayer_socket_responds_during_real_hard_search(

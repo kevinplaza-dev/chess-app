@@ -58,7 +58,7 @@ untimed `TimeControl` value.
 ## PGN support and boundaries
 
 The parser validates every main-line SAN move through our custom engine.
-An invalid move reports its ply and token. Input accepts move numbers with or
+An invalid move reports its move number, side and text. Input accepts move numbers with or
 without following spaces, zero-spelled castling, omitted check/mate suffixes,
 and promotions without `=`. A supplied check or mate suffix must be correct;
 ambiguous moves and incorrect captures remain errors. Output uses canonical SAN.
@@ -68,9 +68,12 @@ comments, percent escape lines, numeric annotation glyphs, and nested
 variations are accepted. Only the main line and headers are saved. Comments,
 annotation glyphs and variations are discarded, as the import form explains.
 This is a game replay feature, not a lossless analysis-tree editor.
+A paste with no headers, moves or result (for example only a comment) is
+rejected. Tag values may not contain tabs.
 
 Custom starts use FEN/SetUp tags, including Black to move and non-one move
-numbers. Exports supply the seven standard roster headers and SetUp/FEN when
+numbers. Lichess's `[Variant "From Position"]` tag is accepted as standard chess.
+Exports supply the seven standard roster headers and SetUp/FEN when
 needed. Header and movetext results must agree; a stated final result cannot
 contradict an automatic engine ending. `*` represents an unknown/unfinished
 result. Results such as resignation or agreement need not be a board checkmate.

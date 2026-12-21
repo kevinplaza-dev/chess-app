@@ -18,7 +18,61 @@ const game: Replay = {
 const control = (name: string) => within(screen.getByRole("group", { name: "Replay controls" })).getByRole("button", { name });
 const position = () => screen.getByRole("status");
 
+const capture: Replay = {
+  ...game, result: "*", termination: null, pgn: "1. e4 d5 2. exd5 *\n",
+  moves: [
+    { uci: "e2e4", san: "e4", fen_after: "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1" },
+    { uci: "d7d5", san: "d5", fen_after: "rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq d6 0 2" },
+    { uci: "e4d5", san: "exd5", fen_after: "rnbqkbnr/ppp1pppp/8/3P4/8/8/PPPP1PPP/RNBQKBNR b KQkq - 0 2" },
+  ],
+};
+
 describe("ReplayBoard", () => {
+  it("shows what each side has taken at the shown position, as in the game room", () => {
+    render(<ReplayBoard game={capture} />);
+    expect(screen.queryByText(/^Captured/)).not.toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole("region", { name: "Game replay" }), { key: "End" });
+    expect(screen.getByText("Captured 1 pawn. Up 1")).toBeInTheDocument();
+    expect(document.querySelectorAll(".material-tray")).toHaveLength(1);
+    expect(document.querySelector(".material-tray")).toHaveClass("material-black");
+  });
+
+  it("counts captures from a set-up start, not the standard one", () => {
+    // White began a rook down (odds); Black's d-pawn takes on e4.
+    const setUp = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/1NBQKBNR w Kkq - 0 1";
+    render(<ReplayBoard game={{ ...game, initial_fen: setUp, result: "*", termination: null, pgn: "*", moves: [
+      { uci: "e2e4", san: "e4", fen_after: "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/1NBQKBNR b Kkq e3 0 1" },
+      { uci: "d7d5", san: "d5", fen_after: "rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/1NBQKBNR w Kkq d6 0 2" },
+      { uci: "b1c3", san: "Nc3", fen_after: "rnbqkbnr/ppp1pppp/8/3p4/4P3/2N5/PPPP1PPP/2BQKBNR b Kkq - 1 2" },
+      { uci: "d5e4", san: "dxe4", fen_after: "rnbqkbnr/ppp1pppp/8/8/4p3/2N5/PPPP1PPP/2BQKBNR w Kkq - 0 3" },
+    ] }} />);
+    fireEvent.keyDown(screen.getByRole("region", { name: "Game replay" }), { key: "End" });
+    // Black took a pawn and is up 6: the pawn plus the rook White began without.
+    expect(screen.getByText("Captured 1 pawn. Up 6")).toBeInTheDocument();
+    expect(screen.getAllByText(/^Captured/)).toHaveLength(1);
+  });
+
+  it("keeps each side's captures on its own strip when the board is flipped", async () => {
+    render(<ReplayBoard game={capture} />);
+    fireEvent.keyDown(screen.getByRole("region", { name: "Game replay" }), { key: "End" });
+    const strips = () => [...document.querySelectorAll(".player-strip")];
+    expect(strips()[1]).toHaveTextContent("Ada");
+    expect(strips()[1]).toHaveTextContent("Captured 1 pawn. Up 1");
+    await userEvent.click(screen.getByRole("button", { name: "Flip board" }));
+    expect(strips()[0]).toHaveTextContent("Ada");
+    expect(strips()[0]).toHaveTextContent("Captured 1 pawn. Up 1");
+    expect(strips()[1]).toHaveTextContent("Grace");
+    expect(strips()[1]).not.toHaveTextContent("Captured");
+  });
+
+  it("shows each side's result as a word, the winner's in the text ink", () => {
+    render(<ReplayBoard game={game} />);
+    const scores = () => [...document.querySelectorAll(".replay-score")].map(score => score.textContent);
+    expect(scores()).toEqual(["Lost", "Won"]);
+    expect(document.querySelectorAll(".replay-score")[1]).toHaveClass("won");
+    for (const score of document.querySelectorAll(".replay-score")) expect(score).toHaveAttribute("aria-hidden", "true");
+  });
+
   it("summarises the result with the termination and focuses the heading", () => {
     render(<ReplayBoard game={game} />);
     const heading = screen.getByRole("heading", { level: 1 });
@@ -52,9 +106,9 @@ describe("ReplayBoard", () => {
     fireEvent.keyDown(replay, { key: "ArrowLeft" });
     expect(position()).toHaveTextContent("Starting position");
     fireEvent.keyDown(replay, { key: "End" });
-    expect(position()).toHaveTextContent("Ply 3 of 3 · Nf3");
+    expect(position()).toHaveTextContent("After 2. Nf3 · final position");
     fireEvent.keyDown(replay, { key: "ArrowRight" });
-    expect(position()).toHaveTextContent("Ply 3 of 3 · Nf3");
+    expect(position()).toHaveTextContent("After 2. Nf3 · final position");
     fireEvent.keyDown(replay, { key: "Home" });
     expect(position()).toHaveTextContent("Starting position");
     fireEvent.keyDown(replay, { key: "PageDown" });
@@ -91,10 +145,10 @@ describe("ReplayBoard", () => {
   it("flips the board and the player strips", async () => {
     render(<ReplayBoard game={game} />);
     const strips = () => [...document.querySelectorAll(".player-strip")].map(strip => strip.textContent);
-    // Name, Elo, then the side's points from the result (1-0).
-    expect(strips()).toEqual(["Grace14500", "Ada15001"]);
+    // Name, Elo, then the side's result (1-0).
+    expect(strips()).toEqual(["Grace1450Lost", "Ada1500Won"]);
     await userEvent.click(screen.getByRole("button", { name: "Flip board" }));
-    expect(strips()).toEqual(["Ada15001", "Grace14500"]);
+    expect(strips()).toEqual(["Ada1500Won", "Grace1450Lost"]);
     expect(screen.getByRole("group", { name: "Chessboard" }).firstElementChild).toHaveAttribute("data-square", "h1");
   });
 
@@ -125,10 +179,28 @@ describe("ReplayBoard", () => {
 });
 
 describe("ReplayBoard results", () => {
-  it("names a draw and gives each side half a point", () => {
+  it.each([
+    ["1-0", "abandoned", "White wins. Black left the game"],
+    ["1/2-1/2", "abandoned", "Draw. A player left the game"],
+    ["1/2-1/2", "fifty_move", "Draw by the fifty-move rule"],
+    ["0-1", "timeout", "Black wins on time"],
+    ["1-0", null, "White wins"],
+    ["*", null, "Unfinished"],
+  ] as const)("words %s by %s as the game room does", (result, termination, text) => {
+    render(<ReplayBoard game={{ ...game, result, termination }} />);
+    expect(screen.getByText(text)).toHaveClass("replay-outcome");
+  });
+
+  it("lists game details in PGN order: the Seven Tag Roster, then the other tags", () => {
+    render(<ReplayBoard game={{ ...game, headers: { ECO: "C41", Date: "1858.??.??", Site: "Paris", Black: "Duke", Event: "Opera", Round: "?", White: "Morphy", Result: "1-0" } }} />);
+    expect([...document.querySelectorAll(".replay-details dt")].map(term => term.textContent))
+      .toEqual(["Event", "Site", "Date", "Round", "White", "Black", "Result", "ECO"]);
+  });
+
+  it("names a draw and marks both sides Draw", () => {
     render(<ReplayBoard game={{ ...game, result: "1/2-1/2", termination: "agreement" }} />);
     expect(screen.getByText("Draw by agreement")).toHaveClass("replay-outcome");
-    expect([...document.querySelectorAll(".replay-score")].map(score => score.textContent)).toEqual(["½", "½"]);
+    expect([...document.querySelectorAll(".replay-score")].map(score => score.textContent)).toEqual(["Draw", "Draw"]);
     expect(document.querySelector(".replay-score.won")).toBeNull();
   });
 

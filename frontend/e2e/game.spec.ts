@@ -36,16 +36,32 @@ test("timed room between two accounts", async ({ players }) => {
     expect(Boolean(bounds && bounds.y >= 0 && bounds.y + bounds.height <= height),
       `Board and both player strips must fit ${width}x${height}: ${JSON.stringify(bounds)}`).toBe(true);
   }
-  for (const [width, height] of [[1280, 720], [390, 844], [320, 720]] as const) {
+  // Portrait tablets stack: the board takes the page width instead of sharing it with the sidebar, giving up
+  // only what it takes to keep the action row (Offer draw, Resign) in view under both strips at 768x1024.
+  for (const [width, height, share] of [[768, 1024, 0.85], [820, 1180, 0.95], [1024, 1366, 0.95]] as const) {
+    await white.setViewportSize({ width, height });
+    await white.evaluate(() => window.scrollTo(0, 0));
+    const page = await white.locator(".game-room").boundingBox();
+    const board = await white.locator(".chessboard").boundingBox();
+    const column = await white.locator(".board-column").boundingBox();
+    const actions = await white.getByRole("group", { name: "Game actions" }).boundingBox();
+    expect(board && page && board.width >= page.width * share,
+      `Board should fill the page width at ${width}x${height}: ${JSON.stringify({ board, page })}`).toBe(true);
+    expect(Boolean(column && column.y >= 0 && column.y + column.height <= height),
+      `Board and both player strips must fit ${width}x${height}: ${JSON.stringify(column)}`).toBe(true);
+    expect(Boolean(actions && actions.y + actions.height <= height),
+      `Game actions must be in view at ${width}x${height}: ${JSON.stringify(actions)}`).toBe(true);
+  }
+  for (const [width, height] of [[1280, 720], [390, 844], [320, 720], [768, 1024]] as const) {
     await white.setViewportSize({ width, height });
     await expectNoHorizontalOverflow(white, `overflow at ${width}x${height}`);
   }
 });
 
-/** Opens `room` signed out, follows "Sign in to play" and signs in through the form. */
+/** Opens `room` signed out, follows the page's Sign in link and signs in through the form. */
 async function signInFromRoom(page: Page, room: string, email: string, password: string) {
   await page.goto(room);
-  await page.getByRole("link", { name: "Sign in to play" }).click();
+  await page.getByRole("main").getByRole("link", { name: "Sign in" }).click();
   await heading(page, "Sign in").waitFor();
   await page.getByLabel("Email address").fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
@@ -72,7 +88,7 @@ test("registering from a room link returns to that room", async ({ players, newC
   const room = await createRoom(host.page, invited.account.username);
   const page = await (await newContext({ role: "newcomer" })).newPage();
   await page.goto(room);
-  await page.getByRole("link", { name: "Sign in to play" }).click();
+  await page.getByRole("main").getByRole("link", { name: "Sign in" }).click();
   await page.getByRole("main").getByRole("link", { name: "Create account" }).click();
   await heading(page, "Create account").waitFor();
   const username = `new_${randomBytes(6).toString("hex")}`;
@@ -82,8 +98,8 @@ test("registering from a room link returns to that room", async ({ players, newC
   await button(page, "Create account").click();
   await page.waitForURL(room);
   expect(new URL(page.url()).origin).toBe(base);
-  await text(page, "Unavailable").waitFor();
-  await expect(page.getByRole("alert")).toBeVisible();
+  await heading(page, "Game not found").waitFor();
+  await expect(page.getByRole("main").getByRole("link", { name: "New game" })).toBeVisible();
 });
 
 // FIRST_MOVE_WINDOW is a fixed 30 s with no test hook, so this waits it out: White never moves,
@@ -93,9 +109,9 @@ test("an invitee signing in after the first-move window sees the aborted room", 
   const { host } = await players({ host: "host" });
   const invitee = await register(request, base, "late");
   const room = await createRoom(host.page, invitee.username);
-  await host.page.getByRole("heading", { name: "Game aborted: no first move in time" }).waitFor({ timeout: 45_000 });
+  await host.page.getByRole("heading", { name: "Game aborted. No result, no rating change" }).waitFor({ timeout: 45_000 });
   const page = await (await newContext({ role: "invitee" })).newPage();
   await signInFromRoom(page, room, invitee.email, invitee.password);
-  await page.getByRole("heading", { name: "Game aborted: no first move in time" }).waitFor();
+  await page.getByRole("heading", { name: "Game aborted. No result, no rating change" }).waitFor();
   await expect(button(page, "Resign")).toHaveCount(0);
 });
