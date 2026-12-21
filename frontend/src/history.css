@@ -93,6 +93,8 @@
 .replay .board-column { display: flex; flex-direction: column; align-self: start; }
 .replay .player-strip { min-height: 52px; padding-block: var(--space-1); }
 .replay .player-strip > .player-disc { flex: none; margin-left: 0; }
+/* A game without a result has no score after the name; the name keeps its place and ink all the same. */
+.replay .player-strip > .player-info { margin-left: 0; color: inherit; font-size: inherit; font-weight: inherit; }
 .replay-player { display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; }
 .replay-player .player-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .replay-player .player-rating { flex: none; max-width: 12ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
