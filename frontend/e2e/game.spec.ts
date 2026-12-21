@@ -36,7 +36,20 @@ test("timed room between two accounts", async ({ players }) => {
     expect(Boolean(bounds && bounds.y >= 0 && bounds.y + bounds.height <= height),
       `Board and both player strips must fit ${width}x${height}: ${JSON.stringify(bounds)}`).toBe(true);
   }
-  for (const [width, height] of [[1280, 720], [390, 844], [320, 720]] as const) {
+  // Portrait tablets stack: the board takes (nearly) the page width instead of sharing it with the sidebar,
+  // and still fits with both player strips and the selection line.
+  for (const [width, height] of [[768, 1024], [820, 1180], [1024, 1366]] as const) {
+    await white.setViewportSize({ width, height });
+    await white.evaluate(() => window.scrollTo(0, 0));
+    const page = await white.locator(".game-room").boundingBox();
+    const board = await white.locator(".chessboard").boundingBox();
+    const column = await white.locator(".board-column").boundingBox();
+    expect(board && page && board.width >= page.width * 0.95,
+      `Board should fill the page width at ${width}x${height}: ${JSON.stringify({ board, page })}`).toBe(true);
+    expect(Boolean(column && column.y >= 0 && column.y + column.height <= height),
+      `Board and both player strips must fit ${width}x${height}: ${JSON.stringify(column)}`).toBe(true);
+  }
+  for (const [width, height] of [[1280, 720], [390, 844], [320, 720], [768, 1024]] as const) {
     await white.setViewportSize({ width, height });
     await expectNoHorizontalOverflow(white, `overflow at ${width}x${height}`);
   }

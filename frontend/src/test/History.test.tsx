@@ -118,7 +118,8 @@ it("replays exact positions forward, backward, by move and keyboard", async () =
   expect(screen.getByRole("button", { name: "e2, White pawn" })).toBeVisible();
   await userEvent.click(screen.getByRole("button", { name: "Next move" }));
   expect(screen.getByRole("button", { name: "e4, White pawn" })).toBeVisible();
-  expect(screen.getByRole("status")).toHaveTextContent("Ply 1 of 2 · e4");
+  expect(screen.getByRole("status")).toHaveTextContent("After 1. e4");
+  expect(screen.getByRole("status")).not.toHaveTextContent("final position");
   await userEvent.click(screen.getByRole("button", { name: "Go to move 1... e5" }));
   expect(screen.getByRole("button", { name: "e5, Black pawn" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Next move" })).toBeDisabled();
@@ -126,7 +127,7 @@ it("replays exact positions forward, backward, by move and keyboard", async () =
   expect(screen.getByRole("status")).toHaveTextContent("Starting position");
   await userEvent.click(screen.getByRole("button", { name: "Last position" }));
   await userEvent.click(screen.getByRole("button", { name: "Back one move" }));
-  expect(screen.getByRole("status")).toHaveTextContent("Ply 1 of 2");
+  expect(screen.getByRole("status")).toHaveTextContent("After 1. e4");
   expect(screen.queryByText("Select a piece to see its legal moves.")).not.toBeInTheDocument();
   const calls = authorized.mock.calls.length;
   await userEvent.click(screen.getByRole("button", { name: "e4, White pawn" }));
@@ -218,17 +219,20 @@ it("gates history behind authentication", () => {
 // History list
 
 it("describes rated online games with their rating change", async () => {
-  authorized.mockResolvedValueOnce({ items: [row, { ...row, id: otherId, status: "aborted", result: "*", rated: false, time_control: null, ply_count: 0, rating_before: null, rating_after: null }], page: 1, has_more: false });
+  authorized.mockResolvedValueOnce({ items: [row, { ...row, id: otherId, status: "aborted", result: "*", rated: false, time_control: null, ply_count: 0, rating_before: null, rating_after: null },
+    { ...row, id: "55555555-5555-4555-8555-555555555555", ply_count: 41 }], page: 1, has_more: false });
   page("/history");
   const table = await screen.findByRole("table", { name: "Your game history, page 1" });
-  const [, first, second] = within(table).getAllByRole("row");
+  const [, first, second, third] = within(table).getAllByRole("row");
   if (!first || !second) throw new Error("Missing rows");
   expect(first).toHaveTextContent("White wins");
   expect(first).toHaveTextContent("Rated · 3+2");
-  expect(first).toHaveTextContent("1 ply · Your rating 1200 → 1216");
+  expect(first).toHaveTextContent("1 move · Your rating 1200 → 1216");
   expect(second).toHaveTextContent("Aborted");
   expect(second).toHaveTextContent("Unrated · No clock");
-  expect(second).toHaveTextContent("0 plies");
+  expect(second).toHaveTextContent("No moves");
+  // 41 single turns are 21 moves: the last move is White's alone.
+  expect(third).toHaveTextContent("21 moves");
   expect(second).not.toHaveTextContent("Your rating");
   expect(within(table).getAllByRole("columnheader").map(cell => cell.textContent)).toEqual(["Players", "Result", "Details", "Date", "Replay"]);
 });

@@ -1,12 +1,12 @@
 /* Online game and watch rooms. Scoped to .game-room so /practice keeps its own layout. */
 .game-room {
   /* The board takes the viewport height left after the header, the title row, both player strips and the selection line. */
-  --board-size: clamp(240px, calc(100dvh - 268px), 720px);
+  --board-size: clamp(240px, calc(100dvh - 274px), 720px);
 }
 /* Title row: who is playing, the game type, then the connection. */
 .game-room .practice-heading { align-items: baseline; margin-bottom: var(--space-3); }
 .game-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); min-width: 0; }
-.game-room .practice-heading h1 { font-size: var(--text-lg); line-height: var(--leading-snug); overflow-wrap: anywhere; min-width: 0; }
+.game-room .practice-heading h1 { font-size: var(--text-xl); line-height: var(--leading-snug); overflow-wrap: anywhere; min-width: 0; }
 .game-meta { color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .connection { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--muted); font-size: var(--text-xs); white-space: nowrap; }
 .connection::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
@@ -20,21 +20,10 @@
 .game-room .board-column { display: flex; flex-direction: column; align-self: start; }
 .game-room .board-column > .board-selection { order: 2; min-height: 28px; padding-top: var(--space-1); }
 .game-room .board-column > .keyboard-help { order: 3; }
-.game-room .player-strip { min-height: 52px; padding-block: 6px; }
+.game-room .player-strip { min-height: 52px; padding-block: var(--space-1); }
 .game-room .game-player { flex-wrap: nowrap; min-width: 0; }
 .game-room .game-player > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .game-room .game-player .player-rating, .game-room .game-player .computer-level { flex: none; }
-
-/* Name line, then what that player has taken from the current position: small pieces in the active set, "+N" when ahead.
-   The line keeps its height when empty so the strip never jumps on the first capture. */
-.game-room .player-info { display: flex; flex-direction: column; min-width: 0; }
-.game-room .material { display: flex; align-items: center; gap: var(--space-1); min-height: 18px; overflow: hidden; white-space: nowrap; }
-.material-group { display: inline-flex; flex: none; }
-.material-piece { display: block; width: 18px; height: 18px; }
-.material-piece + .material-piece { margin-left: -10px; }
-/* A hairline in the text colour keeps dark pieces visible on dark pages and light ones on light pages. */
-.material-piece > :is(svg, img) { display: block; filter: drop-shadow(0 0 .6px var(--text)); }
-.material-lead { flex: none; margin-left: 2px; color: var(--muted); font-size: var(--text-xs); font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; line-height: 1; }
 
 /* Clocks: a boxed readout; the running one is filled. Untimed games show the same box on the side to move. */
 .game-room .player-strip > :is(.game-clock, .turn-cue) {
@@ -109,9 +98,10 @@
 .game-footnotes { display: grid; gap: var(--space-1); text-wrap: pretty; }
 .game-room .board-sidebar .game-footnotes p { font-size: var(--text-xs); line-height: var(--leading-ui); color: var(--muted); }
 
-/* Desktop: the title row spans the page; the board sits left and the turn status heads the sidebar,
-   level with the opponent's strip, so the sidebar fills the rest of the page width. */
-@media (min-width: 768px) {
+/* Two columns on desktops and landscape tablets: the title row spans the page; the board sits left and the turn
+   status heads the sidebar, level with the opponent's strip, so the sidebar fills the rest of the page width.
+   Portrait tablets stack instead (below), where a side column would squeeze the board to about half the width. */
+@media (min-width: 1100px), (min-width: 768px) and (orientation: landscape) {
   .game-room {
     display: grid; grid-template-columns: minmax(0, var(--board-size)) minmax(300px, 1fr); column-gap: var(--space-7);
     grid-template-areas: "head head" "error error" "board status" "board side"; grid-template-rows: auto auto auto 1fr;
@@ -127,14 +117,24 @@
   .watch-page .game-footnotes { margin-top: 0; }
 }
 
-@media (min-width: 768px) and (max-width: 1099px) { .game-room { column-gap: var(--space-6); } }
+@media (min-width: 768px) and (max-width: 1099px) and (orientation: landscape) { .game-room { column-gap: var(--space-6); } }
+/* Stacked (phones and portrait tablets): title, status, board, then the sidebar. The status sits right under the
+   title here, so it steps down a size to keep the page title the larger of the two. */
+@media (max-width: 767px), (max-width: 1099px) and (orientation: portrait) {
+  .game-room .practice-layout { display: block; }
+  .game-room .turn-status { font-size: var(--text-lg); }
+}
+/* Portrait tablets: the board takes the page width, or the height left after the rows above and below it. */
+@media (min-width: 768px) and (max-width: 1099px) and (orientation: portrait) {
+  .game-room .board-column { max-width: max(240px, calc(100dvh - 348px)); }
+  .game-room .board-sidebar { padding-top: var(--space-6); }
+}
 @media (max-width: 767px) {
   /* Phones: the title takes its own line; game type and connection share the next. */
   .game-room .practice-heading { flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
   .game-room .game-title { display: contents; }
   .game-room .practice-heading h1 { flex-basis: 100%; }
   .game-room .connection { margin-left: auto; }
-  .game-room .practice-layout { display: block; }
   .game-room .board-sidebar { padding-top: var(--space-5); gap: var(--space-5); }
   .game-room .game-moves { max-height: 9.5rem; }
   .game-room .player-strip > .game-clock { font-size: var(--text-lg); }

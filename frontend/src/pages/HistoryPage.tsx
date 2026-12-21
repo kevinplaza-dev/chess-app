@@ -15,6 +15,12 @@ const emptyBody = {
 
 type Loaded = { owner: string; query: string; data: z.infer<typeof historySchema> };
 
+/** A move is one turn each (White, then Black), as on a score sheet; the API counts single turns (plies). */
+function moveCount(plies: number): string {
+  const moves = Math.ceil(plies / 2);
+  return moves === 0 ? "No moves" : `${moves} ${moves === 1 ? "move" : "moves"}`;
+}
+
 export function HistoryPage() {
   const { user, status, session } = useAuth();
   const [params, setParams] = useSearchParams();
@@ -68,7 +74,7 @@ export function HistoryPage() {
           <td role="cell"><span className="history-player">{game.white}</span><span className="history-opponent">vs {game.black}</span></td>
           <td role="cell">{game.status === "aborted" ? "Aborted" : resultLabel(game.result)}<span className="history-secondary">{game.result}</span></td>
           <td role="cell">{game.source === "import" ? "PGN import · Unrated" : `${game.rated ? "Rated" : "Unrated"} · ${game.time_control ?? "No clock"}`}
-            <span className="history-secondary">{game.ply_count} {game.ply_count === 1 ? "ply" : "plies"}
+            <span className="history-secondary">{moveCount(game.ply_count)}
               {game.rating_before != null && game.rating_after != null && ` · Your rating ${game.rating_before} → ${game.rating_after}`}</span></td>
           <td role="cell"><time dateTime={game.created_at}>{new Date(game.created_at).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })}</time></td>
           <td role="cell"><Link className="history-replay-link" aria-label={`Replay ${game.white} versus ${game.black}`} to={`/history/${game.source}/${game.id}${query}`}>Replay</Link></td>

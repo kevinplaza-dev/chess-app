@@ -45,8 +45,8 @@ export function GameSetup() {
   }
 
   if (gameId) return <Navigate to={`/games/${gameId}`} />;
-  return <section className="practice page-width">
-    <div className="practice-heading"><div className="game-title"><h1 tabIndex={-1}>New game</h1><span className="game-meta">Unrated</span></div></div>
+  return <section className="game-setup page-width">
+    <h1 tabIndex={-1}>New game</h1>
     <p className="setup-intro">Play the computer or a friend. These games don’t change your rating.{" "}
       <span className="setup-crosslink">For a game that counts, <Link className="text-link" to="/play">find a rated game</Link>.</span></p>
     {error && <p ref={alert} className="error-banner" role="alert" tabIndex={-1}>{error}</p>}

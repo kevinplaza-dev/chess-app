@@ -39,14 +39,21 @@ export function Piece({ piece, set }: { piece: string; set?: PieceSetId }) {
   </svg>;
 }
 
-/** One player's captures in the active piece set, grouped by type, with "+N" when that side is ahead. */
+/**
+ * One player's captures in the active piece set, grouped by type, with "+N" when that side is ahead.
+ * The pieces sit on a tray in a board square colour (white pieces on the dark square, black on the light one),
+ * so at this size they keep the contrast the board gives them, on any page colour.
+ */
 export function CapturedPieces({ material }: { material: Material }) {
   const groups = [...new Set(material.captured)].map(piece => material.captured.filter(taken => taken === piece));
+  const white = material.captured[0] === material.captured[0]?.toUpperCase();
   return <span className="material">
     {(groups.length > 0 || material.lead > 0) && <span className="visually-hidden">{materialLabel(material)}</span>}
-    {groups.map(group => <span key={group[0]} className="material-group" aria-hidden="true">
-      {group.map((piece, index) => <span key={index} className="material-piece"><Piece piece={piece} /></span>)}
-    </span>)}
+    {groups.length > 0 && <span className={`material-tray ${white ? "material-white" : "material-black"}`} aria-hidden="true">
+      {groups.map(group => <span key={group[0]} className="material-group">
+        {group.map((piece, index) => <span key={index} className="material-piece"><Piece piece={piece} /></span>)}
+      </span>)}
+    </span>}
     {material.lead > 0 && <span className="material-lead" aria-hidden="true">+{material.lead}</span>}
   </span>;
 }

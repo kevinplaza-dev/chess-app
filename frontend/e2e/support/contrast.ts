@@ -2,7 +2,7 @@ import type { Locator, Page, TestInfo } from "@playwright/test";
 import { expect, screenshot } from "./fixtures";
 
 // WCAG contrast audit shared by the contrast specs: text 4.5:1, large text 3:1, non-text 3:1
-// (icons, pieces, borders, indicators) and keyboard focus outlines 3:1.
+// (icons, pieces, captured pieces, borders, indicators) and keyboard focus outlines 3:1.
 
 /** Saved appearances to audit: every theme, or only the one in APPEARANCE (saved appearance JSON). */
 export const appearances = process.env.APPEARANCE ? [process.env.APPEARANCE]
@@ -74,6 +74,14 @@ async function measure({ png, rules }: { png: string; rules: Rules }): Promise<C
       check(kind, color, 3, edge + 4); // control fill
     }
 
+    if (el.matches(".material-piece svg")) {
+      // A captured piece beside a player's name: its dark silhouette or dark contour against the tray under it,
+      // the same rule as a piece on the board.
+      const piece = el.querySelector("g")!;
+      const style = getComputedStyle(piece);
+      check("captured piece", piece.classList.contains("piece-white") ? style.stroke : style.fill, 3);
+      continue;
+    }
     const large = parseFloat(s.fontSize) >= (Number(s.fontWeight) >= 700 ? 56 / 3 : 24);
     if (el === square) {
       const piece = el.querySelector("svg g");

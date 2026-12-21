@@ -3,7 +3,7 @@ import { expect, register, test } from "./support/fixtures";
 import { appearanceKey, appearances, type Check, ContrastAudit } from "./support/contrast";
 import { button as buttonOn } from "./support/game";
 
-// WCAG contrast audit of /history, import and replay (rules in support/contrast.ts): pieces,
+// WCAG contrast audit of /history, import and replay (rules in support/contrast.ts): pieces, captured pieces,
 // square indicators, coordinates, borders and keyboard focus, at 320px and 1440px in light and
 // dark, in every theme (APPEARANCE checks one). Each theme gets a fresh account, so the empty
 // history and the loading state are real.
@@ -87,8 +87,19 @@ test("history, import and replay contrast", async ({ base, newContext }, testInf
     await button("Last position").click();
     await audit.run(page, "flipped-files", { inspect: highlighting(["h8", "g8"]) });
 
+    // Captures: each side's taken pieces sit on a tray beside its name, white pieces and black pieces.
+    await page.goto("/history/import");
+    await paste.fill('[White "Ada"] [Black "Grace"]\n1. e4 d5 2. exd5 Nf6 3. Nc3 Nxd5 *');
+    await submit.click();
+    await page.getByRole("heading", { name: "Ada vs Grace" }).waitFor();
+    await button("Last position").click();
+    await page.getByText("Captured 1 pawn", { exact: true }).first().waitFor({ state: "attached" });
+    await audit.run(page, "captures", {
+      inspect: checks => expect(checks.filter(c => c.kind === "captured piece").length, "Expected a white and a black captured pawn").toBe(2),
+    });
+
     await page.getByRole("link", { name: "Back to your games" }).click();
-    const replay = page.getByRole("link", { name: "Replay Ada versus Grace" });
+    const replay = page.getByRole("link", { name: "Replay Ada versus Grace" }).first();
     await replay.waitFor();
     await page.keyboard.press("Tab");
     await replay.focus();
@@ -98,5 +109,5 @@ test("history, import and replay contrast", async ({ base, newContext }, testInf
     await audit.run(page, "pager", { hover: button("Previous page") });
   }
 
-  await audit.report(["piece", "last move", "board focus", "focus", "selection"]);
+  await audit.report(["piece", "captured piece", "last move", "board focus", "focus", "selection"]);
 });

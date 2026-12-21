@@ -1,6 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { START_FEN } from "../api/board";
 import { replayPosition, resultLabel, type Replay } from "../api/history";
+import { material } from "../chess/material";
 import { Chessboard } from "./Chessboard";
+import { CapturedPieces } from "./Piece";
+
+const STANDARD_START = START_FEN.split(" ")[0];
 
 /** `backLink` is the way out (a link to the game list); it sits at the end of the title row. */
 export function ReplayBoard({ game, backLink }: { game: Replay; backLink?: ReactNode }) {
@@ -19,6 +24,12 @@ export function ReplayBoard({ game, backLink }: { game: Replay; backLink?: React
   const initial = game.initial_fen.split(" ");
   const blackFirst = initial[1] === "b";
   const startNumber = Number(initial[5]);
+  /** Score-sheet number of the move at `index`: "3." for White, "3..." for Black. */
+  const moveNumber = (index: number) => {
+    const half = index + Number(blackFirst);
+    return `${startNumber + Math.floor(half / 2)}${half % 2 ? "..." : "."}`;
+  };
+  const moveLabel = (index: number) => `${moveNumber(index)} ${game.moves[index]?.san ?? ""}`;
   function select(value: number) {
     // A disabled button can lose focus as soon as React updates the DOM.
     focusedControl.current = controls.current?.querySelector<HTMLButtonElement>("button:focus") ?? null;
@@ -61,12 +72,16 @@ export function ReplayBoard({ game, backLink }: { game: Replay; backLink?: React
   // Score-sheet points for each side once the game has a result: 1, 0 or ½.
   const points = (side: "White" | "Black") => game.result === "1/2-1/2" ? "½" : game.result === "*" ? null
     : (game.result === "1-0") === (side === "White") ? "1" : "0";
+  const position = replayPosition(fen);
+  // Captures count from the standard start, so they show only for games that began there (every online game).
+  const taken = game.initial_fen.split(" ")[0] === STANDARD_START ? material(position.board) : null;
   const seat = (side: "White" | "Black") => {
     const score = points(side);
     return <div className="player-strip">
       <span className={`player-disc ${side === "White" ? "white-disc" : "black-disc"}`} aria-hidden="true" />
-      <span className="replay-player"><span className="player-name">{game.headers[side] ?? "?"}</span>
+      <span className="player-info"><span className="replay-player"><span className="player-name">{game.headers[side] ?? "?"}</span>
         {game.headers[`${side}Elo`] && <span className="player-rating">{game.headers[`${side}Elo`]}</span>}</span>
+        {taken && <CapturedPieces material={taken[side === "White" ? "w" : "b"]} />}</span>
       {score && <span className={`replay-score${score === "1" ? " won" : ""}`} aria-hidden="true">{score}</span>}</div>;
   };
   return <section className="replay" aria-label="Game replay" onKeyDown={keyboard}>
@@ -78,7 +93,7 @@ export function ReplayBoard({ game, backLink }: { game: Replay; backLink?: React
     <p className="replay-outcome">{outcome}</p>
     <div className="replay-layout"><div className="board-column">
       {seat(flipped ? "White" : "Black")}
-      <Chessboard state={replayPosition(fen)} flipped={flipped} busy={false} readOnly describedBy="replay-help" lastMove={current?.uci ?? null} onMove={() => {}} />
+      <Chessboard state={position} flipped={flipped} busy={false} readOnly describedBy="replay-help" lastMove={current?.uci ?? null} onMove={() => {}} />
       {seat(flipped ? "Black" : "White")}
       <div ref={controls} className="replay-controls" role="group" aria-label="Replay controls">
         <button className="button-quiet" disabled={ply === 0} onClick={() => select(0)} aria-label="First position">First</button>
@@ -86,7 +101,7 @@ export function ReplayBoard({ game, backLink }: { game: Replay; backLink?: React
         <button ref={next} className="button-quiet" disabled={ply === game.moves.length} onClick={() => select(ply + 1)} aria-label="Next move">Next</button>
         <button className="button-quiet" disabled={ply === game.moves.length} onClick={() => select(game.moves.length)} aria-label="Last position">Last</button>
       </div>
-      <p className="replay-position" role="status">{ply === 0 ? "Starting position" : `Ply ${ply} of ${game.moves.length} · ${current?.san}`}</p>
+      <p className="replay-position" role="status">{ply === 0 ? "Starting position" : `After ${moveLabel(ply - 1)}${ply === game.moves.length ? " · final position" : ""}`}</p>
     </div><aside className="replay-sidebar">
       <div className="board-actions replay-actions"><button className="button-quiet" onClick={() => setFlipped(value => !value)}>Flip board</button>
         <button className="button-quiet" onClick={download}>Download PGN</button></div>
@@ -96,7 +111,7 @@ export function ReplayBoard({ game, backLink }: { game: Replay; backLink?: React
         {game.moves.length === 0 ? <p className="board-hint">No moves were recorded.</p> :
         <ol ref={moveList} className="move-table" aria-label="Recorded moves">{game.moves.map((move, index) => {
           const half = index + Number(blackFirst);
-          const label = `${startNumber + Math.floor(half / 2)}${half % 2 ? "..." : "."}`;
+          const label = moveNumber(index);
           return <li key={index} style={index === 0 && blackFirst ? { gridColumn: 2 } : undefined}><button className="replay-move" aria-current={ply === index + 1 ? "step" : undefined}
             aria-label={`Go to move ${label} ${move.san}`} onClick={() => select(index + 1)}>
             {/* Score-sheet style: black's number is implied by the white move beside it. */}

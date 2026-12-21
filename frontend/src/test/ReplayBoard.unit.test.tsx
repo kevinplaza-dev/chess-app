@@ -18,7 +18,39 @@ const game: Replay = {
 const control = (name: string) => within(screen.getByRole("group", { name: "Replay controls" })).getByRole("button", { name });
 const position = () => screen.getByRole("status");
 
+const capture: Replay = {
+  ...game, result: "*", termination: null, pgn: "1. e4 d5 2. exd5 *\n",
+  moves: [
+    { uci: "e2e4", san: "e4", fen_after: "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1" },
+    { uci: "d7d5", san: "d5", fen_after: "rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq d6 0 2" },
+    { uci: "e4d5", san: "exd5", fen_after: "rnbqkbnr/ppp1pppp/8/3P4/8/8/PPPP1PPP/RNBQKBNR b KQkq - 0 2" },
+  ],
+};
+
 describe("ReplayBoard", () => {
+  it("shows what each side has taken at the shown position, as in the game room", () => {
+    render(<ReplayBoard game={capture} />);
+    expect(screen.queryByText(/^Captured/)).not.toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole("region", { name: "Game replay" }), { key: "End" });
+    expect(screen.getByText("Captured 1 pawn. Up 1")).toBeInTheDocument();
+    expect(document.querySelectorAll(".material-tray")).toHaveLength(1);
+    expect(document.querySelector(".material-tray")).toHaveClass("material-black");
+  });
+
+  it("leaves captures out for games that began from a set-up position", () => {
+    const setUp = "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1";
+    render(<ReplayBoard game={{ ...game, initial_fen: setUp, moves: [], pgn: "*" }} />);
+    expect(document.querySelector(".material")).toBeNull();
+  });
+
+  it("shows each side's points as plain text, the winner's in the text ink", () => {
+    render(<ReplayBoard game={game} />);
+    const scores = [...document.querySelectorAll(".replay-score")];
+    expect(scores.map(score => score.textContent)).toEqual(["0", "1"]);
+    expect(scores[1]).toHaveClass("won");
+    for (const score of scores) expect(score).toHaveAttribute("aria-hidden", "true");
+  });
+
   it("summarises the result with the termination and focuses the heading", () => {
     render(<ReplayBoard game={game} />);
     const heading = screen.getByRole("heading", { level: 1 });
@@ -52,9 +84,9 @@ describe("ReplayBoard", () => {
     fireEvent.keyDown(replay, { key: "ArrowLeft" });
     expect(position()).toHaveTextContent("Starting position");
     fireEvent.keyDown(replay, { key: "End" });
-    expect(position()).toHaveTextContent("Ply 3 of 3 · Nf3");
+    expect(position()).toHaveTextContent("After 2. Nf3 · final position");
     fireEvent.keyDown(replay, { key: "ArrowRight" });
-    expect(position()).toHaveTextContent("Ply 3 of 3 · Nf3");
+    expect(position()).toHaveTextContent("After 2. Nf3 · final position");
     fireEvent.keyDown(replay, { key: "Home" });
     expect(position()).toHaveTextContent("Starting position");
     fireEvent.keyDown(replay, { key: "PageDown" });
