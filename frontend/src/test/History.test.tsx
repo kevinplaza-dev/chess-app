@@ -13,6 +13,8 @@ import { auth, session } from "./authMock";
 import { authResult, deferred } from "./fixtures";
 
 vi.mock("../auth/AuthProvider", () => import("./authMock"));
+// The "In progress" list has its own request and its own tests (ActiveGames.test.tsx).
+vi.mock("../components/ActiveGames", () => ({ ActiveGames: () => null }));
 
 const { authorized } = session;
 const id = "33333333-3333-4333-8333-333333333333";
@@ -246,12 +248,14 @@ it("goes back a page and disables Previous on the first page", async () => {
     .mockResolvedValueOnce({ items: [row], page: 1, has_more: true });
   page("/history?page=2&source=online");
   expect(await screen.findByText("Page 2")).toBeVisible();
-  expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Next page" })).toHaveAttribute("aria-disabled", "true");
+  await userEvent.click(screen.getByRole("button", { name: "Next page" }));
+  expect(authorized).toHaveBeenCalledOnce();
   await userEvent.click(screen.getByRole("button", { name: "Previous page" }));
   expect(await screen.findByText("Page 1")).toBeVisible();
   expect(authorized).toHaveBeenLastCalledWith("/history?page=1&source=online", expect.anything());
-  expect(screen.getByRole("button", { name: "Previous page" })).toBeDisabled();
-  expect(screen.getByRole("button", { name: "Next page" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Previous page" })).toHaveAttribute("aria-disabled", "true");
+  expect(screen.getByRole("button", { name: "Next page" })).toHaveAttribute("aria-disabled", "false");
   expect(screen.getByRole("navigation", { name: "History pages" })).toBeVisible();
 });
 
@@ -268,11 +272,45 @@ it.each([
   expect(authorized).toHaveBeenCalledExactlyOnceWith(request, expect.anything());
 });
 
+it("keeps the page and the keyboard focus on the pager while the next page loads, also when it is the last", async () => {
+  const second = deferred<unknown>();
+  authorized.mockResolvedValueOnce({ items: [row], page: 1, has_more: true }).mockReturnValueOnce(second.promise);
+  page("/history");
+  const next = await screen.findByRole("button", { name: "Next page" });
+  next.focus();
+  await userEvent.keyboard("{Enter}");
+  expect(screen.getByText("Loading page 2…")).toBeVisible();
+  expect(screen.getByRole("table", { name: "Your game history, page 1" })).toBeVisible();
+  // A row of page 1 still leads back to page 1.
+  expect(screen.getByRole("link", { name: "Replay kevin versus Grace" })).toHaveAttribute("href", `/history/online/${id}?page=1&source=all`);
+  await userEvent.keyboard("{Enter}");
+  expect(authorized).toHaveBeenCalledTimes(2);
+  await act(async () => { second.resolve({ items: [{ ...row, id: otherId }], page: 2, has_more: false }); });
+  expect(screen.getByRole("table", { name: "Your game history, page 2" })).toBeVisible();
+  expect(next).toHaveFocus();
+});
+
+it.each([
+  [{ ...row, white: "Grace", black: "kevin", result: "0-1" }, "Win", "Black wins · 0-1"],
+  [{ ...row, result: "0-1" }, "Loss", "Black wins · 0-1"],
+  [{ ...row, white: "Computer", black: "kevin", result: "1/2-1/2" }, "Draw", "1/2-1/2"],
+  // An import may name anyone, so it states the game's result.
+  [{ ...item, white: "kevin", result: "0-1" }, "Black wins", "0-1"],
+])("leads your own games with your result (%#)", async (game, lead, detail) => {
+  authorized.mockResolvedValueOnce({ items: [game], page: 1, has_more: false });
+  page("/history");
+  const cell = within(await screen.findByRole("table")).getAllByRole("cell")[1]!;
+  expect(cell).toHaveTextContent(`${lead}${detail}`);
+  expect(cell.querySelector(".history-secondary")).toHaveTextContent(detail);
+});
+
 it("never offers a next page beyond page 500", async () => {
   authorized.mockResolvedValueOnce({ items: [row], page: 500, has_more: true });
   page("/history?page=500");
   expect(await screen.findByText("Page 500")).toBeVisible();
-  expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Next page" })).toHaveAttribute("aria-disabled", "true");
+  await userEvent.click(screen.getByRole("button", { name: "Next page" }));
+  expect(authorized).toHaveBeenCalledOnce();
 });
 
 it("explains an empty later page and links to play", async () => {

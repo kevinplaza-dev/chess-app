@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { resultSchema } from "../types/api";
+import { resultSchema, timeControls, timeControlSchema } from "../types/api";
 import { uciSchema, type BoardState } from "./board";
+import { speedLabel } from "./players";
 
 export const sourceSchema = z.enum(["online", "import"]);
 const fenSchema = z.string().max(160).refine(fen => {
@@ -22,8 +23,19 @@ export const historySchema = z.object({
     created_at: z.iso.datetime({ offset: true }),
     rating_before: z.number().int().nonnegative().nullable(),
     rating_after: z.number().int().nonnegative().nullable(),
+    // Null for imports; optional so an older server's list still parses.
+    final_fen: fenSchema.nullish(),
   })).max(20),
 });
+export type HistoryItem = z.infer<typeof historySchema>["items"][number];
+/** The viewer's games in progress, of any kind: rated first, then newest. `color` is the viewer's side. */
+export const activeGamesSchema = z.object({
+  games: z.array(z.object({
+    id: z.uuid(), white: z.string(), black: z.string(), color: z.enum(["w", "b"]),
+    rated: z.boolean(), time_control: z.string().nullable(), fen: fenSchema,
+  })).max(10),
+});
+export type ActiveGame = z.infer<typeof activeGamesSchema>["games"][number];
 export const replaySchema = z.object({
   id: z.uuid(), source: sourceSchema, headers: z.record(z.string(), z.string()),
   initial_fen: fenSchema,
@@ -45,4 +57,17 @@ export function replayPosition(fen: string): BoardState {
 export function resultLabel(result: string): string {
   return result === "1-0" ? "White wins" : result === "0-1" ? "Black wins" :
     result === "1/2-1/2" ? "Draw" : "Unfinished";
+}
+
+export const OUTCOME = { win: "Win", loss: "Loss", draw: "Draw" } as const;
+/** How a finished game ended for `username` (names are unique, and "Computer" can't be one). */
+export function viewerOutcome(game: Pick<HistoryItem, "white" | "result">, username: string): keyof typeof OUTCOME {
+  if (game.result === "1/2-1/2") return "draw";
+  return (game.result === "1-0") === (game.white === username) ? "win" : "loss";
+}
+
+/** "Blitz 3+2", or "No clock" for a game without one. */
+export function clockLabel(timeControl: string | null): string {
+  const known = timeControlSchema.safeParse(timeControl);
+  return known.success ? `${speedLabel(timeControls[known.data].speed)} ${known.data}` : timeControl ?? "No clock";
 }

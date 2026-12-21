@@ -10,7 +10,7 @@ import { button as buttonOn } from "./support/game";
 test.use({ trace: "off" });
 
 test("history, import and replay contrast", async ({ base, newContext }, testInfo) => {
-  const rules = { roots: ["main"], inactive: ":disabled", scrollers: "ol, .history-table-wrap" };
+  const rules = { roots: ["main"], inactive: ':disabled, [aria-disabled="true"]', scrollers: "ol, .history-table-wrap" };
   const audit = new ContrastAudit(rules, testInfo, { screenshots: true });
 
   for (const appearance of appearances) {

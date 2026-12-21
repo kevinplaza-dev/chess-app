@@ -10,6 +10,8 @@ import {
 import { GamePage } from "../pages/GamePage";
 import { renderGame, renderGamePage as renderAt } from "./render";
 
+// The "In progress" list has its own request and its own tests (ActiveGames.test.tsx).
+vi.mock("../components/ActiveGames", () => ({ ActiveGames: () => null }));
 vi.mock("../auth/AuthProvider", () => import("./authMock"));
 
 const { authorized } = session;

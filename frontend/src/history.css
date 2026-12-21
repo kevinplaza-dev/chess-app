@@ -4,6 +4,15 @@
 .history-intro { color: var(--muted); font-size: var(--text-md); line-height: var(--leading-body); margin-top: var(--space-2); max-width: 65ch; }
 .history-page > h1 + a { display: inline-block; margin-top: var(--space-4); text-decoration: underline; text-underline-offset: 4px; }
 
+/* In progress (ActiveGames.tsx), here and on /games: the way back to every open game. */
+.active-games { margin-bottom: var(--space-6); font-size: var(--text-sm); line-height: var(--leading-ui); }
+.active-games ul { margin-top: var(--space-3); border-top: 1px solid var(--line); }
+.active-games li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding-block: var(--space-3); border-bottom: 1px solid var(--line); }
+.active-games p { display: grid; gap: 2px; min-width: 0; }
+.active-games strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-strong); }
+.active-games span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.active-games .text-link { flex: none; }
+
 .history-filter { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-5); }
 .history-filter label { font-size: var(--text-sm); font-weight: var(--weight-strong); }
 .history-filter .field { width: auto; min-height: var(--control-h-sm); padding-block: 0; padding-inline: var(--space-3); }
@@ -21,10 +30,14 @@
 .history-player { display: block; font-weight: var(--weight-strong); overflow-wrap: anywhere; font-variant-numeric: normal; }
 .history-opponent { font-variant-numeric: normal; }
 .history-opponent, .history-secondary { display: block; color: var(--muted); margin-top: var(--space-1); overflow-wrap: anywhere; }
+.history-outcome { font-weight: var(--weight-strong); }
+.history-outcome[data-outcome="win"] { color: var(--accent); }
 .history-replay-link { display: inline-block; padding-block: var(--space-1); margin-block: calc(-1 * var(--space-1)); font-weight: var(--weight-strong); text-decoration: underline; text-underline-offset: 4px; }
 
 .history-pagination { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); margin-top: var(--space-5); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 .history-pagination .button-quiet { min-height: var(--control-h-sm); padding-inline: var(--space-4); }
+.history-pagination [aria-disabled="true"] { opacity: .64; cursor: default; }
+.history-pagination [aria-disabled="true"]:hover { border-color: var(--field-line); background: transparent; }
 .history-feedback, .history-empty { display: grid; justify-items: start; gap: var(--space-3); padding-block: var(--space-2) var(--space-5); }
 /* Under a page title with nothing between them (a replay that will not load). */
 .history-page > h1 + :is(.history-feedback, [role="status"]) { margin-top: var(--space-4); }
