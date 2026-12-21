@@ -11,7 +11,7 @@ test("history import and replay", async ({ page, context, base }, testInfo) => {
   await page.getByRole("link", { name: "Import PGN", exact: true }).click();
   await page.getByLabel("Or paste PGN").fill("1. e4 e5 2. e4 *");
   await page.getByRole("button", { name: "Import and replay" }).click();
-  await page.getByRole("alert").filter({ hasText: "ply 3" }).waitFor();
+  await page.getByRole("alert").filter({ hasText: "Move 2 (White)" }).waitFor();
   await page.getByLabel("Choose a PGN file").setInputFiles({ name: "mate.pgn", mimeType: "text/plain", buffer: Buffer.from(pgn) });
   await expect(page.getByLabel("Or paste PGN")).toHaveValue(pgn);
   await page.getByRole("button", { name: "Import and replay" }).click();
