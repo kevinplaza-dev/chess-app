@@ -114,6 +114,38 @@ describe("openGameSocket", () => {
     socket.stop();
   });
 
+  it("reconnects at once when the browser is back online, and only once", async () => {
+    const socket = open({ onFrame: () => false });
+    await settle();
+    for (const delay of [1000, 2000, 4000]) {
+      FakeSocket.latest().drop(1006);
+      await vi.advanceTimersByTimeAsync(delay);
+    }
+    FakeSocket.latest().drop(1006); // The next retry would wait 8 s.
+    expect(FakeSocket.instances).toHaveLength(4);
+    window.dispatchEvent(new Event("online"));
+    await settle();
+    expect(FakeSocket.instances).toHaveLength(5);
+    window.dispatchEvent(new Event("online")); // Nothing is waiting now.
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(FakeSocket.instances).toHaveLength(5);
+    socket.stop();
+  });
+
+  it("does not reconnect on `online` after stopping for good", async () => {
+    const refused = open({ onClose: () => true });
+    await settle();
+    FakeSocket.latest().drop(1008);
+    const left = open();
+    await settle();
+    FakeSocket.latest().drop(1006);
+    left.stop();
+    window.dispatchEvent(new Event("online"));
+    await settle();
+    expect(FakeSocket.instances).toHaveLength(2);
+    refused.stop();
+  });
+
   it("stops for good when onClose says so, passing the close code", async () => {
     const onClose = vi.fn((code: number) => code === 4403);
     const socket = open({ onClose });
