@@ -9,29 +9,33 @@
 
 Chess Room is a portfolio project for playing chess with other people in the browser. It has its own **chess engine written in Python (no `python-chess`)**, accounts, persistent online games with server-side clocks, rated matchmaking, a computer opponent built on its own minimax search, public profiles and a leaderboard.
 
-![A rated 10+0 game in the Classic theme, seen by White after 1.e4 e5 2.Nf3 Nc6 3.Bc4 Bc5 4.c3 Nf6: the d2 pawn is selected with its two legal moves marked, Black's last move is highlighted, and the page shows both players' avatars, clocks and ratings, Offer draw and Resign buttons, the move list and a short chat exchange](docs/images/game-classic.png)
+![A rated 10+0 game in the Classic theme, seen by ana_k as White after eight moves of an Italian Game: the c1 bishop is selected with its five legal moves marked, Black's last move Ba7 is highlighted, and the page shows both players' avatars, ratings and clocks (7:17 and 6:48), Offer draw and Resign buttons, the numbered move list and a five-message chat](docs/images/game-classic.png)
 
 > **Status:** All 16 phases and a final engineering review are complete; see [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md) and [`docs/FINAL_REVIEW.md`](docs/FINAL_REVIEW.md). The live site runs on Render's free plan ([`docs/DEPLOY_FREE.md`](docs/DEPLOY_FREE.md)).
 
 ## Screenshots
 
-All screenshots come from the app running locally, with fictional players and games played through the real API ([how they were made](docs/PHASE16.md#screenshots)). The phone screenshot was retaken in the final review, after the header change.
+All screenshots come from the app running locally, with fictional players and games played through the real API ([how they were made](docs/PHASE16.md#screenshots)). The game dates and the clocks of the games in play were then set by hand.
 
 **Themes.** Classic, Gilded and Nitro, set at `/appearance`:
 
-![The same position against the computer in three themes side by side, with the f1 bishop selected and five legal moves marked: Classic with green and cream squares, Gilded with gold and cream squares in a gold frame, and Nitro with violet squares in a pink-to-blue neon frame on a dark background](docs/images/themes.png)
+![The same position against the Easy computer in three themes side by side, with the f1 bishop selected and five legal moves marked: Classic with green and cream squares, Gilded with gold and cream squares in a gold frame, and Nitro with violet squares in a rainbow neon frame on a dark background](docs/images/themes.png)
 
 | Computer play | Public profile |
 | --- | --- |
-| ![An unrated, untimed game against the Easy computer in the Classic theme with the dark colour scheme: Black's knight has just taken on e4, White's f1 bishop is selected with five legal moves marked, and a Resign button and move list sit beside the board](docs/images/computer.png) | ![The public profile of tomas_r: an abstract circle avatar, "Member since December 2026", Bullet and Blitz with no rated games, Rapid 1282 with peak 1285, rank 1, record 7 wins 1 loss 0 draws and 88% wins, and a rapid rating history line chart rising from 1216 with a text summary below it](docs/images/profile.png) |
+| ![An unrated game without a clock against the Easy computer in the Classic theme with the dark colour scheme: Black's knight has just taken on e4, a captured pawn and +1 show beside the computer's name, White's f1 bishop is selected with five legal moves marked, and a Resign button and three-move list sit beside the board](docs/images/computer.png) | ![The public profile of tomas_r: an abstract circle avatar, "Member since November 2026", 17 rated games, then Bullet 1185 (marked provisional), Blitz 1204 and Rapid 1263 side by side with peak, rank and record, and a rapid rating history line chart rising from 1200 to 1263 between Nov 21 and Dec 12](docs/images/profile.png) |
 
 | Leaderboard | Replay |
 | --- | --- |
-| ![The Rapid tab of the leaderboard: a table of rank, player with avatar, rating, games and win-loss-draw record, headed by tomas_r at 1282, with a "Your rank: #10 of 15 in Rapid" line, a Show my row button, and the signed-in player's row highlighted with a You badge](docs/images/leaderboard.png) | ![Replay of a finished game, ravi_n versus marco_d, White wins by resignation: the board shows the position after 5.d3 with the move highlighted, a two-column move list with 5.d3 selected, First, Back, Next and Last controls, "Ply 9 of 12", and Flip board and Download PGN buttons](docs/images/replay.png) |
+| ![The Rapid tab of the leaderboard: a table of rank, player with avatar, rating, games and win-loss-draw record, headed by tomas_r at 1263, with a "Your rank: #3 of 15 in Rapid" line, a Show my row button, and the signed-in player marco_d's row highlighted and labelled You](docs/images/leaderboard.png) | ![Replay of a finished game, marco_d versus lena_w, White wins by checkmate: the board shows the position after 12.O-O-O with the king's move highlighted and captured pieces beside each name, next to First, Back, Next and Last controls, Flip board and Download PGN buttons, and the move list with 12.O-O-O selected](docs/images/replay.png) |
 
-| Home page (signed out) | Phone (390 px wide) |
+| Home page (signed out) | Home page (signed in) |
 | --- | --- |
-| ![The signed-out home page: the headline "Your next move starts here." with Create account and Sign in buttons on the left and a photo-style image of a dark wooden knight and a light pawn on a green board on the right](docs/images/home.png) | ![An unrated 3+2 game on a 390 px wide screen after 1.e4 e5: a two-row header with the logo, avatar and Sign out on top and Practice, Play, Leaderboard, Appearance and History below, then the game title, the opponent's clock at 3:00, the full-width board, the player's running clock at 2:50, and Offer draw and Resign buttons, all without scrolling](docs/images/phone-game.png) |
+| ![The signed-out home page: the headline "Find a game at your rating" with a Create account button and Sign in link, a table of bullet, blitz and rapid time controls below, and a photo-style image of a dark wooden knight and a light pawn on a green board on the right](docs/images/home.png) | ![The signed-in home page of ana_k: Find a rated game and Play the computer buttons, three recent games as small boards of their final positions (a blitz win, a bullet loss and a rapid draw), then Bullet 1169 (marked provisional), Blitz 1241 and Rapid 1163 with win, loss and draw counts beside the account details](docs/images/home-signed-in.png) |
+
+**Phone.** A 390 px wide screen:
+
+![An unrated 3+2 game on a 390 px wide screen, five moves into a Sicilian Defence: a two-row header with the logo, appearance icon, avatar and Sign out on top and Practice, Play, Leaderboard and History below, then the game title, the opponent's clock at 2:43, the full-width board, the player's running clock at 2:27, and Offer draw and Resign buttons, all without scrolling](docs/images/phone-game.png)
 
 ## Features
 
