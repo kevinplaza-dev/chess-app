@@ -65,16 +65,17 @@ describe("RatingChart", () => {
   });
 
   it("draws a flat history as a level line through the middle and shows the scale", () => {
-    const { container } = render(<RatingChart speed="blitz" points={[point(1500, 1), point(1500, 2)]} />);
-    expect(container.querySelector("polyline")?.getAttribute("points")).toBe("8.0,100.0 592.0,100.0");
+    const { container } = render(<RatingChart speed="blitz" points={[point(1200, 1), point(1200, 2)]} />);
+    expect(container.querySelector("polyline")?.getAttribute("points")).toBe("8.0,100.0 300.0,100.0 592.0,100.0");
     const scale = container.querySelector(".rating-chart-scale");
     // One round step of room either side of a flat line.
-    expect(scale?.textContent).toBe("151015001490");
+    expect(scale?.textContent).toBe("121012001190");
     expect(scale).toHaveAttribute("aria-hidden", "true");
   });
 
   it("puts the highest rating at the top and lowest at the bottom", () => {
-    const { container } = render(<RatingChart speed="blitz" points={[point(1000, 1), point(1100, 2), point(1050, 3)]} />);
+    const { container } = render(<RatingChart speed="blitz" points={[point(1300, 1), point(1250, 2)]} />);
+    // From the 1200 start at the bottom, to the top, then halfway back.
     expect(container.querySelector("polyline")?.getAttribute("points")).toBe("8.0,188.0 300.0,12.0 592.0,100.0");
   });
 
