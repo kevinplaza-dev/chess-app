@@ -23,7 +23,8 @@ instead of guessing which secret should win. The archive contains no `.env`.
 
 When upgrading an existing Phase 1/2 checkout, merge the new project files,
 keep your `.env` and PostgreSQL volume, and run the same commands. The database
-schema is unchanged; migration head remains `0002`.
+schema was unchanged at Phase 2 (head `0002`); later phases add migrations,
+which the `migrate` service applies on start.
 
 ```bash
 docker compose ps -a
@@ -79,7 +80,8 @@ docker compose down
 - A separate frontend production build and unprivileged Nginx target.
 
 The account screen shows actual stored ratings and labels initial values as
-starting ratings. Online play is explicitly described as being built.
+starting ratings. At Phase 2, online play was described as being built (it
+shipped in later phases).
 
 ## API
 
@@ -113,6 +115,8 @@ Python's 12-character minimum counts Unicode code points, while bcrypt accepts
 at most 72 UTF-8 bytes. Passwords are never silently truncated.
 
 ## Verification performed
+
+Counts below are from the Phase 2 release; later phases added many more tests.
 
 - 56 backend pytest cases passed, including refresh replay/concurrency,
   revocation, JWT validation, CSRF, input validation, database constraints,

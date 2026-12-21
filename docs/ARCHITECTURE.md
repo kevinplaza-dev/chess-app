@@ -8,8 +8,7 @@ relative to the repository root. For the security reasoning behind each piece, s
 
 One FastAPI process does everything server-side: REST routers, the two WebSocket endpoints, two
 background tasks started in its lifespan (the `LISTEN` connection and the clock worker,
-`backend/app/main.py`), and a computer-player process pool that starts on the first computer
-move. PostgreSQL holds all
+`backend/app/main.py`), and one computer-player worker process that starts with the API. PostgreSQL holds all
 state, including rate-limit counters, and carries the wakeups between processes. There is no
 Redis, queue or separate worker service.
 
@@ -60,7 +59,7 @@ flowchart LR
 - **Vite** is the development front door (`compose.yaml` service `frontend`, `compose.e2e.yaml`
   service `frontend_e2e`), proxying `/api` to `API_PROXY_TARGET`.
 - **REST routers** (`backend/app/api`): `auth`, `board` (practice-board validation), `games`
-  (create, computer game, socket ticket), `matchmaking`, `history` (list, PGN import/export),
+  (create, computer game, socket ticket), `matchmaking`, `history` (list, active games, PGN import/export),
   `watch` (spectator links), `avatars`, `leaderboard`, `players`.
 - **Game socket** (`backend/app/api/games.py`, `game_socket`) carries moves, chat, draw, resign
   and rematch for the two players. **Watch socket** (`backend/app/api/watch.py`) is read-only
@@ -76,7 +75,7 @@ flowchart LR
   its own savepoint, so one that fails is logged and left for the next sweep without holding
   back the others; any other error in a sweep is logged and the worker carries on.
 - **Computer player** (`backend/app/services/computer.py`) runs the search in a
-  `ProcessPoolExecutor` (1 spawned process at `nice` 10, started with the API, 15 s timeout, at most
+  `ProcessPoolExecutor` (1 spawned process at `nice` 10, started with the API, a timeout on every search, at most
   8 pending games and 2 per user) and commits the reply through the same `play()` as a human move. Hard is limited by
   time (1.5 s), so how deep it searches depends on the CPU. The worker shares the instance's
   CPU with the event loop: with the API limited to 0.5 CPU (a local `docker --cpus` test), live
@@ -96,11 +95,29 @@ flowchart LR
   outcomes (`engine.py`), SAN (`notation.py`), PGN (`pgn.py`), and the computer search
   (`search.py`). No third-party chess library.
 
-### Intended Render production layout (not deployed)
+### Live layout: one free container
 
-The deploy target chosen for the docs is a free nginx web service in front of a paid
+<https://chess-room-vudp.onrender.com> is a single free Render web service built from
+[`deploy/render-free/Dockerfile`](../deploy/render-free/Dockerfile): nginx listens on `$PORT` and
+proxies `/api/` to uvicorn on `127.0.0.1:8000` in the same container, with a free Render Postgres
+beside it. `start.sh` runs the migrations, starts the API and opens nginx only once the API
+answers. The service sleeps after 15 idle minutes. See [DEPLOY_FREE.md](DEPLOY_FREE.md).
+
+```mermaid
+flowchart LR
+    visitor["Visitor browser"] -->|"HTTPS / WSS"| edge["Cloudflare and Render's proxy"]
+    edge --> nginx
+    subgraph box ["Free web service: one container"]
+        nginx["nginx"] -->|"127.0.0.1:8000"| api["FastAPI and the computer worker"]
+    end
+    api -->|"DATABASE_URL"| db[("Render Postgres, free")]
+```
+
+### Paid layout: two services (not deployed)
+
+The larger layout in the docs is a free nginx web service in front of a paid
 private API service (plan `0.5c-512mb`, formerly called "starter"; see
-[`render.yaml`](../render.yaml)). Nothing below has been deployed. Cloudflare in front of
+[`render.yaml`](../render.yaml)). Nothing in this part has been deployed. Cloudflare in front of
 Render comes from Render's [DDoS protection](https://render.com/docs/ddos-protection) page;
 where TLS ends and the proxy header layout are unconfirmed (see [SECURITY.md](../SECURITY.md), "Client addresses and proxies").
 
@@ -237,7 +254,7 @@ Tables from `backend/app/db/models.py`; schema history in `backend/alembic/versi
 | --- | --- | --- |
 | Backend unit tests | `backend/tests/*.py` | `pytest` (testpaths in `backend/pyproject.toml`) |
 | Backend integration tests (real PostgreSQL) | `backend/tests/integration` | same `pytest` run |
-| Engine tests, perft | `backend/engine_tests` (`test_perft.py`) | depths 0 to 3 in the same `pytest` run; depth 4 and up, including start position depth 5 = 4,865,609, only with `--runslow` (weekly `perft-slow` job) |
+| Engine tests, perft | `backend/engine_tests` (`test_perft.py`) | depths 0 to 3 in the same `pytest` run; start position depth 5 = 4,865,609 in its own CI step on every run; the other deep trees only with `--runslow` (weekly `perft-slow` job) |
 | Frontend unit and component tests | `frontend/src/test` | Vitest (`npm test`) |
 | Browser tests | `frontend/e2e` | Playwright against `compose.e2e.yaml` |
 | Network smokes | `backend/scripts/*_smoke.py` | run inside the e2e API container |
@@ -246,12 +263,15 @@ Tables from `backend/app/db/models.py`; schema history in `backend/alembic/versi
 `.github/workflows/ci.yml`:
 
 - **backend**: PostgreSQL 17 service with a non-UTC timezone, `alembic upgrade head` and
-  `alembic check`, Ruff, strict mypy, `pytest -q --cov`, and the environment-helper tests in
-  `scripts/`.
+  `alembic check`, Ruff, strict mypy, `pytest -q --cov`, start position perft depth 5, and
+  the environment-helper tests in `scripts/`.
 - **frontend**: `npm run test:coverage`, `npm run build` (typecheck and Vite build), bundle
   budget (`npm run size`), doc link check (`npm run docs:links`), e2e typecheck.
 - **e2e**: starts `compose.e2e.yaml`, runs Playwright in Chromium, then the `wire`, `history`,
   `computer` and `matchmaking` smokes. `delivery_smoke.py` is deliberately left out.
+- **nginx-image**: builds the production images. `scripts/free_image_check.sh` starts the one the
+  live site runs and checks that the API answers as soon as the page does;
+  `scripts/nginx_redeploy_check.sh` checks the two-service nginx.
 - **perft-slow**: weekly or manual, `pytest engine_tests --runslow`.
 
 `.github/workflows/security.yml`: `pip-audit` on both hashed lock files, `npm audit

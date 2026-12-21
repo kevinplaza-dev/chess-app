@@ -22,7 +22,7 @@ updates:
       actions:
         patterns: ["*"]
   - package-ecosystem: docker
-    directories: [/backend, /frontend]
+    directories: [/backend, /frontend, /deploy/render-free]
     schedule:
       interval: weekly
     groups:

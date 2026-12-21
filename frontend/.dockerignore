@@ -6,3 +6,6 @@ coverage
 test-results
 playwright-report
 blob-report
+# Your own songs (docs/OUTCOME_MUSIC.md) never go into an image.
+public/audio/*
+!public/audio/placeholder

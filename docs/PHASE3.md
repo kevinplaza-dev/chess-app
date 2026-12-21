@@ -197,3 +197,8 @@ server integration in Phase 6. Phase 4 is the next planned unit of work.
 Approximately 20–40 focused hours for an experienced engineer implementing and
 checking this engine from scratch, or 40–80 hours for a student learning move
 generation along the way. The comprehensive Phase 4 suite is additional work.
+
+## Later changes
+
+Start depth 3 and Kiwipete depth 2 now live in `engine_tests/test_perft.py`
+(ids `start-d3`, `kiwipete-d2`), so `test_engine.py` has 35 cases, not 36.

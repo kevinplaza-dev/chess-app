@@ -11,3 +11,6 @@
 **/test-results
 **/playwright-report
 .git
+# Your own songs (docs/OUTCOME_MUSIC.md) never go into an image that gets deployed.
+frontend/public/audio/*
+!frontend/public/audio/placeholder

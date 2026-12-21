@@ -2,8 +2,8 @@
 
 ## Goal and stack
 
-Build a complete, production-quality multiplayer chess application. All phases below are done and the Render deployment
-is prepared but not applied; [DEPLOY.md](DEPLOY.md) lists what can only be confirmed by a real deploy.
+Build a complete, production-quality multiplayer chess application. All phases below are done. The app is live at
+<https://chess-room-vudp.onrender.com> on Render's free plan ([DEPLOY_FREE.md](DEPLOY_FREE.md)).
 
 - Frontend: React, TypeScript in strict mode, Vite, hand-written CSS (no Tailwind).
 - Backend: Python FastAPI with WebSockets.
