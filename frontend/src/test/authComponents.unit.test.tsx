@@ -58,6 +58,18 @@ describe("AuthForm validation", () => {
     expect(auth.value.session.register).not.toHaveBeenCalled();
   });
 
+  it("shows a broken rule once: the error replaces the hint it restates", async () => {
+    form("register");
+    expect(field(/username/i)).toHaveAccessibleDescription("3–24 letters, numbers or underscores.");
+    expect(field(/^password$/i)).toHaveAccessibleDescription("At least 12 characters. A passphrase works well.");
+    // An empty password states the rule too, since its hint is gone.
+    await userEvent.click(screen.getByRole("button", { name: "Create account" }));
+    expect(field(/username/i)).toHaveAccessibleDescription("Use 3–24 letters, numbers or underscores.");
+    expect(field(/^password$/i)).toHaveAccessibleDescription("Use at least 12 characters. A passphrase works well.");
+    expect(screen.queryByText("3–24 letters, numbers or underscores.")).toBeNull();
+    expect(screen.queryByText("At least 12 characters. A passphrase works well.")).toBeNull();
+  });
+
   it("does not apply the 12-character rule when signing in", async () => {
     form("login");
     await userEvent.type(field(/email/i), "  kevin@example.com ");

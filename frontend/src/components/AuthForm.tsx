@@ -60,10 +60,10 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
     if (!email.trim() || email.trim().length > 254 || emailInput?.validity.typeMismatch) {
       fields.email = "Enter a valid email address.";
     }
-    if (!password) fields.password = "Enter your password.";
-    else if (registering && Array.from(password).length < 12) {
+    if (registering && Array.from(password).length < 12) {
       fields.password = "Use at least 12 characters. A passphrase works well.";
-    } else if (new TextEncoder().encode(password).length > 72 || password.includes("\0")) {
+    } else if (!password) fields.password = "Enter your password.";
+    else if (new TextEncoder().encode(password).length > 72 || password.includes("\0")) {
       fields.password = registering
         ? "This password is too long or contains an unsupported character. Try a shorter passphrase."
         : "This password is too long or has an unsupported character.";
@@ -93,8 +93,9 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
     }
   }
 
+  /** An error replaces the hint it restates, so the rule is shown and read once. */
   function describedBy(field: AuthField, hint?: string): string | undefined {
-    return [hint, error?.fields[field] ? `${field}-error` : undefined].filter(Boolean).join(" ") || undefined;
+    return error?.fields[field] ? `${field}-error` : hint;
   }
 
   if (status === "authenticated") return <Navigate to={destination} replace />;
@@ -119,8 +120,8 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
             aria-describedby={describedBy("username", "username-hint")}
             aria-invalid={Boolean(error?.fields.username)} disabled={busy} spellCheck={false}
             autoCapitalize="none" />
-          <p id="username-hint" className="field-hint">3–24 letters, numbers or underscores.</p>
-          {error?.fields.username && <p id="username-error" className="field-error">{error.fields.username}</p>}
+          {error?.fields.username ? <p id="username-error" className="field-error">{error.fields.username}</p>
+            : <p id="username-hint" className="field-hint">3–24 letters, numbers or underscores.</p>}
         </div>}
         <div className="field-group">
           <label htmlFor="email">Email address</label>
@@ -146,8 +147,8 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
               {visible ? <EyeSlash size={20} aria-hidden="true" /> : <Eye size={20} aria-hidden="true" />}
             </button>
           </div>
-          {registering && <p id="password-hint" className="field-hint">At least 12 characters. A passphrase works well.</p>}
-          {error?.fields.password && <p id="password-error" className="field-error">{error.fields.password}</p>}
+          {error?.fields.password ? <p id="password-error" className="field-error">{error.fields.password}</p>
+            : registering && <p id="password-hint" className="field-hint">At least 12 characters. A passphrase works well.</p>}
         </div>
         <button className="button-primary submit-button" type="submit" disabled={busy}>
           {busy ? registering ? "Creating account…" : "Signing in…" : registering ? "Create account" : "Sign in"}
