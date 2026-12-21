@@ -93,7 +93,9 @@ def _parse_san(position: Position, text: str) -> tuple[Move, str]:
         canonical = _san(position, move, legal)
         bare = canonical.replace("=", "")
         expected = bare if normalized.endswith(("+", "#")) else bare.rstrip("+#")
-        if expected in (normalized.replace("=", ""), loose):
+        # The candidates already match the typed origin, so compare the rest without it.
+        plain = re.sub(r"^([KQRBN])[a-h]?[1-8]?(?=x?[a-h][1-8])", r"\1", expected)
+        if normalized.replace("=", "") == expected or loose == plain:
             matches.append((move, canonical))
     if len(matches) != 1:
         raise ChessError("This move is not legal here, or is written ambiguously or wrongly.")

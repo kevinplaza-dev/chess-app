@@ -6,6 +6,7 @@ last tab closing and another tab opening cannot both miss each other's row.
 
 import asyncio
 import logging
+from datetime import timedelta
 from uuid import UUID, uuid4
 
 from sqlalchemy import delete, func, update
@@ -50,9 +51,14 @@ async def join(
                 and opponent_id is not None
                 and not await is_present(session, game, opponent_id)
             ):
-                # The grace runs only while the opponent stays, so it starts over now.
-                # Otherwise the first player back from a shared outage wins at once.
-                _set_gone(game, opponent_id, now)
+                # The grace runs only while someone waits, so keep just the part served
+                # before this player left too. Otherwise the first player back from a
+                # shared outage wins at once.
+                mine, theirs = game.black_gone_at, game.white_gone_at
+                if user_id == game.white_user_id:
+                    mine, theirs = theirs, mine
+                served = max(mine - theirs, timedelta()) if mine and theirs else timedelta()
+                _set_gone(game, opponent_id, now - served)
             connection_id = uuid4()
             session.add(
                 GamePresence(

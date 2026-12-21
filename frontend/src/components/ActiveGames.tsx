@@ -21,9 +21,8 @@ export function useActiveGames(): ActiveGame[] | null {
 export const activeOpponent = (game: ActiveGame): string => game.color === "w" ? game.black : game.white;
 export const isYourMove = (game: ActiveGame): boolean => game.fen.split(" ")[1] === game.color;
 
-/** "In progress" at the top of the game list and the New game page: the way back to every open game. */
-export function ActiveGames() {
-  const games = useActiveGames();
+/** "In progress" on the game list and the New game page: the way back to every open game. */
+export function ActiveGames({ games }: { games: ActiveGame[] | null }) {
   if (!games?.length) return null;
   return <section className="active-games" aria-labelledby="active-games-heading">
     <h2 id="active-games-heading">In progress</h2>

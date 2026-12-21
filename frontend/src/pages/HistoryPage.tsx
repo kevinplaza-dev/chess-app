@@ -4,7 +4,7 @@ import { z } from "zod";
 import { historySchema, OUTCOME, resultLabel, viewerOutcome, type HistoryItem } from "../api/history";
 import { useAuth } from "../auth/AuthProvider";
 import { errorMessage } from "../auth/session";
-import { ActiveGames } from "../components/ActiveGames";
+import { ActiveGames, useActiveGames } from "../components/ActiveGames";
 import { SessionStatus } from "../components/SessionStatus";
 import { SignInGate } from "../components/SignInGate";
 
@@ -63,6 +63,7 @@ export function HistoryPage() {
   const shown = !error && loaded?.view === view ? loaded : null;
   const data = shown?.data ?? null;
   const loading = shown?.query !== query;
+  const games = useActiveGames();
   const canGoBack = !loading && page > 1;
   const canGoOn = !loading && data?.has_more === true && page < 500;
   if (status === "loading" || status === "error") return <SessionStatus />;
@@ -72,14 +73,15 @@ export function HistoryPage() {
     <div className="history-heading"><h1 tabIndex={-1}>Your games</h1>
       <Link className="button-primary" to="/history/import">Import PGN</Link>
     </div>
-    <ActiveGames />
+    {/* The list below waits for the games in progress, which would otherwise push it down. */}
+    {games && <><ActiveGames games={games} />
     <div className="history-filter"><label htmlFor="history-source">Show</label>
       <select className="field" id="history-source" aria-describedby="history-source-hint" value={source} onChange={event => setParams({ source: event.target.value, page: "1" })}>
         <option value="all">All games</option><option value="online">Played online</option><option value="import">PGN imports</option>
       </select><p id="history-source-hint">Imports are visible only to you. Aborted games are listed too.</p>
-    </div>
+    </div></>}
     {error ? <div className="history-feedback"><p className="error-banner" role="alert">{error}</p>
-      <button className="button-quiet" onClick={() => setRetry(value => value + 1)}>Retry</button></div> : !data ?
+      <button className="button-quiet" onClick={() => setRetry(value => value + 1)}>Retry</button></div> : !data || !games ?
       <p role="status">Loading your games…</p> : data.items.length === 0 ? <div className="history-empty">
         <h2>{page > 1 ? "No games on this page" : "No games here yet"}</h2>
         <p>{page > 1 ? "Return to an earlier page to see your games." : emptyBody[source]}</p>

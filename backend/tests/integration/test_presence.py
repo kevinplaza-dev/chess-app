@@ -240,6 +240,16 @@ def test_first_player_back_does_not_win_at_once(auth_client: TestClient) -> None
         assert game_row(game_id, "status, result, termination") == ("finished", "0-1", "abandoned")
 
 
+def test_waiting_player_reloading_keeps_the_time_already_served(auth_client: TestClient) -> None:
+    game_id, white, black = rated_game(auth_client)
+    started(auth_client, 3600)
+    with connect(auth_client, game_id, white) as w, connect(auth_client, game_id, black) as b:
+        frame(w), frame(b)
+    gone(game_id, "white", 50)  # Black left just now, after White had been away for 50 s.
+    with connect(auth_client, game_id, black) as b:
+        assert frame(b)["forfeit"]["ms"] < 15000
+
+
 def test_crash_restart_gets_a_fresh_grace_window(auth_client: TestClient) -> None:
     game_id, white, black = rated_game(auth_client)
     # A crashed process left Black's row behind; its finally never set gone_at.

@@ -14,7 +14,7 @@ import { authResult, deferred } from "./fixtures";
 
 vi.mock("../auth/AuthProvider", () => import("./authMock"));
 // The "In progress" list has its own request and its own tests (ActiveGames.test.tsx).
-vi.mock("../components/ActiveGames", () => ({ ActiveGames: () => null }));
+vi.mock("../components/ActiveGames", () => ({ ActiveGames: () => null, useActiveGames: () => [] }));
 
 const { authorized } = session;
 const id = "33333333-3333-4333-8333-333333333333";

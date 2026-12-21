@@ -3,7 +3,7 @@ import { Link, Navigate } from "react-router-dom";
 import { z } from "zod";
 import { useAuth } from "../auth/AuthProvider";
 import { errorMessage } from "../auth/session";
-import { ActiveGames } from "../components/ActiveGames";
+import { ActiveGames, useActiveGames } from "../components/ActiveGames";
 import { levelSchema, timeControls } from "../types/api";
 import "../play.css";
 
@@ -22,6 +22,7 @@ export function GameSetup() {
   const [error, setError] = useState<string | null>(null);
   const alert = useRef<HTMLParagraphElement>(null);
   const busy = creating !== null;
+  const games = useActiveGames();
 
   useEffect(() => { if (error) alert.current?.focus(); }, [error]);
 
@@ -51,7 +52,6 @@ export function GameSetup() {
     <p className="setup-intro">Play the computer or a friend. These games don’t change your rating.{" "}
       <span className="setup-crosslink">For a game that counts, <Link className="text-link" to="/play">find a rated game</Link>.</span></p>
     {error && <p ref={alert} className="error-banner" role="alert" tabIndex={-1}>{error}</p>}
-    <ActiveGames />
     <div className="room-options">
       <form className="room-form" aria-labelledby="computer-title" aria-busy={creating === "computer"}
         onSubmit={event => { void create(event, "computer"); }}>
@@ -91,5 +91,7 @@ export function GameSetup() {
         <p className="field-hint">You play White and send your opponent the game link. Each side has 30 seconds for a first move or the game is aborted. Clocks start once both sides have moved.</p>
       </form>
     </div>
+    {/* Below the forms: it loads later and must not push them down under a tap. */}
+    <ActiveGames games={games} />
   </section>;
 }

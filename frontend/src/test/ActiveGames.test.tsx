@@ -2,7 +2,7 @@ import { act, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
 import { START_FEN } from "../api/board";
-import { ActiveGames } from "../components/ActiveGames";
+import { ActiveGames, useActiveGames } from "../components/ActiveGames";
 import { GamePage } from "../pages/GamePage";
 import { HistoryPage } from "../pages/HistoryPage";
 import { auth, session } from "./authMock";
@@ -30,6 +30,8 @@ const page = (path: string) => render(<MemoryRouter initialEntries={[path]}><Rou
   <Route path="/history" element={<HistoryPage />} />
 </Routes></MemoryRouter>);
 
+const Loaded = () => <ActiveGames games={useActiveGames()} />;
+
 it.each(["/games", "/history"])("lists every game in progress on %s with a way back to each", async path => {
   page(path);
   const rows = within(await screen.findByRole("region", { name: "In progress" })).getAllByRole("listitem");
@@ -44,7 +46,7 @@ it.each([
   ["the request fails", async () => { throw new Error("offline"); }],
 ])("shows nothing when %s", async (_, answer) => {
   authorized.mockImplementation(answer);
-  const { container } = render(<ActiveGames />);
+  const { container } = render(<Loaded />);
   await act(async () => {});
   expect(container).toBeEmptyDOMElement();
 });
@@ -52,10 +54,22 @@ it.each([
 it("never shows one player's games to the next one signed in on this page", async () => {
   const late = deferred<unknown>();
   authorized.mockReturnValueOnce(late.promise).mockResolvedValueOnce({ games: [] });
-  const view = <MemoryRouter><ActiveGames /></MemoryRouter>;
+  const view = <MemoryRouter><Loaded /></MemoryRouter>;
   const { rerender } = render(view);
   auth.user = { ...authResult.user, id: "55555555-5555-4555-8555-555555555555", username: "grace" };
-  rerender(<MemoryRouter><ActiveGames /></MemoryRouter>);
+  rerender(<MemoryRouter><Loaded /></MemoryRouter>);
   await act(async () => { late.resolve({ games }); });
   expect(screen.queryByRole("region", { name: "In progress" })).toBeNull();
+});
+
+it("holds the history list until the games in progress are known, so nothing moves down", async () => {
+  const late = deferred<unknown>();
+  authorized.mockImplementation((path: string) =>
+    path === "/history/active" ? late.promise : Promise.resolve({ items: [], page: 1, has_more: false }));
+  page("/history");
+  await act(async () => {});
+  expect(screen.getByRole("status")).toHaveTextContent("Loading your games");
+  expect(screen.queryByRole("combobox", { name: "Show" })).toBeNull();
+  await act(async () => { late.resolve({ games }); });
+  expect(screen.getByRole("combobox", { name: "Show" })).toBeVisible();
 });

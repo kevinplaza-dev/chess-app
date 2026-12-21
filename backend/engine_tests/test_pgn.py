@@ -81,6 +81,8 @@ def test_move_numbers_need_no_period(text: str) -> None:
     ("fen", "text", "canonical"),
     [
         (START_FEN, "Ngf3", "Nf3"),
+        # Both knights reach d2, so the shortest form is Nbd2; the full square is right too.
+        ("4k3/8/8/8/8/5N2/8/1N2K3 w - - 0 1", "Nb1d2", "Nbd2"),
         # The c3 knight is pinned, so only the other one can reach e2.
         ("4k3/8/8/8/1b6/2N5/3K4/6N1 w - - 0 1", "Nge2", "Ne2"),
         ("4k3/8/8/8/8/8/3p4/1N2K3 w - - 0 1", "Nb1xd2", "Nxd2"),
