@@ -6,7 +6,7 @@ import { themes } from "../appearance/appearance";
 import { useAuth } from "../auth/AuthProvider";
 import { Avatar } from "../components/Avatar";
 import { ChessArtwork } from "../components/ChessArtwork";
-import { monthYear, SPEED_ICONS } from "../components/ratings";
+import { gamesPlayed, monthYear, RatingFigure, RecordText, SPEED_ICONS, useProvisional } from "../components/ratings";
 import { SessionStatus } from "../components/SessionStatus";
 import { timeControlSchema, timeControls } from "../types/api";
 
@@ -20,6 +20,7 @@ const plural = (count: number, one: string, many = `${one}s`) => `${count} ${cou
 export function HomePage() {
   const { status, user, session } = useAuth();
   const { appearance } = useAppearance();
+  const provisional = useProvisional(user?.username ?? "", user?.ratings ?? []);
   useEffect(() => {
     if (user) void session.reloadUser().catch(() => { /* Keep the last loaded account details. */ });
   }, [session, user?.id]);
@@ -67,7 +68,7 @@ export function HomePage() {
         <div className="rating-list">
           {speeds.map(({ name, label, icon: Icon }) => {
             const rating = user.ratings.find((entry) => entry.speed === name);
-            const games = rating ? rating.wins + rating.losses + rating.draws : 0;
+            const games = gamesPlayed(rating);
             // As on the profile: before the first rated game the stored 1200 is only a starting point, so no number.
             return <article className="rating-row" key={name} aria-label={`${label} rating`}>
               <Icon className="rating-icon" size={24} aria-hidden="true" />
@@ -76,11 +77,8 @@ export function HomePage() {
                 <span>{rating && games > 0 ? plural(games, "rated game") : "No rated games yet"}</span>
               </div>
               {rating && games > 0 && <>
-                <p className="rating-record">
-                  <span aria-hidden="true">+{rating.wins} −{rating.losses} ={rating.draws}</span>
-                  <span className="visually-hidden">{plural(rating.wins, "win")}, {plural(rating.losses, "loss", "losses")}, {plural(rating.draws, "draw")}</span>
-                </p>
-                <strong className="rating-value">{rating.rating}</strong>
+                <p className="rating-record"><RecordText record={rating} /></p>
+                <strong className="rating-value"><RatingFigure rating={rating.rating} provisional={provisional(name)} /></strong>
               </>}
             </article>;
           })}

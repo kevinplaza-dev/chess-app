@@ -3,11 +3,20 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../api/client";
+import * as players from "../api/players";
 import { clockDetail, elapsedLabel, MatchmakingPage } from "../pages/MatchmakingPage";
 import { auth, session } from "./authMock";
 import { authResult, deferred } from "./fixtures";
 
 vi.mock("../auth/AuthProvider", () => import("./authMock"));
+// The provisional flag comes from the public profile; by default no rating is provisional.
+vi.mock("../api/players", async original => ({ ...await original<typeof import("../api/players")>(), getProfile: vi.fn() }));
+const getProfile = vi.mocked(players.getProfile);
+const profileWith = (provisional: players.Speed[]) => ({
+  username: "kevin", avatar_key: null, created_at: "2026-12-01T00:00:00Z", is_me: true, recent_games: [],
+  ratings: players.SPEEDS.map(speed => ({ speed, rating: 1200, games: 1, wins: 1, losses: 0, draws: 0, peak: 1200, rank: null,
+    provisional: provisional.includes(speed) })),
+});
 
 const { authorized, deleteOnExit, reloadUser } = session;
 const user = {
@@ -15,6 +24,7 @@ const user = {
   ratings: authResult.user.ratings.map(row => ({
     ...row,
     rating: row.speed === "blitz" ? 1325 : 1200,
+    ...(row.speed === "blitz" ? { wins: 7, losses: 4, draws: 1 } : {}),
   })),
 };
 const ticket = "11111111-1111-4111-8111-111111111111";
@@ -26,6 +36,7 @@ beforeEach(() => {
   authorized.mockReset(); deleteOnExit.mockClear();
   reloadUser.mockReset(); reloadUser.mockResolvedValue(undefined);
   auth.user = user;
+  getProfile.mockReset(); getProfile.mockResolvedValue(profileWith([]));
 });
 afterEach(() => { vi.useRealTimers(); });
 
@@ -43,7 +54,8 @@ it("joins the selected queue and enters the game returned by the heartbeat", asy
   renderLobby();
   await act(async () => {});
   const picker = screen.getByRole("radiogroup", { name: "Time control" });
-  expect(picker).toHaveAccessibleDescription("Rated rapid · 10+0. Your rapid rating: 1200. A win raises it, a loss lowers it.");
+  // Rapid has no rated games: the stored 1200 is only a starting point, so no number.
+  expect(picker).toHaveAccessibleDescription("Rated rapid · 10+0. Your first game sets your rating.");
   fireEvent.click(screen.getByRole("radio", { name: /^3\+2 / }));
   expect(screen.getByRole("radio", { name: /^3\+2 / })).toBeChecked();
   expect(picker).toHaveAccessibleDescription(/^Rated blitz · 3\+2\. Your blitz rating: 1325\./);
@@ -149,27 +161,35 @@ describe("lobby states", () => {
 
   it("shows a status while checking for an existing search", () => {
     authorized.mockReturnValueOnce(new Promise(() => { /* pending */ }));
+    getProfile.mockReturnValue(new Promise(() => { /* pending */ }));
     renderLobby();
     expect(screen.getByRole("status")).toHaveTextContent("Checking your search…");
   });
 
   it("offers each time control as a radio in its speed's group, with that speed's rating", async () => {
-    auth.user = { ...user, ratings: user.ratings.map(row => row.speed === "blitz" ? { ...row, wins: 7, losses: 4, draws: 1 } : row) };
+    getProfile.mockResolvedValue(profileWith(["bullet"]));
+    auth.user = { ...user, ratings: user.ratings.map(row => row.speed === "bullet" ? { ...row, rating: 1216, wins: 1 } : row) };
     authorized.mockResolvedValueOnce(idle);
     renderLobby();
     await settle();
     const picker = screen.getByRole("radiogroup", { name: "Time control" });
     expect(screen.getAllByRole("radio").map(radio => (radio as HTMLInputElement).value)).toEqual(["1+0", "3+2", "5+0", "10+0", "15+10"]);
     expect(screen.getByRole("radio", { name: /^10\+0 / })).toBeChecked();
-    const blitz = screen.getByRole("group", { name: /^Blitz, your rating 1325/ });
-    expect(blitz).toHaveTextContent("12 games");
+    const blitz = screen.getByRole("group", { name: "Blitz, your rating 1325, 12 rated games" });
+    expect(blitz).toHaveTextContent("132512 rated games");
     expect(within(blitz).getAllByRole("radio").map(radio => radio.getAttribute("value"))).toEqual(["3+2", "5+0"]);
-    expect(screen.getByRole("group", { name: /^Bullet/ })).toHaveTextContent("No games yet");
+    // Provisional only when the server says so (bullet here), never from a local game count.
+    const bullet = screen.getByRole("group", { name: "Bullet, your rating 1216 provisional, 1 rated game" });
+    expect(bullet).toHaveTextContent("1216? provisional1 rated game");
+    expect(blitz).not.toHaveTextContent("provisional");
+    const rapid = screen.getByRole("group", { name: "Rapid, no rated games yet" });
+    expect(rapid).toHaveTextContent("No rated games yet");
+    expect(rapid).not.toHaveTextContent("1200");
     expect(screen.getByRole("radio", { name: "15+10 15 min + 10 s a move" })).not.toBeChecked();
     fireEvent.click(screen.getByRole("radio", { name: "1+0 1 min" }));
     expect(screen.getByRole("radio", { name: "1+0 1 min" })).toBeChecked();
     expect(screen.getByRole("radio", { name: /^10\+0 / })).not.toBeChecked();
-    expect(picker).toHaveAccessibleDescription(/^Rated bullet · 1\+0\. Your bullet rating: 1200\./);
+    expect(picker).toHaveAccessibleDescription(/^Rated bullet · 1\+0\. Your bullet rating: 1216\./);
   });
 
   it("locks the time control while the join request runs", async () => {
@@ -178,6 +198,25 @@ describe("lobby states", () => {
     await settle();
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Find opponent" })); });
     for (const radio of screen.getAllByRole("radio")) expect(radio).toBeDisabled();
+  });
+
+  it("shows no starting 1200 or provisional on the search card for a speed with no rated games", async () => {
+    getProfile.mockResolvedValue(profileWith(["rapid"]));
+    authorized.mockResolvedValue(queued);
+    renderLobby();
+    await settle();
+    const rating = screen.getByText("Your rapid rating").nextElementSibling;
+    expect(rating).toHaveTextContent("No rated games yet");
+    expect(rating).not.toHaveTextContent("1200");
+    expect(rating).not.toHaveTextContent("provisional");
+  });
+
+  it("marks the search card's rating provisional only when the server says so", async () => {
+    getProfile.mockResolvedValue(profileWith(["blitz"]));
+    authorized.mockResolvedValue({ ...queued, time_control: "3+2" });
+    renderLobby();
+    await settle();
+    expect(screen.getByText("Your blitz rating").nextElementSibling).toHaveTextContent("1325? provisional");
   });
 
   it("counts the search time and notes a long wait after a minute", async () => {
@@ -268,7 +307,7 @@ describe("lobby states", () => {
     authorized.mockResolvedValueOnce(idle);
     renderLobby();
     await settle();
-    expect(screen.getByRole("radiogroup", { name: "Time control" })).toHaveAccessibleDescription(/Your rapid rating: 1200\./);
+    expect(screen.getByRole("group", { name: "Blitz, your rating 1325, 12 rated games" })).toBeVisible();
     expect(reloadUser).toHaveBeenCalledOnce();
   });
 });

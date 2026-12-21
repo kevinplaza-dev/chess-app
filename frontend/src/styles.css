@@ -244,6 +244,12 @@ select.field { appearance: none; padding-inline-end: 44px; background-image: lin
 .rating-name span, .rating-record { color: var(--muted); font-size: var(--text-sm); }
 .rating-record { grid-column: 3; padding-inline-end: var(--space-5); font-variant-numeric: tabular-nums; word-spacing: .3em; white-space: nowrap; }
 .rating-value { grid-column: 4; min-width: 4ch; text-align: end; font-size: var(--text-xl); font-weight: var(--weight-strong); line-height: var(--leading-tight); letter-spacing: var(--tracking-title); font-variant-numeric: tabular-nums; }
+/* The provisional "?" (components/ratings Provisional) is a note on the number, not part of it: muted, regular
+   weight, never above small-text size. Beside a display-size number it is raised like a footnote mark, so "1201?"
+   never reads as a typo. Its title and visually hidden text say what it means. */
+.provisional-mark { margin-left: .1em; color: var(--muted); font-size: var(--text-sm); font-weight: var(--weight-regular);
+  letter-spacing: 0; cursor: help; }
+.rating-value .provisional-mark { margin-left: 2px; line-height: 1; vertical-align: super; }
 .avatar { display: flex; flex-shrink: 0; width: 52px; height: 52px; justify-content: center; align-items: center; overflow: hidden; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: var(--text-xl); font-weight: var(--weight-strong); line-height: 1; }
 .avatar img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
 .avatar-sm { width: 24px; height: 24px; font-size: var(--text-xs); }

@@ -64,7 +64,7 @@ test("rated game, leaderboard, profiles and avatars", async ({ base, players }, 
   await viewer.getByRole("heading", { name: "Ratings" }).waitFor();
   const blitzCard = viewer.locator(".profile-ratings li").filter({ has: viewer.getByRole("heading", { name: "Blitz" }) });
   await expect(blitzCard).toHaveText(/\d+\? provisional/);
-  await text(viewer, /Blitz rating went from \d+ to \d+ over \d+ games?/).waitFor();
+  await text(viewer, /Blitz rating went from \d+ to \d+ over \d+ games|One rated blitz game so far, rating \d+/).waitFor();
   await expect(viewer.locator(".profile-games tbody tr").first()).toHaveText(new RegExp(`^Loss by resignation.*vs ${blackName}`));
   await expect(viewer.getByRole("link", { name: /^Replay/ }), "Non-participant sees a Replay link").toHaveCount(0);
   await expect(viewer.getByRole("heading", { name: "Avatar", exact: true })).toHaveCount(0);
@@ -76,13 +76,13 @@ test("rated game, leaderboard, profiles and avatars", async ({ base, players }, 
   await white.getByRole("heading", { name: "Avatar", exact: true }).waitFor();
   await expect(white.getByRole("link", { name: `Replay game against ${blackName}` }))
     .toHaveAttribute("href", `/history/online/${gameId}`);
-  await text(white, /Blitz rating went from \d+ to \d+ over \d+ games?/).waitFor();
+  await text(white, /Blitz rating went from \d+ to \d+ over \d+ games|One rated blitz game so far, rating \d+/).waitFor();
   const speeds = white.getByRole("group", { name: "Speed" });
   await activate(white, speeds.getByRole("button", { name: "Bullet" }));
   await expect(speeds.getByRole("button", { name: "Bullet" })).toHaveAttribute("aria-pressed", "true");
   await text(white, "No rated bullet games yet").waitFor();
   await activate(white, speeds.getByRole("button", { name: "Blitz" }));
-  await text(white, /Blitz rating went from/).waitFor();
+  await text(white, /Blitz rating went from|One rated blitz game so far/).waitFor();
 
   // 6. Avatar: the client rejects an SVG; the API rejects one sent directly with 415.
   const fileInput = white.getByLabel("Choose an image");

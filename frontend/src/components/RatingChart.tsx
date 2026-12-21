@@ -12,6 +12,7 @@ export function chartSummary(speed: Speed, points: readonly RatingPoint[]): stri
   const first = points[0];
   const last = points[points.length - 1];
   if (!first || !last) return `No rated ${speed} games yet`;
+  if (points.length === 1) return `One rated ${speed} game so far, rating ${first.rating}. The chart starts after the second`;
   const games = `${points.length} game${points.length === 1 ? "" : "s"}`;
   return `${speedLabel(speed)} rating went from ${first.rating} to ${last.rating} over ${games}`;
 }
@@ -49,11 +50,12 @@ export function RatingChart({ speed, points }: { speed: Speed; points: readonly 
   const first = points[0];
   const last = points[points.length - 1];
   if (!first || !last) return <p className="profile-empty">No rated {speed} games yet</p>;
+  // One point is no line: say where the rating stands instead of drawing an empty plot with a dot.
+  if (points.length < 2) return <p className="rating-chart-summary rating-chart-single">{chartSummary(speed, points)}.</p>;
   const ticks = ratingTicks(Math.min(...points.map(point => point.rating)), Math.max(...points.map(point => point.rating)));
   const top = ticks[0]!;
   const bottom = ticks[ticks.length - 1]!;
-  const x = (index: number): number => points.length === 1
-    ? WIDTH / 2 : PAD_X + (index / (points.length - 1)) * (WIDTH - 2 * PAD_X);
+  const x = (index: number): number => PAD_X + (index / (points.length - 1)) * (WIDTH - 2 * PAD_X);
   const y = (rating: number): number => PAD_Y + ((top - rating) / (top - bottom)) * (HEIGHT - 2 * PAD_Y);
   const line = points.map((point, index) => `${x(index).toFixed(1)},${y(point.rating).toFixed(1)}`).join(" ");
   const summary = chartSummary(speed, points);
@@ -78,8 +80,8 @@ export function RatingChart({ speed, points }: { speed: Speed; points: readonly 
       <div className="rating-chart-plot">
         <svg aria-hidden="true" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="none" focusable="false">
           {ticks.map(tick => <line key={tick} className="rating-chart-grid" x1={0} x2={WIDTH} y1={y(tick)} y2={y(tick)} />)}
-          {points.length > 1 && <polyline className="rating-chart-line" strokeWidth={2.5} points={line}
-            strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />}
+          <polyline className="rating-chart-line" strokeWidth={2.5} points={line}
+            strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
         </svg>
         {/* The latest rating is the one the page is about: a round marker drawn in HTML, since a circle inside the
             stretched SVG (preserveAspectRatio="none") would turn into an ellipse. */}

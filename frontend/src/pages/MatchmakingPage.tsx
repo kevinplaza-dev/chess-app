@@ -4,7 +4,7 @@ import { z } from "zod";
 import { SPEEDS, speedLabel, type Speed } from "../api/players";
 import { useAuth } from "../auth/AuthProvider";
 import { errorMessage, type AuthSession } from "../auth/session";
-import { SPEED_ICONS } from "../components/ratings";
+import { gamesPlayed, RatingFigure, SPEED_ICONS, speedRatingName, useProvisional } from "../components/ratings";
 import { SessionStatus } from "../components/SessionStatus";
 import { timeControlSchema, timeControls, type TimeControl, type User } from "../types/api";
 import "../play.css";
@@ -31,27 +31,23 @@ const controlsBySpeed = SPEEDS.map(speed => ({
 const longWait = 60;
 
 type Rating = User["ratings"][number];
-const gamesPlayed = (rating: Rating) => rating.wins + rating.losses + rating.draws;
 
-/** "12 games", "3 games, provisional" (fewer than 5 rated games), or "No games yet". */
-function gamesNote(rating: Rating): string {
+/** Under the speed name: the rating and its rated games, or one plain line before the first rated game
+    (the stored 1200 is only a starting point, as on home and the profile). */
+function SpeedRating({ rating, provisional }: { rating: Rating | undefined; provisional: boolean }) {
   const games = gamesPlayed(rating);
-  if (!games) return "No games yet";
-  return `${games} ${games === 1 ? "game" : "games"}${games < 5 ? ", provisional" : ""}`;
-}
-
-function RatingFigure({ rating }: { rating: Rating | undefined }) {
-  if (!rating) return <span className="tc-rating tc-rating-none">No rating yet</span>;
+  if (!rating || !games) return <span className="tc-rating tc-rating-none">No rated games yet</span>;
   return <span className="tc-rating">
-    <span className="tc-rating-value">{rating.rating}</span>
-    <span className="tc-rating-games">{gamesNote(rating)}</span>
+    <RatingFigure className="tc-rating-value" rating={rating.rating} provisional={provisional} />
+    <span className="tc-rating-games">{games} rated {games === 1 ? "game" : "games"}</span>
   </span>;
 }
 
 /** Five clocks as one native radio group (arrow keys move and select), laid out in Bullet, Blitz and Rapid rows
     that each carry the player's rating for that speed. */
-function TimeControlPicker({ value, onChange, ratings, disabled, describedBy }: {
-  value: TimeControl; onChange: (next: TimeControl) => void; ratings: User["ratings"]; disabled: boolean; describedBy?: string;
+function TimeControlPicker({ value, onChange, ratings, provisional, disabled, describedBy }: {
+  value: TimeControl; onChange: (next: TimeControl) => void; ratings: User["ratings"]; provisional: (speed: Speed) => boolean;
+  disabled: boolean; describedBy?: string;
 }) {
   return <fieldset className="tc-picker" role="radiogroup" aria-labelledby="tc-legend" aria-describedby={describedBy} disabled={disabled}>
     <legend id="tc-legend" className="tc-legend">Time control</legend>
@@ -59,11 +55,11 @@ function TimeControlPicker({ value, onChange, ratings, disabled, describedBy }: 
     {controlsBySpeed.map(({ speed, controls }) => {
       const Icon = SPEED_ICONS[speed];
       const rating = ratings.find(row => row.speed === speed);
-      const name = rating ? `${speedLabel(speed)}, your rating ${rating.rating}, ${gamesNote(rating).toLowerCase()}` : `${speedLabel(speed)}, no rating yet`;
+      const name = `${speedLabel(speed)}, ${speedRatingName(rating, provisional(speed))}`;
       return <div key={speed} className="tc-speed" role="group" aria-label={name}>
         <div className="tc-speed-label">
           <span className="tc-speed-name"><Icon size={20} aria-hidden="true" />{speedLabel(speed)}</span>
-          <RatingFigure rating={rating} />
+          <SpeedRating rating={rating} provisional={provisional(speed)} />
         </div>
         <div className="tc-options">
           {controls.map(control => <label key={control} className="tc-tile">
@@ -80,7 +76,7 @@ function TimeControlPicker({ value, onChange, ratings, disabled, describedBy }: 
   </fieldset>;
 }
 
-function SearchStatus({ control, rating }: { control: TimeControl; rating: Rating | undefined }) {
+function SearchStatus({ control, rating, provisional }: { control: TimeControl; rating: Rating | undefined; provisional: boolean }) {
   const [started] = useState(() => Date.now());
   const [now, setNow] = useState(started);
   useEffect(() => {
@@ -101,7 +97,9 @@ function SearchStatus({ control, rating }: { control: TimeControl; rating: Ratin
       </p>}
     </div>
     <dl className="search-facts">
-      <div><dt>Your {speed} rating</dt><dd>{rating ? <>{rating.rating}{gamesPlayed(rating) < 5 && <span className="search-provisional"> provisional</span>}</> : "None yet"}</dd></div>
+      <div><dt>Your {speed} rating</dt><dd>{rating && gamesPlayed(rating) > 0
+        ? <RatingFigure rating={rating.rating} provisional={provisional} />
+        : <span className="search-none">No rated games yet</span>}</dd></div>
       <div><dt>Searching for</dt><dd><time dateTime={`PT${Math.floor(seconds)}S`}>{elapsedLabel(seconds)}</time></dd></div>
     </dl>
   </>;
@@ -131,7 +129,9 @@ function Lobby({ session, user }: { session: AuthSession; user: User }) {
   const ticketId = queue?.state === "queued" ? queue.ticket_id : null;
   const selected = timeControls[queue?.state === "queued" ? queue.time_control : control];
   const rating = user.ratings.find(row => row.speed === selected.speed);
-  const ratingText = rating ? `Your ${rating.speed} rating: ${rating.rating}` : null;
+  // Before the first rated game at a speed there is no rating to put at stake, only a starting point.
+  const ratingText = rating && gamesPlayed(rating) > 0 ? `Your ${rating.speed} rating: ${rating.rating}` : null;
+  const provisional = useProvisional(user.username, user.ratings);
 
   const saveQueue = useCallback((next: Queue) => {
     liveTicket.current = next.state === "queued" ? next.ticket_id : null;
@@ -267,14 +267,14 @@ function Lobby({ session, user }: { session: AuthSession; user: User }) {
         setLoadAttempt(attempt => attempt + 1);
       }}>Retry</button> : <p role="status">Checking your search…</p>
     ) : queue.state === "queued" ? <div className="search-card">
-      <SearchStatus key={queue.ticket_id} control={queue.time_control} rating={rating} />
+      <SearchStatus key={queue.ticket_id} control={queue.time_control} rating={rating} provisional={provisional(selected.speed)} />
       <button className="button-quiet" type="button" disabled={action !== null}
         onClick={() => { void changeSearch("cancel"); }}>
         {action === "cancel" ? "Canceling…" : "Cancel search"}
       </button>
     </div> : <form className="play-form" onSubmit={join}>
       {notice && <p role="status">{notice}</p>}
-      <TimeControlPicker value={control} onChange={setControl} ratings={user.ratings} disabled={action !== null}
+      <TimeControlPicker value={control} onChange={setControl} ratings={user.ratings} provisional={provisional} disabled={action !== null}
         describedBy="lobby-rating" />
       <div className="play-submit">
         <button className="button-primary" disabled={action !== null}>

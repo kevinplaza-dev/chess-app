@@ -33,18 +33,20 @@ it("offers the full data as a table inside a details element", async () => {
   expect(within(rows[0]!).getAllByRole("columnheader").map(cell => cell.textContent)).toEqual(["Date", "Rating"]);
 });
 
-it("shows an empty state and handles a single game", () => {
+it("shows an empty state, and a sentence instead of a plot for a single game", () => {
   const empty = render(<RatingChart speed="bullet" points={[]} />);
   expect(screen.getByText("No rated bullet games yet")).toBeVisible();
   expect(empty.container.querySelector("svg")).toBeNull();
   empty.unmount();
   const { container } = render(<RatingChart speed="bullet" points={points.slice(0, 1)} />);
-  expect(screen.getByText("Bullet rating went from 1200 to 1200 over 1 game.")).toBeVisible();
-  // A single game is the latest-rating marker alone (HTML, not an SVG circle that would stretch into an ellipse).
-  expect(container.querySelector("circle")).toBeNull();
-  expect(container.querySelector("polyline")).toBeNull();
-  expect(container.querySelector(".rating-chart-now")).not.toBeNull();
+  // One point is no line: no frame, plot, marker, stats or data table, just where the rating stands.
+  expect(screen.getByText("One rated bullet game so far, rating 1200. The chart starts after the second.")).toBeVisible();
+  expect(container.querySelector("svg")).toBeNull();
+  expect(container.querySelector(".rating-chart-now")).toBeNull();
+  expect(container.querySelector("dl")).toBeNull();
+  expect(screen.queryByText("Show rating data")).toBeNull();
   expect(chartSummary("blitz", [])).toBe("No rated blitz games yet");
+  expect(chartSummary("blitz", points.slice(0, 1))).toBe("One rated blitz game so far, rating 1200. The chart starts after the second");
 });
 
 it("states the trend of the charted games: now, change from the first point, range and count", () => {
@@ -60,7 +62,3 @@ it("states the trend of the charted games: now, change from the first point, ran
   expect(chartTrend([])).toBeNull();
 });
 
-it("shows only the current rating and count for a single game", () => {
-  render(<RatingChart speed="rapid" points={points.slice(0, 1)} />);
-  expect(screen.getByText("Now").closest("dl")).toHaveTextContent("Now1200Games shown1");
-});

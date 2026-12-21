@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { cleanup, act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -91,13 +91,13 @@ it("renders the header, ratings, chart and recent games", async () => {
   const blitz = within(ratings).getByRole("heading", { name: "Blitz" }).closest("li");
   expect(blitz).toHaveTextContent("1264");
   expect(blitz).toHaveTextContent("1270");
-  expect(blitz).toHaveTextContent("6 W · 2 L · 1 D");
+  // One record notation across the app: +W −L =D, spoken in words.
   expect(blitz).toHaveTextContent("6 wins, 2 losses, 1 draw");
-  expect(blitz).toHaveTextContent("9 games · 6 W · 2 L · 1 D · 67% won");
+  expect(blitz?.querySelector(".profile-record")).toHaveTextContent(/^9 games · \+6 \u22122 =16 wins, 2 losses, 1 draw · 67% won$/);
   // The record is text only: no proportion bar.
   expect(blitz?.querySelector(".profile-record-bar")).toBeNull();
   // The header sums every speed's record.
-  expect(screen.getByText(/^9 rated games:/)).toHaveTextContent("9 rated games: 6 W · 2 L · 1 D6 wins, 2 losses, 1 draw");
+  expect(screen.getByText(/^9 rated games/)).toHaveTextContent("9 rated games · +6 \u22122 =16 wins, 2 losses, 1 draw");
   // Competition rank can't give a page number (ties), so the link opens the speed's board.
   expect(within(blitz as HTMLElement).getByRole("link", { name: "Rank 30. Open the Blitz leaderboard" }))
     .toHaveAttribute("href", "/leaderboard?speed=blitz");
@@ -134,6 +134,19 @@ it("renders the header, ratings, chart and recent games", async () => {
   expect(screen.queryByRole("heading", { name: "Avatar" })).toBeNull();
 });
 
+it("explains a provisional rating once, under the ratings, and only when one is shown", async () => {
+  serve(rapidProfile(), { rapid: [] });
+  page("/players/ada");
+  const ratings = await screen.findByRole("region", { name: "Ratings" });
+  expect(within(ratings).getByText("?")).toHaveAttribute("title", "Provisional: fewer than 5 rated games");
+  expect(within(ratings).getByText("A ? marks a provisional rating: fewer than 5 rated games.")).toBeVisible();
+  cleanup();
+  serve(profile());
+  page("/players/ada");
+  await screen.findByRole("region", { name: "Ratings" });
+  expect(screen.queryByText(/marks a provisional rating/)).toBeNull();
+});
+
 it("switches the chart speed and refetches its history", async () => {
   serve(profile());
   page("/players/ada");
@@ -149,7 +162,9 @@ it("shows empty states for a player without games", async () => {
   serve(profile({ ratings: [rating("bullet", 0), rating("blitz", 0), rating("rapid", 0)], recent_games: [] }), {});
   page("/players/ada");
   expect(await screen.findByText("@ada hasn't finished a rated game yet.")).toBeVisible();
-  expect(screen.getAllByText("No rated games yet")).toHaveLength(3);
+  // Said once: no per-speed "No rated games yet" columns as well.
+  expect(screen.queryByText("No rated games yet")).toBeNull();
+  expect(screen.getByRole("region", { name: "Ratings" })).toHaveTextContent("@ada hasn't finished a rated game yet.");
   // One empty state under the ratings: no chart section, history request or empty games list of its own.
   expect(screen.queryByRole("region", { name: "Rating history" })).toBeNull();
   expect(screen.queryByRole("region", { name: "Recent games" })).toBeNull();

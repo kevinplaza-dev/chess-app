@@ -60,7 +60,7 @@ describe("RatingChart", () => {
 
   it("summarises with singular and plural game counts", () => {
     expect(chartSummary("rapid", [])).toBe("No rated rapid games yet");
-    expect(chartSummary("bullet", [point(1200, 1)])).toBe("Bullet rating went from 1200 to 1200 over 1 game");
+    expect(chartSummary("bullet", [point(1200, 1)])).toBe("One rated bullet game so far, rating 1200. The chart starts after the second");
     expect(chartSummary("blitz", [point(1200, 1), point(1180, 2), point(1250, 3)])).toBe("Blitz rating went from 1200 to 1250 over 3 games");
   });
 

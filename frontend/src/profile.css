@@ -25,7 +25,9 @@
 .profile-rating-empty p { font-size: var(--text-sm); }
 /* A lone display number: proportional figures, so Manrope's tabular 1s don't space it out. */
 .profile-rating-value { font-size: var(--text-3xl); font-weight: var(--weight-strong); line-height: var(--leading-tight); letter-spacing: var(--tracking-display); }
-.profile-rating-value .provisional-mark { color: var(--muted); }
+.profile-rating-value .provisional-mark { margin-left: 2px; font-size: var(--text-md); line-height: 1; vertical-align: super; }
+/* One line under the speeds explains the "?" (as the leaderboard does). */
+.profile-note { margin-top: var(--space-3); color: var(--muted); font-size: var(--text-xs); line-height: var(--leading-ui); }
 /* The rating with its peak and rank beside it (at every width), then the record as one muted line of text. */
 .profile-rating-line { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2) var(--space-5); }
 .profile-stats { display: flex; gap: var(--space-5); margin: 0 0 var(--space-1); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
@@ -33,6 +35,8 @@
 .profile-stats dd { margin: 0; font-weight: var(--weight-medium); }
 .profile-stats a, .profile-games a { text-decoration: underline; text-underline-offset: 4px; }
 .profile-record { color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+/* Each part ("9 games", "· +6 −2 =1", "· 67% won") keeps together, so a wrap never strands a separator. */
+.profile-record > span { white-space: nowrap; }
 .profile-total { margin-top: var(--space-2); font-variant-numeric: tabular-nums; }
 .profile-total strong { font-weight: var(--weight-strong); }
 
@@ -58,6 +62,7 @@
 .rating-chart-line { fill: none; stroke: var(--accent); }
 .rating-chart-grid { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .rating-chart-summary { margin-top: var(--space-3); font-size: var(--text-sm); color: var(--muted); }
+.rating-chart-single { margin-top: 0; }
 .rating-chart-data { margin-top: var(--space-2); font-size: var(--text-sm); }
 .rating-chart-data summary { cursor: pointer; font-weight: 650; min-height: 44px; display: flex; align-items: center; }
 .rating-chart-data table { border-collapse: collapse; font-variant-numeric: tabular-nums; margin-top: 8px; }

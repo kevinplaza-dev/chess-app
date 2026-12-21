@@ -10,7 +10,7 @@ import { errorMessage } from "../auth/session";
 import { Avatar } from "../components/Avatar";
 import { AvatarEditor } from "../components/AvatarEditor";
 import { RatingChart } from "../components/RatingChart";
-import { monthYear, mostPlayedSpeed, Provisional, shortDate, SPEED_ICONS } from "../components/ratings";
+import { monthYear, mostPlayedSpeed, RatingFigure, RecordText, shortDate, SPEED_ICONS } from "../components/ratings";
 
 const OUTCOME: Record<RecentGame["outcome"], string> = { win: "Win", loss: "Loss", draw: "Draw" };
 
@@ -53,7 +53,7 @@ function RatingRow({ rating }: { rating: ProfileRating }) {
   return <li>
     {title}
     <div className="profile-rating-line">
-      <strong className="profile-rating-value">{rating.rating}<Provisional show={rating.provisional} /></strong>
+      <strong className="profile-rating-value"><RatingFigure rating={rating.rating} provisional={rating.provisional} /></strong>
       <dl className="profile-stats">
         <div><dt>Peak</dt><dd>{rating.peak}</dd></div>
         {/* Rank is a competition rank (ties share it) while leaderboard pages go by row position, so no page
@@ -67,12 +67,14 @@ function RatingRow({ rating }: { rating: ProfileRating }) {
   </li>;
 }
 
-/** "9 games · 6 W · 2 L · 1 D · 67% won" as one line of text (no bar: the counts are the information). */
+/** "9 games · +6 −2 =1 · 67% won" as one line of text (no bar: the counts are the information). Each part keeps
+    together, so a narrow column wraps between parts and never leaves a separator at a line end. */
 function RecordLine({ record }: { record: { games: number; wins: number; losses: number; draws: number } }) {
-  const won = `${Math.round((record.wins / record.games) * 100)}%\u00a0won`; // never split from its number
+  const won = `${Math.round((record.wins / record.games) * 100)}% won`;
   return <p className="profile-record">
-    <span aria-hidden="true">{plural(record.games, "game")} · {record.wins} W · {record.losses} L · {record.draws} D · {won}</span>
-    <span className="visually-hidden">{plural(record.games, "game")}: {plural(record.wins, "win")}, {plural(record.losses, "loss", "losses")}, {plural(record.draws, "draw")}. {won}.</span>
+    <span>{plural(record.games, "game")}</span>{" "}
+    <span><span aria-hidden="true">· </span><RecordText record={record} /></span>{" "}
+    <span><span aria-hidden="true">· </span>{won}</span>
   </p>;
 }
 
@@ -199,8 +201,8 @@ export function ProfilePage() {
       <div>
         <h1 tabIndex={-1}>{notFound ? "Player not found" : username}</h1>
         {profile && <p className="profile-muted">Member since {monthYear(profile.created_at)}</p>}
-        {total && total.games > 0 && <p className="profile-total">{plural(total.games, "rated game")}: <span aria-hidden="true"><strong>{total.wins}</strong> W
-          · <strong>{total.losses}</strong> L · <strong>{total.draws}</strong> D</span><span className="visually-hidden">{plural(total.wins, "win")}, {plural(total.losses, "loss", "losses")}, {plural(total.draws, "draw")}</span></p>}
+        {total && total.games > 0 && <p className="profile-total">{plural(total.games, "rated game")}
+          <span aria-hidden="true"> · </span><RecordText record={total} /></p>}
       </div>
     </header>
 
@@ -213,14 +215,18 @@ export function ProfilePage() {
     </div> : !profile ? <p className="profile-feedback" role="status">Loading profile…</p> : <>
       <section className="profile-section" aria-labelledby="profile-ratings">
         <h2 id="profile-ratings">Ratings</h2>
-        <ul className="profile-ratings">{SPEEDS.map(name => {
-          const rating = profile.ratings.find(entry => entry.speed === name);
-          return rating ? <RatingRow key={name} rating={rating} /> : null;
-        })}</ul>
+        {/* A player with no rated games gets one sentence here, not a "no games" line per speed and section. */}
+        {unrated ? <EmptyRecord profile={profile} /> : <>
+          <ul className="profile-ratings">{SPEEDS.map(name => {
+            const rating = profile.ratings.find(entry => entry.speed === name);
+            return rating ? <RatingRow key={name} rating={rating} /> : null;
+          })}</ul>
+          {profile.ratings.some(entry => entry.games > 0 && entry.provisional) &&
+            <p className="profile-note">A ? marks a provisional rating: fewer than 5 rated games.</p>}
+        </>}
       </section>
 
-      {/* A player with no rated games gets one empty state under the ratings, not one per section. */}
-      {unrated ? <EmptyRecord profile={profile} /> : <>
+      {!unrated && <>
       <section className="profile-section" aria-labelledby="profile-history">
         <h2 id="profile-history">Rating history</h2>
         <div className="profile-speeds" role="group" aria-label="Speed">

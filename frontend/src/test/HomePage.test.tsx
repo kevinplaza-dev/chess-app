@@ -1,16 +1,23 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
+import * as players from "../api/players";
 import { HomePage } from "../pages/HomePage";
 import type { User } from "../types/api";
 import { auth, session } from "./authMock";
 import { authResult } from "./fixtures";
 
 vi.mock("../auth/AuthProvider", () => import("./authMock"));
+// The provisional flag comes from the public profile; left pending unless a test answers it.
+vi.mock("../api/players", async original => ({ ...await original<typeof import("../api/players")>(), getProfile: vi.fn() }));
+const getProfile = vi.mocked(players.getProfile);
 
 const { reloadUser } = session;
 
-beforeEach(() => { reloadUser.mockReset(); reloadUser.mockResolvedValue(undefined); auth.user = authResult.user; });
+beforeEach(() => {
+  reloadUser.mockReset(); reloadUser.mockResolvedValue(undefined); auth.user = authResult.user;
+  getProfile.mockReset(); getProfile.mockReturnValue(new Promise(() => { /* pending */ }));
+});
 
 const page = () => render(<MemoryRouter><HomePage /></MemoryRouter>);
 
@@ -48,6 +55,25 @@ it("summarises each speed, including unrated and single-game speeds", () => {
   expect(screen.getByRole("link", { name: "Find a rated game" })).toHaveAttribute("href", "/play");
   expect(screen.getByRole("link", { name: "Play the computer" })).toHaveAttribute("href", "/games");
   expect(screen.getByRole("link", { name: "Practice board" })).toHaveAttribute("href", "/practice");
+});
+
+it("marks a rating provisional when the server says so, as the profile does", async () => {
+  auth.user = { ...authResult.user, ratings: [
+    { speed: "bullet", rating: 1180, wins: 0, losses: 1, draws: 0 },
+    { speed: "blitz", rating: 1232, wins: 4, losses: 2, draws: 1 },
+  ] };
+  getProfile.mockResolvedValue({
+    username: "kevin", avatar_key: null, created_at: "2026-10-01T00:00:00Z", is_me: true, recent_games: [],
+    ratings: [
+      { speed: "bullet", rating: 1180, games: 1, wins: 0, losses: 1, draws: 0, peak: 1200, rank: 4, provisional: true },
+      { speed: "blitz", rating: 1232, games: 7, wins: 4, losses: 2, draws: 1, peak: 1240, rank: 2, provisional: false },
+    ],
+  });
+  page();
+  await act(async () => {});
+  expect(getProfile).toHaveBeenCalledWith("kevin");
+  expect(screen.getByRole("article", { name: "Bullet rating" })).toHaveTextContent("1180? provisional");
+  expect(screen.getByRole("article", { name: "Blitz rating" })).not.toHaveTextContent("provisional");
 });
 
 it("shows no number for a speed with a stored rating but no rated games, like the profile", () => {
