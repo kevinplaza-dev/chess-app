@@ -26,19 +26,13 @@
 /* A lone display number: proportional figures, so Manrope's tabular 1s don't space it out. */
 .profile-rating-value { font-size: var(--text-3xl); font-weight: var(--weight-strong); line-height: var(--leading-tight); letter-spacing: var(--tracking-display); }
 .profile-rating-value .provisional-mark { color: var(--muted); }
-.profile-stats { display: grid; grid-template-columns: repeat(2, minmax(0, max-content)); gap: var(--space-2) var(--space-5); margin: 0; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+/* The rating with its peak and rank beside it (at every width), then the record as one muted line of text. */
+.profile-rating-line { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2) var(--space-5); }
+.profile-stats { display: flex; gap: var(--space-5); margin: 0 0 var(--space-1); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 .profile-stats dt { color: var(--muted); font-size: var(--text-xs); }
-.profile-stats dd { margin: 2px 0 0; font-weight: var(--weight-medium); }
+.profile-stats dd { margin: 0; font-weight: var(--weight-medium); }
 .profile-stats a, .profile-games a { text-decoration: underline; text-underline-offset: 4px; }
-
-/* Win / draw / loss: the counts in text, then one bar split in the same proportions (win accent, draw grey,
-   loss the error tone), so a record reads at a glance; the text carries the meaning, not the colour. */
-.profile-record { display: grid; gap: var(--space-2); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
-.profile-record-bar { display: flex; gap: 2px; height: 6px; border-radius: 3px; overflow: hidden; }
-.profile-record-bar > span { min-width: 4px; }
-.profile-record-bar .is-win { background: var(--accent); }
-.profile-record-bar .is-draw { background: var(--field-line); }
-.profile-record-bar .is-loss { background: var(--error); }
+.profile-record { color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 .profile-total { margin-top: var(--space-2); font-variant-numeric: tabular-nums; }
 .profile-total strong { font-weight: var(--weight-strong); }
 
@@ -113,12 +107,10 @@
 @media (max-width: 767px) {
   .profile-header { gap: var(--space-4); }
   .profile-ratings { grid-template-columns: minmax(0, 1fr); border-bottom: 0; }
-  .profile-ratings li, .profile-ratings li + li { grid-template-columns: minmax(0, 1fr) auto; padding: var(--space-4) 0; border-left: 0; border-bottom: 1px solid var(--line); column-gap: var(--space-4); }
-  .profile-ratings h3 { grid-column: 1; }
-  .profile-rating-value { grid-column: 2; grid-row: 1; font-size: var(--text-2xl); }
-  .profile-stats { grid-column: 1 / -1; grid-template-columns: repeat(4, max-content); }
-  .profile-record { grid-column: 1 / -1; }
-  .profile-rating-empty p { grid-column: 2; text-align: right; }
+  .profile-ratings li, .profile-ratings li + li { gap: var(--space-2); padding: var(--space-4) 0; border-left: 0; border-bottom: 1px solid var(--line); }
+  .profile-rating-value { font-size: var(--text-2xl); }
+  .profile-rating-empty { grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-4); }
+  .profile-rating-empty p { text-align: right; }
 }
 /* Below 1024px the seven columns squeeze the opponent's name, so each game becomes a three-line block. */
 @media (max-width: 1023px) {

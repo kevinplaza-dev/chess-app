@@ -93,8 +93,9 @@ it("renders the header, ratings, chart and recent games", async () => {
   expect(blitz).toHaveTextContent("1270");
   expect(blitz).toHaveTextContent("6 W · 2 L · 1 D");
   expect(blitz).toHaveTextContent("6 wins, 2 losses, 1 draw");
-  expect(blitz).toHaveTextContent("Games9");
-  expect(blitz).toHaveTextContent("67%");
+  expect(blitz).toHaveTextContent("9 games · 6 W · 2 L · 1 D · 67% won");
+  // The record is text only: no proportion bar.
+  expect(blitz?.querySelector(".profile-record-bar")).toBeNull();
   // The header sums every speed's record.
   expect(screen.getByText(/^9 rated games:/)).toHaveTextContent("9 rated games: 6 W · 2 L · 1 D6 wins, 2 losses, 1 draw");
   // Competition rank can't give a page number (ties), so the link opens the speed's board.

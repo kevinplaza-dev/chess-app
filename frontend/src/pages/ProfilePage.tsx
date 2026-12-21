@@ -52,35 +52,28 @@ function RatingRow({ rating }: { rating: ProfileRating }) {
   </li>;
   return <li>
     {title}
-    <strong className="profile-rating-value">{rating.rating}<Provisional show={rating.provisional} /></strong>
-    <dl className="profile-stats">
-      <div><dt>Peak</dt><dd>{rating.peak}</dd></div>
-      {/* Rank is a competition rank (ties share it) while leaderboard pages go by row position, so no page
-          number can be derived from it: link to the speed's board, where "Show my row" finds your own row. */}
-      <div><dt>Rank</dt><dd>{rating.rank === null ? "Unranked" :
-        <Link to={`/leaderboard?speed=${rating.speed}`}
-          aria-label={`Rank ${rating.rank}. Open the ${label} leaderboard`}>#{rating.rank}</Link>}</dd></div>
-      <div><dt>Games</dt><dd>{rating.games}</dd></div>
-      <div><dt>Win rate</dt><dd>{Math.round((rating.wins / rating.games) * 100)}%</dd></div>
-    </dl>
+    <div className="profile-rating-line">
+      <strong className="profile-rating-value">{rating.rating}<Provisional show={rating.provisional} /></strong>
+      <dl className="profile-stats">
+        <div><dt>Peak</dt><dd>{rating.peak}</dd></div>
+        {/* Rank is a competition rank (ties share it) while leaderboard pages go by row position, so no page
+            number can be derived from it: link to the speed's board, where "Show my row" finds your own row. */}
+        <div><dt>Rank</dt><dd>{rating.rank === null ? "Unranked" :
+          <Link to={`/leaderboard?speed=${rating.speed}`}
+            aria-label={`Rank ${rating.rank}. Open the ${label} leaderboard`}>#{rating.rank}</Link>}</dd></div>
+      </dl>
+    </div>
     <RecordLine record={rating} />
   </li>;
 }
 
-/** "6 W · 2 L · 1 D" with full words for screen readers, over a bar split in the same proportions. */
+/** "9 games · 6 W · 2 L · 1 D · 67% won" as one line of text (no bar: the counts are the information). */
 function RecordLine({ record }: { record: { games: number; wins: number; losses: number; draws: number } }) {
-  const share = (count: number) => `${(count / record.games) * 100}%`;
-  return <div className="profile-record">
-    <p>
-      <span aria-hidden="true">{record.wins} W · {record.losses} L · {record.draws} D</span>
-      <span className="visually-hidden">{plural(record.wins, "win")}, {plural(record.losses, "loss", "losses")}, {plural(record.draws, "draw")}</span>
-    </p>
-    <span className="profile-record-bar" aria-hidden="true">
-      {record.wins > 0 && <span className="is-win" style={{ width: share(record.wins) }} />}
-      {record.draws > 0 && <span className="is-draw" style={{ width: share(record.draws) }} />}
-      {record.losses > 0 && <span className="is-loss" style={{ width: share(record.losses) }} />}
-    </span>
-  </div>;
+  const won = `${Math.round((record.wins / record.games) * 100)}%\u00a0won`; // never split from its number
+  return <p className="profile-record">
+    <span aria-hidden="true">{plural(record.games, "game")} · {record.wins} W · {record.losses} L · {record.draws} D · {won}</span>
+    <span className="visually-hidden">{plural(record.games, "game")}: {plural(record.wins, "win")}, {plural(record.losses, "loss", "losses")}, {plural(record.draws, "draw")}. {won}.</span>
+  </p>;
 }
 
 /** The recent games as a match list: result, opponent, colour, rating change, game type, date, replay. */
