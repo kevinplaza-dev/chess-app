@@ -63,7 +63,7 @@
 .replay-page { padding-top: var(--page-top-board); }
 .replay {
   /* Above and below the board: header, title row, both strips, controls and the position line. */
-  --board-size: clamp(240px, calc(100dvh - 348px), 720px);
+  --board-size: clamp(240px, calc(100dvh - 274px), 720px);
 }
 .replay-heading { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2) var(--space-4); margin-bottom: var(--space-3); }
 .replay-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); min-width: 0; }
@@ -81,7 +81,7 @@
 /* Each side's points (1, 0 or ½) at the end of its strip, as on a score sheet: plain text, not a box, so it never
    reads as a clock. The winner's is in the text ink and weight; the accent stays for the board's last move. */
 .replay .player-strip > .replay-score {
-  flex: none; margin-left: auto; min-width: 2ch; color: var(--muted); font-size: var(--text-md); font-weight: var(--weight-medium);
+  flex: none; margin-left: auto; color: var(--muted); font-size: var(--text-sm); font-weight: var(--weight-medium);
   line-height: var(--leading-snug); text-align: right; font-variant-numeric: tabular-nums;
 }
 .replay .player-strip > .replay-score.won { color: var(--text); font-weight: var(--weight-strong); }
@@ -94,7 +94,8 @@
   .replay .piece { width: 80%; height: 80%; }
   .replay .square:focus-visible { outline-offset: -3px; }
 }
-.replay-controls { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-2); margin-top: var(--space-2); }
+.replay-stepper { min-width: 0; }
+.replay-controls { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-2); }
 .replay-controls .button-quiet { min-height: var(--control-h-sm); padding-inline: var(--space-2); min-width: 0; cursor: pointer; }
 .replay-controls .button-quiet:disabled { cursor: default; }
 .replay-position { color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; padding-top: var(--space-2); min-height: 28px; }
@@ -140,8 +141,8 @@
   .replay-outcome { font-size: var(--text-lg); }
 }
 @media (min-width: 768px) and (max-width: 1099px) and (orientation: portrait) {
-  .replay-layout .board-column { max-width: max(240px, calc(100dvh - 400px)); margin-inline: 0; }
-  .replay-sidebar { padding-top: var(--space-6); }
+  .replay-layout :is(.board-column, .replay-sidebar) { max-width: max(240px, calc(100dvh - 424px)); margin-inline: 0; }
+  .replay-sidebar { padding-top: var(--space-4); }
 }
 @media (max-width: 767px) {
   .history-heading { align-items: flex-start; gap: var(--space-4); flex-wrap: wrap; }
