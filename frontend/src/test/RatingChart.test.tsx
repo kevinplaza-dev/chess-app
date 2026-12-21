@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
-import { RatingChart, chartSummary } from "../components/RatingChart";
+import { RatingChart, chartSummary, chartTrend } from "../components/RatingChart";
 
 const ratings = [1200, 1216, 1208, 1224, 1240, 1232, 1248, 1256, 1264];
 const points = ratings.map((rating, index) => ({
@@ -45,4 +45,22 @@ it("shows an empty state and handles a single game", () => {
   expect(container.querySelector("polyline")).toBeNull();
   expect(container.querySelector(".rating-chart-now")).not.toBeNull();
   expect(chartSummary("blitz", [])).toBe("No rated blitz games yet");
+});
+
+it("states the trend of the charted games: now, change from the first point, range and count", () => {
+  render(<RatingChart speed="blitz" points={points} />);
+  const stats = screen.getByText("Now").closest("dl")!;
+  expect([...stats.querySelectorAll("dt")].map(term => term.textContent)).toEqual(["Now", "Change", "Range", "Games shown"]);
+  expect(stats).toHaveTextContent("Now1264Change+64 from 1200Range1200 to 1264Games shown9");
+  expect(chartTrend(points)).toEqual({ change: "+64", from: 1200, low: 1200, high: 1264 });
+  expect(chartTrend(points.slice(5, 7).reverse())?.change).toBe("\u221216");
+  expect(chartTrend([points[0]!, { ...points[1]!, rating: 1200 }])?.change).toBe("±0");
+  // One game has no change or range to state.
+  expect(chartTrend(points.slice(0, 1))).toBeNull();
+  expect(chartTrend([])).toBeNull();
+});
+
+it("shows only the current rating and count for a single game", () => {
+  render(<RatingChart speed="rapid" points={points.slice(0, 1)} />);
+  expect(screen.getByText("Now").closest("dl")).toHaveTextContent("Now1200Games shown1");
 });

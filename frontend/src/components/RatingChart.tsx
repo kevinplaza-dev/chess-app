@@ -16,6 +16,19 @@ export function chartSummary(speed: Speed, points: readonly RatingPoint[]): stri
   return `${speedLabel(speed)} rating went from ${first.rating} to ${last.rating} over ${games}`;
 }
 
+/** Change from the first charted rating to the latest, with the true minus sign; null for one point. */
+export function chartTrend(points: readonly RatingPoint[]): { change: string; from: number; low: number; high: number } | null {
+  const first = points[0];
+  const last = points[points.length - 1];
+  if (!first || !last || points.length < 2) return null;
+  const change = last.rating - first.rating;
+  const ratings = points.map(point => point.rating);
+  return {
+    change: change > 0 ? `+${change}` : change < 0 ? `\u2212${-change}` : "±0",
+    from: first.rating, low: Math.min(...ratings), high: Math.max(...ratings),
+  };
+}
+
 /**
  * Round gridline values around the ratings: the smallest step from STEPS that covers the range in at most
  * three intervals, so the scale reads 1160 / 1180 / 1200 rather than the raw extremes.
@@ -47,7 +60,17 @@ export function RatingChart({ speed, points }: { speed: Speed; points: readonly 
   const percent = (value: number, of: number) => `${((value / of) * 100).toFixed(2)}%`;
   const sameDay = shortDate(first.at) === shortDate(last.at);
 
+  const trend = chartTrend(points);
+
   return <div className="rating-chart">
+    {/* The chart's numbers in words first: where the rating is now, how it moved across the charted games,
+        and the range the line covers. All read from the same points as the line. */}
+    <dl className="rating-chart-stats">
+      <div><dt>Now</dt><dd>{last.rating}</dd></div>
+      {trend && <div><dt>Change</dt><dd>{trend.change} <span>from {trend.from}</span></dd></div>}
+      {trend && <div><dt>Range</dt><dd>{trend.low} to {trend.high}</dd></div>}
+      <div><dt>Games shown</dt><dd>{points.length}</dd></div>
+    </dl>
     <div className="rating-chart-frame">
       <div className="rating-chart-scale" aria-hidden="true">
         {ticks.map(tick => <span key={tick} style={{ top: percent(y(tick), HEIGHT) }}>{tick}</span>)}

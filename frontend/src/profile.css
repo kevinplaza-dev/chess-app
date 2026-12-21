@@ -15,25 +15,43 @@
 .profile-header, .profile-section, .profile-page > .profile-empty, .avatar-editor { max-width: 56rem; }
 .profile-page > .profile-empty { margin-top: var(--space-4); }
 
-/* Divided list, one row per speed. */
-.profile-ratings { list-style: none; margin: var(--space-3) 0 0; padding: 0; border-top: 1px solid var(--line); }
-.profile-ratings li { display: grid; grid-template-columns: minmax(80px, 140px) minmax(70px, auto) 1fr; align-items: center; gap: var(--space-3) var(--space-5); padding-block: var(--space-4); border-bottom: 1px solid var(--line); }
-.profile-ratings h3 { font-size: var(--text-md); font-weight: var(--weight-strong); }
+/* Three speeds side by side, divided by hairlines (no cards); stacked rows on phones. */
+.profile-ratings { list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: var(--space-4) 0 0; padding: 0; border-block: 1px solid var(--line); }
+.profile-ratings li { display: grid; align-content: start; gap: var(--space-3); padding: var(--space-5) var(--space-5) var(--space-5) 0; }
+.profile-ratings li + li { padding-left: var(--space-5); border-left: 1px solid var(--line); }
+.profile-ratings h3 { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-md); font-weight: var(--weight-strong); }
+.profile-ratings h3 svg { color: var(--muted); flex: none; }
 /* No games: no number, just the label and one muted line (the stored 1200 is only a starting point). */
-.profile-ratings li.profile-rating-empty { padding-block: var(--space-3); }
-.profile-rating-empty p { grid-column: 2 / -1; font-size: var(--text-sm); }
+.profile-rating-empty p { font-size: var(--text-sm); }
 /* A lone display number: proportional figures, so Manrope's tabular 1s don't space it out. */
-.profile-rating-value { font-size: var(--text-xl); font-weight: var(--weight-strong); letter-spacing: var(--tracking-title); }
-.profile-stats { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); margin: 0; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.profile-rating-value { font-size: var(--text-3xl); font-weight: var(--weight-strong); line-height: var(--leading-tight); letter-spacing: var(--tracking-display); }
+.profile-rating-value .provisional-mark { color: var(--muted); }
+.profile-stats { display: grid; grid-template-columns: repeat(2, minmax(0, max-content)); gap: var(--space-2) var(--space-5); margin: 0; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 .profile-stats dt { color: var(--muted); font-size: var(--text-xs); }
-.profile-stats dd { margin: 2px 0 0; }
+.profile-stats dd { margin: 2px 0 0; font-weight: var(--weight-medium); }
 .profile-stats a, .profile-games a { text-decoration: underline; text-underline-offset: 4px; }
+
+/* Win / draw / loss: the counts in text, then one bar split in the same proportions (win accent, draw grey,
+   loss the error tone), so a record reads at a glance; the text carries the meaning, not the colour. */
+.profile-record { display: grid; gap: var(--space-2); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.profile-record-bar { display: flex; gap: 2px; height: 6px; border-radius: 3px; overflow: hidden; }
+.profile-record-bar > span { min-width: 4px; }
+.profile-record-bar .is-win { background: var(--accent); }
+.profile-record-bar .is-draw { background: var(--field-line); }
+.profile-record-bar .is-loss { background: var(--error); }
+.profile-total { margin-top: var(--space-2); font-variant-numeric: tabular-nums; }
+.profile-total strong { font-weight: var(--weight-strong); }
 
 /* .profile-speeds shares the leaderboard's speed tabs (leaderboard.css). */
 .profile-speeds { margin-top: var(--space-3); }
 
 /* Static chart: no draw-in or hover-only information. Round gridlines with their values on the left, one
    marker on the latest rating, dated ends. No frame around the plot. */
+/* The chart's numbers in words, above the line. */
+.rating-chart-stats { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-6); margin: 0 0 var(--space-5); font-variant-numeric: tabular-nums; }
+.rating-chart-stats dt { color: var(--muted); font-size: var(--text-xs); }
+.rating-chart-stats dd { margin: 2px 0 0; font-size: var(--text-lg); font-weight: var(--weight-strong); letter-spacing: var(--tracking-title); }
+.rating-chart-stats dd span { color: var(--muted); font-size: var(--text-sm); font-weight: var(--weight-regular); letter-spacing: 0; }
 .rating-chart-frame { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2) var(--space-3); }
 .rating-chart-scale { position: relative; color: var(--muted); font-size: var(--text-xs); font-variant-numeric: tabular-nums; text-align: right; }
 .rating-chart-scale span { position: absolute; right: 0; transform: translateY(-50%); line-height: 1; }
@@ -52,14 +70,30 @@
 .rating-chart-data th { color: var(--muted); font-size: var(--text-xs); font-weight: 650; text-align: left; }
 .rating-chart-data th, .rating-chart-data td { padding: 8px 16px 8px 0; border-bottom: 1px solid var(--line); }
 
-.profile-games { list-style: none; margin: var(--space-3) 0 0; padding: 0; font-size: var(--text-sm); border-top: 1px solid var(--line); }
-.profile-games li { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1.2fr) auto; align-items: center; gap: var(--space-2) var(--space-4); padding-block: var(--space-3); border-bottom: 1px solid var(--line); }
-.profile-game-opponent { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.profile-game-opponent .avatar { flex-shrink: 0; }
-/* One line per opponent: a long name ends in an ellipsis (full name in the title) rather than breaking. */
+/* Recent games: a match list. A real table from 768px up (column headers, scannable columns); on phones each
+   row becomes a three-line block: result and replay, opponent, then colour, rating and game details. */
+.profile-games-wrap { margin-top: var(--space-3); }
+.profile-games { width: 100%; border-collapse: collapse; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.profile-games th { color: var(--muted); font-size: var(--text-xs); font-weight: var(--weight-strong); text-align: left; white-space: nowrap; }
+.profile-games th, .profile-games td { padding: var(--space-3) var(--space-4) var(--space-3) 0; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.profile-games th:last-child, .profile-games td:last-child { padding-right: 0; text-align: right; }
+.profile-games td { white-space: nowrap; }
+.profile-game-result strong { font-weight: var(--weight-strong); }
+.profile-games tr[data-outcome="win"] .profile-game-result strong { color: var(--accent); }
+.profile-game-result .profile-muted { font-size: var(--text-xs); }
+/* The opponent column takes the room the short columns leave; a long name ends in an ellipsis (full name in the title). */
+.profile-games td.profile-game-opponent { width: 100%; max-width: 0; }
+.profile-opponent { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.profile-opponent .avatar { flex-shrink: 0; }
 .profile-game-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.profile-game-result, .profile-game-meta { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.profile-replay { display: inline-flex; align-items: center; min-height: 44px; }
+.profile-game-colour { white-space: nowrap; }
+/* The side played, as a small disc in the theme's piece colours; the outline keeps either disc visible on a light or dark page. */
+.profile-colour-dot { display: inline-block; width: 12px; height: 12px; margin-right: var(--space-2); border-radius: 50%; vertical-align: -1px; border: 1.5px solid var(--field-line); }
+.profile-colour-dot.is-white { background: var(--piece-white-fill); }
+.profile-colour-dot.is-black { background: var(--piece-black-fill); }
+.profile-cell-label { display: none; }
+.profile-game-change { font-weight: var(--weight-strong); }
+.profile-replay { display: inline-flex; align-items: center; min-height: 44px; font-weight: var(--weight-strong); }
 
 /* Account setting, so it comes last and sits on the page ground like the other sections (no card). */
 .avatar-editor { margin-top: var(--space-7); display: grid; justify-items: start; gap: var(--space-4); }
@@ -78,13 +112,37 @@
 
 @media (max-width: 767px) {
   .profile-header { gap: var(--space-4); }
-  .profile-ratings li { grid-template-columns: 1fr auto; }
-  .profile-rating-empty p { grid-column: auto; text-align: right; }
-  .profile-stats { grid-column: 1 / -1; }
-  .profile-games li { grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-4); }
-  .profile-game-meta { padding-left: 34px; }
+  .profile-ratings { grid-template-columns: minmax(0, 1fr); border-bottom: 0; }
+  .profile-ratings li, .profile-ratings li + li { grid-template-columns: minmax(0, 1fr) auto; padding: var(--space-4) 0; border-left: 0; border-bottom: 1px solid var(--line); column-gap: var(--space-4); }
+  .profile-ratings h3 { grid-column: 1; }
+  .profile-rating-value { grid-column: 2; grid-row: 1; font-size: var(--text-2xl); }
+  .profile-stats { grid-column: 1 / -1; grid-template-columns: repeat(4, max-content); }
+  .profile-record { grid-column: 1 / -1; }
+  .profile-rating-empty p { grid-column: 2; text-align: right; }
+}
+/* Below 1024px the seven columns squeeze the opponent's name, so each game becomes a three-line block. */
+@media (max-width: 1023px) {
+  .profile-games thead { display: none; }
+  .profile-games, .profile-games tbody { display: block; }
+  .profile-games tr { display: flex; flex-wrap: wrap; align-items: center; column-gap: 0; row-gap: var(--space-1); padding-block: var(--space-3); border-bottom: 1px solid var(--line); }
+  .profile-games td, .profile-games td:last-child { display: block; padding: 0; border: 0; text-align: left; }
+  .profile-game-result { order: 1; flex: 1 1 auto; }
+  .profile-games td.profile-game-replay { order: 2; }
+  .profile-games td.profile-game-replay:empty { display: none; }
+  .profile-games td.profile-game-opponent { order: 3; flex: 1 0 100%; width: auto; max-width: 100%; }
+  /* Last line: colour, rating, game and date as one muted run, split by middots. */
+  .profile-game-colour, .profile-game-rating, .profile-game-type, .profile-game-date { order: 4; color: var(--muted); font-size: var(--text-xs); }
+  .profile-game-rating .profile-muted { display: none; }
+  .profile-games td.profile-game-result { padding-right: var(--space-4); }
+  .profile-game-rating::before, .profile-game-type::before, .profile-game-date::before { content: "·"; padding-inline: var(--space-2); }
+  .profile-games td.profile-game-colour { padding-left: 34px; }
+  .profile-game-colour .profile-colour-dot { display: none; }
+  .profile-game-change { font-weight: var(--weight-regular); }
+  .profile-cell-label { display: inline; }
+  .profile-replay { min-height: 44px; }
 }
 @media (max-width: 560px) {
+  .rating-chart-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .profile-page .avatar-xl { width: 72px; height: 72px; font-size: 2rem; }
   .profile-page h1 { font-size: var(--text-xl); }
 }

@@ -50,7 +50,9 @@ test("rated game, leaderboard, profiles and avatars", async ({ base, players }, 
   await expect(speedNav.getByRole("link", { name: "Blitz" })).toHaveAttribute("aria-current", "page");
   await activate(white, speedNav.getByRole("link", { name: "Rapid" }));
   await white.waitForURL(url => url.searchParams.get("speed") === "rapid");
-  await white.getByRole("heading", { name: "No rated rapid games yet" }).waitFor();
+  // The e2e server keeps earlier runs' games, so the rapid board may be empty or not; either way it loads.
+  await white.getByRole("heading", { name: "No rated rapid games yet" }).or(rows.first()).waitFor();
+  await expect(speedNav.getByRole("link", { name: "Rapid" })).toHaveAttribute("aria-current", "page");
   await activate(white, speedNav.getByRole("link", { name: "Blitz" }));
   await activate(white, white.getByRole("link", { name: "Show my row" }));
   await mine.waitFor();
@@ -63,7 +65,7 @@ test("rated game, leaderboard, profiles and avatars", async ({ base, players }, 
   const blitzCard = viewer.locator(".profile-ratings li").filter({ has: viewer.getByRole("heading", { name: "Blitz" }) });
   await expect(blitzCard).toHaveText(/\d+\? provisional/);
   await text(viewer, /Blitz rating went from \d+ to \d+ over \d+ games?/).waitFor();
-  await expect(viewer.locator(".profile-games li").first()).toHaveText(new RegExp(`vs ${blackName}.*Loss`));
+  await expect(viewer.locator(".profile-games tbody tr").first()).toHaveText(new RegExp(`^Loss by resignation.*vs ${blackName}`));
   await expect(viewer.getByRole("link", { name: /^Replay/ }), "Non-participant sees a Replay link").toHaveCount(0);
   await expect(viewer.getByRole("heading", { name: "Avatar", exact: true })).toHaveCount(0);
   await layout(viewer, "profile-other");
@@ -119,7 +121,7 @@ test("rated game, leaderboard, profiles and avatars", async ({ base, players }, 
 
   // 7. Black sees the win; an unknown player shows the not-found page; no page errors anywhere.
   await black.goto(`/players/${blackName}`);
-  await expect(black.locator(".profile-games li").first()).toHaveText(new RegExp(`vs ${whiteName}.*Win`));
+  await expect(black.locator(".profile-games tbody tr").first()).toHaveText(new RegExp(`^Win by resignation.*vs ${whiteName}`));
   await black.getByRole("link", { name: `Replay game against ${whiteName}` }).waitFor();
   await viewer.goto(`/players/nobody_${randomBytes(4).toString("hex")}`);
   await heading(viewer, "Player not found").waitFor();
