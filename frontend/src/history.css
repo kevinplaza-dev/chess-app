@@ -6,6 +6,8 @@
 
 /* In progress (ActiveGames.tsx), here and on /games: the way back to every open game. */
 .active-games { margin-bottom: var(--space-6); font-size: var(--text-sm); line-height: var(--leading-ui); }
+/* On /games it spans the two forms below it. */
+.game-setup .active-games { max-width: 936px; margin-top: var(--space-6); }
 .active-games ul { margin-top: var(--space-3); border-top: 1px solid var(--line); }
 .active-games li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding-block: var(--space-3); border-bottom: 1px solid var(--line); }
 .active-games p { display: grid; gap: 2px; min-width: 0; }
@@ -30,6 +32,7 @@
 .history-player { display: block; font-weight: var(--weight-strong); overflow-wrap: anywhere; font-variant-numeric: normal; }
 .history-opponent { font-variant-numeric: normal; }
 .history-opponent, .history-secondary { display: block; color: var(--muted); margin-top: var(--space-1); overflow-wrap: anywhere; }
+.history-rating { white-space: nowrap; }
 .history-outcome { font-weight: var(--weight-strong); }
 .history-outcome[data-outcome="win"] { color: var(--accent); }
 .history-replay-link { display: inline-block; padding-block: var(--space-1); margin-block: calc(-1 * var(--space-1)); font-weight: var(--weight-strong); text-decoration: underline; text-underline-offset: 4px; }

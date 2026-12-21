@@ -250,8 +250,9 @@ select.field { appearance: none; padding-inline-end: 44px; background-image: lin
 .recent-empty { margin-top: var(--space-4); }
 .recent-empty p { max-width: 60ch; }
 .recent-game > span { aspect-ratio: 1; background: var(--subtle); }
-/* Squares are 20px (13px on phones); the 1px frame is an outline so they stay whole pixels. */
-.board-thumb { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); outline: 1px solid var(--board-frame); }
+/* Squares are 20px (13px on phones); the 1px frame lies over their edge so they stay whole pixels. */
+.board-thumb { position: relative; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); }
+.board-thumb::after { content: ""; position: absolute; inset: 0; border: 1px solid var(--board-frame); }
 .account-content { display: grid; grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr); align-items: start; gap: var(--space-8); margin-top: var(--space-7); }
 .rating-list, .account-details dl { margin-top: var(--space-3); border-top: 1px solid var(--line); }
 .rating-row { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-4); min-height: 80px; border-bottom: 1px solid var(--line); }
@@ -297,6 +298,7 @@ select.field { appearance: none; padding-inline-end: 44px; background-image: lin
   .account-content { gap: var(--space-6); }
   .recent-list { gap: var(--space-5); }
   .recent-game { grid-template-columns: minmax(0, 1fr); }
+  .recent-game > span { margin-bottom: 138px; }
   .rating-record { padding-inline-end: 0; }
 }
 
@@ -331,7 +333,8 @@ select.field { appearance: none; padding-inline-end: 44px; background-image: lin
   .account-content { grid-template-columns: 1fr; gap: var(--space-6); }
   .recent-list { grid-template-columns: minmax(0, 1fr); gap: 0; margin-top: 0; }
   .recent-game, .recent-empty { grid-template-columns: 104px minmax(0, 1fr); }
-  .recent-game { padding-block: var(--space-3); border-bottom: 1px solid var(--line); }
+  .recent-game > span { margin-bottom: 0; }
+  .recent-game { min-height: 150px; padding-block: var(--space-3); border-bottom: 1px solid var(--line); }
 }
 
 @media (max-width: 479px) {

@@ -94,7 +94,7 @@ export function HistoryPage() {
           <td role="cell"><Result game={game} username={user.username} /></td>
           <td role="cell">{game.source === "import" ? "PGN import · Unrated" : `${game.rated ? "Rated" : "Unrated"} · ${game.time_control ?? "No clock"}`}
             <span className="history-secondary">{moveCount(game.ply_count)}
-              {game.rating_before != null && game.rating_after != null && ` · Your rating ${game.rating_before} → ${game.rating_after}`}</span></td>
+              {game.rating_before != null && game.rating_after != null && <>{" "}<span className="history-rating">· Your rating {game.rating_before} → {game.rating_after}</span></>}</span></td>
           <td role="cell"><time dateTime={game.created_at}>{new Date(game.created_at).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })}</time></td>
           <td role="cell"><Link className="history-replay-link" aria-label={`Replay ${game.white} versus ${game.black}`} to={`/history/${game.source}/${game.id}${shown?.query ?? query}`}>Replay</Link></td>
         </tr>)}</tbody>
