@@ -180,6 +180,29 @@ describe("Chessboard promotion", () => {
     expect(screen.getByRole("status")).toHaveTextContent("a7 selected. 1 legal destination.");
   });
 
+  it("opens with focus on the first piece, not on Cancel", async () => {
+    // Like a browser: showModal focuses the first control that is there when it opens.
+    const showModal = vi.spyOn(HTMLDialogElement.prototype, "showModal").mockImplementation(function (this: HTMLDialogElement) {
+      this.setAttribute("open", ""); this.querySelector("button")?.focus();
+    });
+    board(promotion);
+    await userEvent.click(square("a7"));
+    await userEvent.click(square("a8"));
+    expect(showModal).toHaveBeenCalledOnce();
+    expect(screen.getByRole("button", { name: "queen" })).toHaveFocus();
+  });
+
+  it("closes the choice when the board locks, as when the game ends or the connection drops", async () => {
+    const { view, onMove, props } = board(promotion);
+    await userEvent.click(square("a7"));
+    await userEvent.click(square("a8"));
+    const state = { ...base, ...promotion };
+    view.rerender(<Chessboard state={state} onMove={onMove} {...props} busy />);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    view.rerender(<Chessboard state={state} onMove={onMove} {...props} />);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
   it("clears the options when the dialog is dismissed with Escape", async () => {
     board(promotion);
     await userEvent.click(square("a7"));

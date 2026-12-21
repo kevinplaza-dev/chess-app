@@ -52,6 +52,13 @@ export function Chessboard({ state, flipped, busy, lastMove, onMove, readOnly = 
       { duration: 220, easing: "cubic-bezier(.2, .8, .2, 1)" });
   }, [lastMove, state.fen, readOnly, appearance]);
   const locked = readOnly || busy || state.ending !== null;
+  // The game can end, or the connection drop, while a piece is being chosen: the choice no longer counts.
+  useEffect(() => { if (locked) setPromotion([]); }, [locked]);
+  // Opened after render, so focus lands on the first piece and not on Cancel.
+  useEffect(() => {
+    if (promotion.length) dialog.current?.showModal();
+    else if (dialog.current?.open) dialog.current.close();
+  }, [promotion]);
   const squares = Array.from({ length: 64 }, (_, i) => flipped
     ? (Math.floor(i / 8) * 8 + 7 - i % 8) : ((7 - Math.floor(i / 8)) * 8 + i % 8));
   const legal = state.legal_moves.filter(move => move.slice(0, 2) === selected);
@@ -62,7 +69,6 @@ export function Chessboard({ state, flipped, busy, lastMove, onMove, readOnly = 
     if (!choices.length || locked) return false;
     if (choices.length > 1) {
       setPromotion(choices);
-      dialog.current?.showModal();
     } else if (choices[0]) {
       setSelected(null);
       onMove(choices[0]);
@@ -109,7 +115,7 @@ export function Chessboard({ state, flipped, busy, lastMove, onMove, readOnly = 
     if (target && board.current?.contains(target) && target.dataset.square && attempt(from.source, target.dataset.square))
       dropped.current = target.dataset.square;
   }
-  function cancelPromotion() { dialog.current?.close(); setPromotion([]); }
+  function cancelPromotion() { dropped.current = null; setPromotion([]); }
 
   return <>
     <div className="chessboard" ref={board} role="group" aria-label="Chessboard" aria-busy={busy}
@@ -142,11 +148,11 @@ export function Chessboard({ state, flipped, busy, lastMove, onMove, readOnly = 
     {state.ending === null && <p className="board-selection" role="status">
       {busy && busyMessage ? busyMessage : selected ? `${selected} selected. ${count} legal destination${count === 1 ? "" : "s"}.` : "Select a piece to see its legal moves."}
     </p>}
-    <dialog ref={dialog} className="promotion-dialog" aria-labelledby="promotion-title" onCancel={() => { dropped.current = null; setPromotion([]); }}>
+    <dialog ref={dialog} className="promotion-dialog" aria-labelledby="promotion-title" onCancel={cancelPromotion}>
       <h2 id="promotion-title">Promote your pawn</h2>
       <div className="promotion-options">{promotion.map(move => <button key={move} className="button-quiet"
-        onClick={() => { cancelPromotion(); setSelected(null); onMove(move); }}>{names[move[4] ?? "q"]}</button>)}</div>
-      <button className="button-quiet" onClick={() => { dropped.current = null; cancelPromotion(); }}>Cancel</button>
+        onClick={() => { setPromotion([]); setSelected(null); onMove(move); }}>{names[move[4] ?? "q"]}</button>)}</div>
+      <button className="button-quiet" onClick={cancelPromotion}>Cancel</button>
     </dialog>
   </>;
 }
