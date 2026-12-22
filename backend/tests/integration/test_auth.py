@@ -73,6 +73,16 @@ def test_duplicate_accounts(auth_client: TestClient, field: str) -> None:
     assert mutation(auth_client, "register", second).status_code == 409
 
 
+def test_offensive_username_is_refused_without_creating_an_account(
+    auth_client: TestClient,
+) -> None:
+    response = mutation(auth_client, "register", {**ACCOUNT, "username": "Sh1t_99"})
+    assert response.status_code == 422
+    (error,) = response.json()["detail"]
+    assert (error["loc"], error["type"]) == (["body", "username"], "username_not_allowed")
+    assert execute("SELECT count(*) FROM users")[0][0] == 0
+
+
 @pytest.mark.parametrize("password", ["short", "😀" * 19, "a" * 73, "contains\x00nulls"])
 def test_invalid_passwords_are_not_echoed(auth_client: TestClient, password: str) -> None:
     response = mutation(auth_client, "register", {**ACCOUNT, "password": password})

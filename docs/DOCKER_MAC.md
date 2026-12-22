@@ -174,7 +174,7 @@ docker compose --profile test run --build --rm test sh -c "alembic upgrade head 
 
 To round-trip your development database too: 0009 only drops a duplicate
 index, and its downgrade re-creates it, so no data changes. Back up first as
-in step 3 anyway. Expect `0008` after the first `current`, `0009 (head)` after
+in step 3 anyway. Expect `0008` after the first `current`, `0010 (head)` after
 the second, and no new upgrade operations.
 
 ```bash
