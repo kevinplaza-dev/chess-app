@@ -230,7 +230,7 @@ sequenceDiagram
 ## Data model
 
 Tables from `backend/app/db/models.py`; schema history in `backend/alembic/versions`
-(`0001_initial` to `0009_drop_duplicate_rating_index`). Queries and their plans are reviewed in
+(`0001_initial` to `0010_rename_offensive_test_account`). Queries and their plans are reviewed in
 [perf/DATABASE_WEBSOCKET.md](perf/DATABASE_WEBSOCKET.md).
 
 | Table | Holds |
